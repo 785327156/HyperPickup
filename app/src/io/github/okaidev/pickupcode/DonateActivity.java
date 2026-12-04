@@ -36,7 +36,7 @@ public class DonateActivity extends Activity {
     // ==================== 打赏内容在这里改（v4.8.0 集中到一处） ====================
 
     /** 页面标题 */
-    private static final String DONATE_TITLE = "打赏作者";
+    private static final String DONATE_TITLE = "请喝一杯";
     /** 说明文案（\n 换行） */
     private static final String DONATE_DESC =
             "如果这个模块帮你省去了到处找取件码的麻烦，可以考虑请作者喝杯奶茶～\n"
@@ -135,7 +135,7 @@ public class DonateActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER_HORIZONTAL);
         card.setPadding(dp(6), dp(12), dp(6), dp(12));
-        card.setBackground(roundRect(UiKit.palette(this).cardSoft));
+        card.setBackground(UiKit.glassBg(this, UiKit.palette(this), 20));
 
         TextView tag = new TextView(this);
         tag.setText(label);
