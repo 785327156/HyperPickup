@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.TypedValue;
@@ -93,7 +94,7 @@ public class DonateActivity extends Activity {
         root.addView(qrRow);
 
         TextView hint = new TextView(this);
-        hint.setText("长按二维码可保存到相册，或点下方按钮保存到 Download 目录");
+        hint.setText("长按二维码保存到相册（Pictures/HyperPickup）\n或点下方按钮保存到 Download 目录");
         hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         hint.setTextColor(UiKit.INK3);
         hint.setGravity(Gravity.CENTER);
@@ -161,8 +162,18 @@ public class DonateActivity extends Activity {
         } catch (Throwable missing) {
             bmp = null; // v4.8.0：资产缺失 → 占位卡（上游作者收款码已移至 assets/donate_upstream/ 存档）
         }
-        if (bmp != null) {
-            img.setImageBitmap(bmp);
+        final Bitmap qrBmp = bmp;
+        if (qrBmp != null) {
+            img.setImageBitmap(qrBmp);
+            // v4.9.0：长按二维码 → 保存到系统相册（Pictures/HyperPickup）
+            img.setOnLongClickListener(v -> {
+                boolean ok = saveQrToGallery(qrBmp, label);
+                Toast.makeText(this, ok
+                        ? "已保存到相册 · Pictures/HyperPickup"
+                        : "保存到相册失败，可用下方按钮保存到 Download",
+                        Toast.LENGTH_LONG).show();
+                return true;
+            });
         } else {
             img.setBackgroundColor(UiKit.palette(this).cardSoft);
             TextView ph = new TextView(this);
@@ -205,6 +216,45 @@ public class DonateActivity extends Activity {
         err.setTextColor(UiKit.DANGER);
         err.setPadding(0, dp(8), 0, dp(8));
         return err;
+    }
+
+    /**
+     * 长按二维码 → 保存到系统相册（v4.9.0）。
+     *
+     * <p>API 29+：MediaStore.Images 写入 Pictures/HyperPickup/（分区存储，无需权限）；
+     * API < 29：未声明 WRITE_EXTERNAL_STORAGE，回退写入 Download/HyperPickup/
+     * （与下方「保存到 Download」按钮同一目录）。
+     */
+    private boolean saveQrToGallery(Bitmap bmp, String label) {
+        try {
+            String name = "HyperPickup_" + label + "_收款码_"
+                    + new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.CHINA)
+                            .format(new java.util.Date()) + ".png";
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues cv = new ContentValues();
+                cv.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                cv.put(MediaStore.MediaColumns.MIME_TYPE, "image/png");
+                cv.put(MediaStore.MediaColumns.RELATIVE_PATH,
+                        Environment.DIRECTORY_PICTURES + "/HyperPickup");
+                Uri uri = getContentResolver().insert(
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+                if (uri == null) return false;
+                OutputStream os = getContentResolver().openOutputStream(uri);
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, os);
+                os.close();
+                return true;
+            }
+            File dir = new File(Environment.getExternalStoragePublicDirectory(
+                    Environment.DIRECTORY_DOWNLOADS), "HyperPickup");
+            if (!dir.exists()) dir.mkdirs();
+            File f = new File(dir, name);
+            FileOutputStream fos = new FileOutputStream(f);
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, fos);
+            fos.close();
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     /** 保存两张收款码到 Download（API 29+ 走 MediaStore，无需存储权限） */
