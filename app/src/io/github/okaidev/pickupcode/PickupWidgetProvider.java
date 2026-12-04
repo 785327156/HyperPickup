@@ -515,7 +515,7 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         applyGlass(rv, context, negative);
         rv.setTextColor(R.id.widget_title, rowColor(context, 0, 0xFF, negative));
         rv.setTextColor(R.id.widget_count, rowColor(context, 0, 0xB3, negative));
-        rv.setTextViewText(R.id.widget_title, "包裹档案已关闭");
+        rv.setTextViewText(R.id.widget_title, "包裹记录已关闭");
         float closedScale = negative ? NegativeScreenPrefs.fontScale(context) : DesktopWidgetPrefs.fontScale(context);
         rv.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 18f * closedScale);
         rv.setTextViewText(R.id.widget_count, "");
@@ -613,13 +613,13 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         int totalCount = snap == null ? 0 : snap.total;
         int pickedTotal = Math.max(0, totalCount - pendingTotal);
         if (showAll) {
-            rv.setTextViewText(R.id.widget_title, "包裹档案");
+            rv.setTextViewText(R.id.widget_title, "包裹记录");
             int shownPending = pendingShown(items, items == null ? 0 : items.size());
             int shownPicked = (items == null ? 0 : items.size()) - shownPending;
-            rv.setTextViewText(R.id.widget_count, pendingTotal + " 在途 · " + shownPicked + " 完成");
+            rv.setTextViewText(R.id.widget_count, pendingTotal + " 待取 · " + shownPicked + " 已取件");
         } else {
-            rv.setTextViewText(R.id.widget_title, "行动清单");
-            rv.setTextViewText(R.id.widget_count, pendingTotal + " 件在途");
+            rv.setTextViewText(R.id.widget_title, "待取");
+            rv.setTextViewText(R.id.widget_count, pendingTotal + " 件待取");
         }
         rv.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 18f * scale);
         rv.setTextViewTextSize(R.id.widget_count, TypedValue.COMPLEX_UNIT_SP, 12f * scale);
@@ -642,8 +642,8 @@ public class PickupWidgetProvider extends AppWidgetProvider {
                 rv.setViewVisibility(ROW_IDS[i], View.GONE);
             }
             String summary = showAll
-                    ? (pendingTotal + " 件在途 · " + pickedTotal + " 件完成")
-                    : (pendingTotal + " 件在途");
+                    ? (pendingTotal + " 件待取 · " + pickedTotal + " 件已取件")
+                    : (pendingTotal + " 件待取");
             rv.setViewVisibility(R.id.widget_empty, View.VISIBLE);
             rv.setTextViewText(R.id.widget_empty, summary);
             rv.setTextViewTextSize(R.id.widget_empty, TypedValue.COMPLEX_UNIT_SP, 16f * scale);
@@ -677,7 +677,7 @@ public class PickupWidgetProvider extends AppWidgetProvider {
             }
             PickupRecord record = items.get(i);
             shown++;
-            boolean pending = record.isPending();
+            boolean pending = record.isUnpicked();   // 待取 + 超时未取都算「还没取」
             rv.setViewVisibility(ROW_IDS[i], View.VISIBLE);
             // 隐私模式：不显示取件码，也不显示地点——组件上只剩件数，
             // 想看码得点进 App。
@@ -773,7 +773,7 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         if (items == null) return 0;
         int n = 0;
         int lim = Math.min(limit, items.size());
-        for (int i = 0; i < lim; i++) if (items.get(i).isPending()) n++;
+        for (int i = 0; i < lim; i++) if (items.get(i).isUnpicked()) n++;
         return n;
     }
 

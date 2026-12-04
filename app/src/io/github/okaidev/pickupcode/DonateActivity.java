@@ -37,7 +37,7 @@ public class DonateActivity extends Activity {
     // ==================== 打赏内容在这里改（v4.8.0 集中到一处） ====================
 
     /** 页面标题 */
-    private static final String DONATE_TITLE = "请喝一杯";
+    private static final String DONATE_TITLE = "打赏";
     /** 说明文案（\n 换行） */
     private static final String DONATE_DESC =
             "如果这个模块帮你省去了到处找取件码的麻烦，可以考虑请作者喝杯奶茶～\n"

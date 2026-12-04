@@ -61,14 +61,14 @@ public class Notifier {
             if (Build.VERSION.SDK_INT >= 26) {
                 NotificationManager nm0 = ctx.getSystemService(NotificationManager.class);
                 if (nm0 != null) {
-                    NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "到件提醒",
+                    NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "通知",
                             NotificationManager.IMPORTANCE_HIGH);
                     ch.setDescription("收到快递取件码时提醒");
                     nm0.createNotificationChannel(ch);
                     // 同一条短信里的第 2、3 个码走静默渠道：一次来三个码不该响三声，
                     // 但每一条都要在通知栏里各占一行，别拼成一条
                     NotificationChannel quiet = new NotificationChannel(CHANNEL_QUIET,
-                            "到件提醒（静默）", NotificationManager.IMPORTANCE_LOW);
+                            "通知（静默）", NotificationManager.IMPORTANCE_LOW);
                     quiet.setDescription("同一条短信里的其余取件码，只显示不响铃");
                     quiet.setSound(null, null);
                     quiet.enableVibration(false);
@@ -111,7 +111,7 @@ public class Notifier {
                 PendingIntent pd = PendingIntent.getActivity(ctx, 1100 + i, done,
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 b.addAction(new Notification.Action.Builder(
-                        android.R.drawable.ic_menu_agenda, "完成", pd).build());
+                        android.R.drawable.ic_menu_agenda, "取件", pd).build());
 
                 Intent notesIntent = ctx.getPackageManager().getLaunchIntentForPackage(NotesBackend.targetPkg(ctx));
                 if (notesIntent != null) {

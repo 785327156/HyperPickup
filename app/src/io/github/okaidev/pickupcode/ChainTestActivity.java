@@ -80,7 +80,7 @@ public class ChainTestActivity extends Activity {
         root.setBackgroundColor(UiKit.palette(this).bg);
 
         TextView title = new TextView(this);
-        title.setText("全链路脉冲");
+        title.setText("链路测试");
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         title.setTextColor(UiKit.INK);
         title.setTypeface(null, Typeface.BOLD);
@@ -264,7 +264,7 @@ public class ChainTestActivity extends Activity {
         // v3.0.1：明示本次用的是官方规则还是哪条用户自定义规则
         addResultRow(card, "规则来源", hitUserRule != null
                 ? "用户自定义规则 · " + hitUserRule
-                : "识别内核 v" + PickupExtractor.getActiveRulesVersion());
+                : "规则库 v" + PickupExtractor.getActiveRulesVersion());
         addResultRow(card, "发 送 方", sender != null
                 ? sender + "（号码专属规则已参与匹配）"
                 : "未填（不限来源：号码专属规则不会命中）");
@@ -277,10 +277,10 @@ public class ChainTestActivity extends Activity {
                 ? (hitUserRule != null
                     ? "识别成功（由你的自定义规则「" + hitUserRule + "」匹配）。\n\n"
                         + "下一步会像真实短信一样走完整链路：按你设的写入目标写待办、"
-                        + "记进 App 的「行动清单」，玻璃组件也会跟着刷新。"
-                    : "识别成功（由识别内核匹配）。\n\n"
+                        + "记进 App 的「待取」，小组件也会跟着刷新。"
+                    : "识别成功（由规则库匹配）。\n\n"
                         + "下一步会像真实短信一样走完整链路：按你设的写入目标写待办、"
-                        + "记进 App 的「行动清单」，玻璃组件也会跟着刷新。")
+                        + "记进 App 的「待取」，小组件也会跟着刷新。")
                 : "没能识别到取件码。\n\n"
                 + "可能是短信模板较特殊，官方规则没覆盖到。\n"
                 + "这正是「用户自定义规则」该出手的场景。\n"
@@ -435,11 +435,11 @@ public class ChainTestActivity extends Activity {
             boolean hasLocal = NotesBackend.localSelected(this);
             String where;
             if (hasTodo && hasLocal) {
-                where = "系统待办里已经有这条，App 的「行动清单」和玻璃组件也同步了。";
+                where = "系统待办里已经有这条，App 的「待取」和小组件也同步了。";
             } else if (hasTodo) {
                 where = "系统待办里已经有这条（你关掉了软件内部记录，App 里不会留）。";
             } else {
-                where = "这条只记进了 App 的「行动清单」——你关掉了系统待办，玻璃组件也同步了。";
+                where = "这条只记进了 App 的「待取」——你关掉了系统待办，小组件也同步了。";
             }
             msg = "解析：通过　识别：通过　写入：通过　去重：通过　通知：通过\n\n"
                     + "整条链路工作正常。" + where + "\n"
@@ -478,7 +478,7 @@ public class ChainTestActivity extends Activity {
                         ? "\n发送方：未填（不限来源）"
                         : "\n发送方：" + lastSender)
                     + "\n\n### 2. 期望结果\n（应提取到的取件码 / 来源 / 地点）\n\n"
-                    + "### 3. 实际表现\n· 在「全链路脉冲」中解析结果：\n\n"
+                    + "### 3. 实际表现\n· 在「链路测试」中解析结果：\n\n"
                     + "### 4. 运行环境\n"
                     + "- 模块版本：" + AppVersion.label(this) + "\n"
                     + "- 规则版本：v" + PickupExtractor.getActiveRulesVersion() + "\n";

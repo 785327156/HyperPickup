@@ -419,7 +419,7 @@ public class LauncherActivity extends Activity {
         hlp.setMargins(0, dp(36), 0, 0);
         root.addView(title, hlp);
 
-        TextView sub = UiKit.text(this, "两种模式数据共享，之后可在中枢里随时切换", 12.5f, P.label);
+        TextView sub = UiKit.text(this, "两种模式数据共享，之后可在设置里随时切换", 12.5f, P.label);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         slp.setMargins(0, dp(8), 0, 0);
@@ -445,7 +445,7 @@ public class LauncherActivity extends Activity {
         row.addView(buildModeCard(false), cardLp2);
 
         // 底部说明
-        TextView foot = UiKit.text(this, "可随时在「中枢 → 视图模式」切换", 11.5f, P.muteInk);
+        TextView foot = UiKit.text(this, "可随时在「设置 → 视图模式」切换", 11.5f, P.muteInk);
         foot.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -509,7 +509,7 @@ public class LauncherActivity extends Activity {
 
         TextView desc = UiKit.text(this,
                 simple ? "取件信息、官方规则、写入格式、链路测试都在一页"
-                        : "捕获、引擎、诊断与外观分开中枢",
+                        : "短信、规则、诊断与外观分到设置",
                 11.5f, P.muteInk);
         desc.setLineSpacing(dp(2), 1f);
         desc.setMinLines(3);
@@ -574,7 +574,7 @@ public class LauncherActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         // 4.1：Tab 名「应用」→「来源」（页面内容是"哪些 App 的通知会被读取"，
         // 叫「应用」容易与「写入目标 App」混淆）
-        String[] titles = { "HyperPickup", "捕获", "引擎", "中枢" };
+        String[] titles = { "HyperPickup", "短信", "规则", "设置" };
         headerTitle.setText(simpleMode ? "HyperPickup" : titles[index]);
         headerSub.setText(headerSubtitle(simpleMode ? 0 : index));
 
@@ -611,7 +611,7 @@ public class LauncherActivity extends Activity {
             case 2:
                 return "官方规则之外的自定义识别规则 · 一般无需改动";
             case 3:
-                return "主题工坊 · 版本中心 · 关于";
+                return "外观 · 更新 · 关于";
             default:
                 return "";
         }
@@ -1067,7 +1067,7 @@ public class LauncherActivity extends Activity {
 
         // 「进入诊断向导」——状态不正常时的主要出口；
         // 状态正常时也保留（用户可能想主动做一次深度排查）
-        troubleshootBtn = UiKit.button(this, P, "进入诊断向导", "ghostLine");
+        troubleshootBtn = UiKit.button(this, P, "进入诊断", "ghostLine");
         LinearLayout.LayoutParams tsLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
         tsLp.setMargins(0, dp(10), 0, 0);
@@ -1104,7 +1104,7 @@ public class LauncherActivity extends Activity {
         // 频率限制 8 秒一次（见 checkRulesManually），避免连点造成无谓请求。
         ruleBadgeView = UiKit.badgeAccent(this, P, "已是最新");
         LinearLayout ruleRow = UiKit.row(this, P, R.drawable.ic_rules,
-                "识别内核 v" + PickupExtractor.getActiveRulesVersion(),
+                "规则库 v" + PickupExtractor.getActiveRulesVersion(),
                 "点击检查 · 长按强制覆盖", ruleBadgeView);
         ruleRow.setOnClickListener(v -> checkRulesManually());
         // v4.2.1：长按 = 强制用云端覆盖本地（本机测试版时间戳较晚时的解套出口）。
@@ -1124,7 +1124,7 @@ public class LauncherActivity extends Activity {
         backendValueHolder.setOrientation(LinearLayout.HORIZONTAL);
         backendValueHolder.setGravity(Gravity.CENTER_VERTICAL);
         backendValueHolder.addView(buildBackendValueView());
-        LinearLayout backendRow = UiKit.row(this, P, R.drawable.ic_target, "落点配置",
+        LinearLayout backendRow = UiKit.row(this, P, R.drawable.ic_target, "写入目标",
                 null, backendValueHolder);
         backendRowRef = backendRow;
         LinearLayout backendAcc = (LinearLayout) backendRow.getChildAt(backendRow.getChildCount() - 1);
@@ -1159,7 +1159,7 @@ public class LauncherActivity extends Activity {
         // 之前是一行普通文字入口，跟别的行长得一样，用户根本注意不到。
         LinearLayout ctCard = UiKit.card(this, P);
         ctCard.setBackground(UiKit.bg(P.accentSoft, this, 18));
-        chainTestBtn = toolRow(R.drawable.ic_flask, "全链路脉冲",
+        chainTestBtn = toolRow(R.drawable.ic_flask, "链路测试",
                 "验证「收到短信 → 写入」整条链路是否通", v -> precheckThenOpenChainTest());
         chainTestBtn.setPadding(dp(16), dp(13), dp(16), dp(13));
         ctCard.addView(chainTestBtn);
@@ -1177,7 +1177,7 @@ public class LauncherActivity extends Activity {
             LinearLayout moreCard = UiKit.card(this, P);
             moreCard.setBackground(UiKit.bg(P.accentSoft, this, 18));
             LinearLayout moreBtn = toolRow(R.drawable.ic_grid, "更多选项",
-                    "反馈、打赏与更多中枢",
+                    "反馈、打赏与更多设置",
                     v -> showMoreOptionsDialog());
             moreBtn.setPadding(dp(16), dp(13), dp(16), dp(13));
             moreCard.addView(moreBtn);
@@ -1207,10 +1207,10 @@ public class LauncherActivity extends Activity {
         String title = toSimple ? "切换到简洁模式" : "切换到进阶模式";
         String message = toSimple
                 ? "简洁模式是一页：取件信息、官方规则、写入目标、写入格式、"
-                        + "全链路脉冲都在速览，不出现通知来源与引擎。\n\n"
-                        + "进阶模式保留四个页面：速览、捕获、引擎、中枢。"
-                : "进阶模式保留四个页面：速览、捕获、引擎、中枢，"
-                        + "规则、来源与外观中枢都能单独调整。\n\n"
+                        + "链路测试都在首页，不出现通知来源与规则。\n\n"
+                        + "进阶模式保留四个页面：首页、短信、规则、设置。"
+                : "进阶模式保留四个页面：首页、短信、规则、设置，"
+                        + "规则、来源与外观设置都能单独调整。\n\n"
                         + "简洁模式只有一页，把常用内容都收在一起。";
         String action = toSimple ? "切换到简洁模式" : "切换到进阶模式";
 
@@ -1262,7 +1262,7 @@ public class LauncherActivity extends Activity {
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView title = UiKit.text(this, "行动清单", 17f, UiKit.INK);
+        TextView title = UiKit.text(this, "待取", 17f, UiKit.INK);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         head.addView(title, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1270,7 +1270,7 @@ public class LauncherActivity extends Activity {
         pickupCount = UiKit.text(this, "0 个", 12f, UiKit.INK3);
         head.addView(pickupCount);
 
-        TextView all = UiKit.text(this, "全部档案 ›", 12f, P.accent);
+        TextView all = UiKit.text(this, "全部记录 ›", 12f, P.accent);
         all.setPadding(dp(12), dp(4), 0, dp(4));
         all.setOnClickListener(v -> openPickupList());
         head.addView(all);
@@ -1283,15 +1283,54 @@ public class LauncherActivity extends Activity {
         parent.addView(pickupCard, UiKit.cardLp(this, 0));
     }
 
+    /** 0.3.0：包裹状态入口副标题（当前超时天数 + 排序方式） */
+    private String pickupStatusSub() {
+        int days = PickupRepository.missedTimeoutDays(this);
+        return (days <= 0 ? "超时未取：关闭" : days + " 天未取转超时") + " · 默认按货架排序";
+    }
+
+    /** 0.3.0：设置超时天数；货架顺序编辑在包裹记录页长按驿站头。 */
+    private void showPickupStatusDialog() {
+        final EditText input = new EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        input.setSingleLine(true);
+        input.setText(String.valueOf(PickupRepository.missedTimeoutDays(this)));
+        input.setTextSize(14f);
+        input.setTextColor(UiKit.INK);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(8), dp(24), 0);
+        TextView tip = UiKit.text(this,
+                "入库超过设定天数仍未取，自动转为「超时未取」；填 0 关闭自动标记。\n"
+                        + "记录默认按驿站 → 货架 → 层 → 号排列；在记录页长按驿站名可自定义该站的货架顺序。",
+                12f, UiKit.INK3);
+        tip.setPadding(0, 0, 0, dp(10));
+        box.addView(tip);
+        box.addView(input);
+        UiKit.dialog(this, P, R.drawable.ic_notebook, "包裹状态", null, box, 0,
+                UiKit.primary("保存", () -> {
+                    int days;
+                    try { days = Integer.parseInt(input.getText().toString().trim()); }
+                    catch (Throwable t) { days = PickupRepository.DEFAULT_MISSED_DAYS; }
+                    PickupRepository.setMissedTimeoutDays(this, days);
+                    Toast.makeText(this, days <= 0 ? "已关闭自动超时标记" : "已设为 " + days + " 天",
+                            Toast.LENGTH_SHORT).show();
+                    refreshPickupCard();
+                }),
+                UiKit.ghost("取消", null));
+    }
+
     private void refreshPickupCard() {
         if (pickupRows == null) return;
+        // 0.3.0：首页刷新也做惰性超时标记，状态与列表页一致
+        try { PickupRepository.get(this).autoMarkMissedSync(); } catch (Throwable ignored) { }
         PickupRepository.get(this).pendingAsync(3, list -> {
             if (isFinishing() || isDestroyed() || pickupRows == null) return;
             pickupRows.removeAllViews();
             int count = list == null ? 0 : list.size();
             pickupCount.setText(count >= 3 ? "3+ 个" : count + " 个");
             if (count == 0) {
-                TextView empty = UiKit.text(this, "暂无在途包裹 · 新码自动入列",
+                TextView empty = UiKit.text(this, "暂无待取包裹 · 新码自动入列",
                         12.5f, UiKit.INK3);
                 empty.setPadding(0, dp(10), 0, dp(6));
                 pickupRows.addView(empty);
@@ -1334,7 +1373,7 @@ public class LauncherActivity extends Activity {
             if (localChanged <= 0) {
                 msg = "标记失败";
             } else if (backendRc == 0) {
-                msg = "已标记完成";
+                msg = "已取件";
             } else {
                 msg = "已在本机标记，系统待办同步失败";
             }
@@ -1767,7 +1806,7 @@ public class LauncherActivity extends Activity {
                         + "常见取件短信写法，绝大多数情况开箱即用，不需要在这里添加任何东西。\n\n"
                         + "只有当你遇到「官方规则认不出、但确实是取件短信」的情况时，"
                         + "才需要在这里为那个驿站单独写一条规则。\n\n"
-                        + "如果不确定怎么填，建议先到「速览 → 状态卡 → 进入诊断向导」走一遍，"
+                        + "如果不确定怎么填，建议先到「首页 → 状态卡 → 进入诊断」走一遍，"
                         + "比自行修改更稳妥。",
                 12.5f, UiKit.INK3);
         advNote.setLineSpacing(dp(3), 1.15f);
@@ -1782,7 +1821,7 @@ public class LauncherActivity extends Activity {
         urSubView = UiKit.text(this, userRuleSummary(), 12.5f, UiKit.INK3);
         urBadgeView = UiKit.badgeMute(this, P, "未启用");
         LinearLayout urRow = UiKit.row(this, P, R.drawable.ic_rules,
-                "用户自定义引擎", null, urBadgeView);
+                "用户自定义规则", null, urBadgeView);
         urRow.setOnClickListener(v -> openUserRules());
         urCard.addView(urRow);
         urCard.addView(urSubView);
@@ -1923,7 +1962,7 @@ public class LauncherActivity extends Activity {
         // 改成两段式开关（和「写入格式」那条同一套样式）：两个选项都在，
         // 当前那个填色，另一个点一下就切过去 —— 不再需要先点进弹窗才发现能换。
         LinearLayout modeRow = UiKit.row(this, P, R.drawable.ic_grid, "视图模式",
-                "速览一页 · 进阶分四区", buildModeSegments());
+                "首页一页 · 进阶分四区", buildModeSegments());
         modeRow.setOnClickListener(v -> showModeSwitchDialog());
         perCard.addView(modeRow);
         perCard.addView(UiKit.divider(this, P));
@@ -1932,7 +1971,7 @@ public class LauncherActivity extends Activity {
         // v4.0.3 第二轮：内部记录关着时不出现——组件读的就是那份记录，
         // 记录关了它没有内容，Provider 也已经被停用，点进去只会一脸问号。
         if (LocalRecord.isOn(this)) {
-            perCard.addView(toolRow(R.drawable.ic_home, "玻璃组件",
+            perCard.addView(toolRow(R.drawable.ic_home, "小组件",
                     "字号、显示内容与隐私",
                     v -> startActivity(new Intent(this, WidgetSettingsActivity.class))));
         }
@@ -1952,12 +1991,17 @@ public class LauncherActivity extends Activity {
             getSharedPreferences("dedup", MODE_PRIVATE).edit()
                     .putBoolean(Notifier.KEY_PICKUP_NOTIFY, on).apply();
             refreshPickupNotifyRow();
-            Toast.makeText(this, on ? "已开启到件提醒" : "已关闭到件提醒",
+            Toast.makeText(this, on ? "已开启通知" : "已关闭通知",
                     Toast.LENGTH_SHORT).show();
         });
-        pickupNotifyRow = UiKit.row(this, P, R.drawable.ic_bell, "到件提醒",
+        pickupNotifyRow = UiKit.row(this, P, R.drawable.ic_bell, "通知",
                 pickupNotifySub(), pickupNotifySw);
         perCard.addView(pickupNotifyRow);
+
+        // 0.3.0：包裹状态设置（超时天数 + 货架排序入口）
+        perCard.addView(UiKit.divider(this, P));
+        perCard.addView(toolRow(R.drawable.ic_notebook, "包裹状态",
+                pickupStatusSub(), v -> showPickupStatusDialog()));
 
         // 4.0：版本中心（自动开关与手动检查合并为一行）
         perCard.addView(UiKit.divider(this, P));
@@ -1966,11 +2010,11 @@ public class LauncherActivity extends Activity {
             NetPolicy.setAutoNetAllowed(this, on);
             Toast.makeText(this, on
                     ? "已开启自动联网（3 天一次静默检查软件与规则更新）"
-                    : "已进入纯离线模式 ✓\n自动联网已停止；核心功能不受影响，仍可手动版本中心",
+                    : "已进入纯离线模式 ✓\n自动联网已停止；核心功能不受影响，仍可手动更新",
                     Toast.LENGTH_LONG).show();
             refreshUpdateRow();
         });
-        updateRow = UiKit.row(this, P, R.drawable.ic_refresh, "版本中心",
+        updateRow = UiKit.row(this, P, R.drawable.ic_refresh, "更新",
                 updateLabel(), netSw);
         updateRow.setOnClickListener(v -> checkUpdateNow());
         perCard.addView(updateRow);
@@ -2006,7 +2050,7 @@ public class LauncherActivity extends Activity {
         aboutCard.addView(toolRow(R.drawable.ic_github, "反馈",
                 "GitHub Issues · 附上诊断信息最快定位", v -> openFeedbackIssues()));
         aboutCard.addView(UiKit.divider(this, P));
-        aboutCard.addView(toolRow(R.drawable.ic_heart, "请喝一杯",
+        aboutCard.addView(toolRow(R.drawable.ic_heart, "打赏",
                 "纯自愿，不影响任何功能",
                 v -> startActivity(new Intent(this, DonateActivity.class))));
         aboutCard.addView(UiKit.divider(this, P));
@@ -2294,11 +2338,11 @@ public class LauncherActivity extends Activity {
                         + "   再加：电话、短信、电话和短信存储\n"
                         + "   「笔记」和「Android 系统」可勾可不勾（后者与「系统框架」重复）\n\n"
                         + "2. 收到取件短信后自动保存：系统待办里一码一条、新码置顶，\n"
-                        + "   App 内「行动清单」同步出现，玻璃组件跟着刷新\n\n"
-                        + "3. 点通知可直接打开待办；通知上「完成」可一键勾选\n\n"
+                        + "   App 内「待取」同步出现，小组件跟着刷新\n\n"
+                        + "3. 点通知可直接打开待办；通知上「取件」可一键勾选\n\n"
                         + "4. 需要 root（Magisk / KernelSU）授权一次；\n"
-                        + "   sqlite3 缺失时速览会出现「一键部署」按钮\n\n"
-                        + "5. 首次使用可点速览的「全链路脉冲」验证整条链路\n\n"
+                        + "   sqlite3 缺失时首页会出现「一键部署」按钮\n\n"
+                        + "5. 首次使用可点首页的「链路测试」验证整条链路\n\n"
                         + "6. 交流反馈：GitHub Issues（我的项目）";
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
@@ -2677,7 +2721,7 @@ public class LauncherActivity extends Activity {
      * 用户点完「确认清空」会莫名其妙回到上一页。
      */
     private LinearLayout buildMissedRow() {
-        final LinearLayout row = toolRow(R.drawable.ic_notebook, "漏抓盲区档案",
+        final LinearLayout row = toolRow(R.drawable.ic_notebook, "漏抓记录",
                 missedSub(missedCount()), null);
         // 点击事件单独设：toolRow 的参数里不能再引用 row 自己（「可能尚未初始化」）
         row.setOnClickListener(v -> showMissedSmsDialog(
@@ -2723,7 +2767,7 @@ public class LauncherActivity extends Activity {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
 
-        wrap.addView(toolRow(R.drawable.ic_heart, "请喝一杯",
+        wrap.addView(toolRow(R.drawable.ic_heart, "打赏",
                 "纯自愿，不影响任何功能",
                 v -> startActivity(new Intent(this, DonateActivity.class))));
         wrap.addView(UiKit.divider(this, P));
@@ -2743,7 +2787,7 @@ public class LauncherActivity extends Activity {
         // v4.2.1：和中枢页的「视图模式」完全对称——标题、副标题、右侧两段开关都一样，
         // 点这一行仍然弹切换说明。
         LinearLayout modeRow2 = UiKit.row(this, P, R.drawable.ic_grid, "视图模式",
-                "速览一页 · 进阶分四区", buildModeSegments());
+                "首页一页 · 进阶分四区", buildModeSegments());
         modeRow2.setOnClickListener(v -> showModeSwitchDialog());
         wrap.addView(modeRow2);
 
@@ -2755,7 +2799,7 @@ public class LauncherActivity extends Activity {
     // ================================================================
 
     private void checkUpdateNow() {
-        Toast.makeText(this, "正在版本中心…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "正在更新…", Toast.LENGTH_SHORT).show();
         UpdateCenter.checkNow(this, this::refreshHealth);
     }
 
@@ -2832,8 +2876,8 @@ public class LauncherActivity extends Activity {
                 "· 本项目以 MIT License 开源，仅供学习交流；使用即表示你自行承担相应风险。\n\n"
                         + "· 隐私：模块不申请短信权限，不收集、不上传任何个人信息；短信内容仅在本机内存中解析，"
                         + "写入的是你自己的待办。\n\n"
-                        + "· 联网：仅在「自动版本中心」开启时访问 GitHub Releases 与规则热更新，"
-                        + "可在中枢里关闭，关闭后完全离线。\n\n"
+                        + "· 联网：仅在「自动更新」开启时访问 GitHub Releases 与规则热更新，"
+                        + "可在设置里关闭，关闭后完全离线。\n\n"
                         + "· 风险提示：需要 root 与 LSPosed 环境；「冻结免疫直写」会给系统进程授权 root，"
                         + "请自行评估后再开启。", null,
                 UiKit.primary("我知道了", null),
@@ -2889,18 +2933,18 @@ public class LauncherActivity extends Activity {
         list.setOrientation(LinearLayout.VERTICAL);
 
         addCredit(list, 1, "VWV2005", "ColorOS 适配",
-                "最早实现 ColorOS 上的捕获与写入，奠定跨 ROM 支持基础");
+                "最早实现 ColorOS 上的短信识别与写入，奠定跨 ROM 支持基础");
         addCredit(list, 2, "Artifical0", "ColorOS Hook 修正",
-                "修正 ColorOS 上失效的 Hook 类名，使短信在 ColorOS 16 可正常捕获");
+                "修正 ColorOS 上失效的 Hook 类名，使短信在 ColorOS 16 可正常识别");
         addCredit(list, 3, "Seven2023Six", "界面布局重构",
                 "四 Tab 结构、UiKit 设计系统、矢量图标体系");
         addCredit(list, 4, "ByteJuno", "ColorOS 适配与体检修正",
                 "通知通道参数校验、冻结后 Provider 唤醒放行、短信 Hook 类名；"
-                        + "4.0.4 起：唤醒体检改读 DEX 类定义、中枢开关的触摸与无障碍交互");
+                        + "4.0.4 起：唤醒体检改读 DEX 类定义、设置开关的触摸与无障碍交互");
         addCredit(list, 5, "GXR-SX", "荣耀 MagicOS 适配",
                 "日历待办走 CalendarProvider 写入（给日历权限即可，无需 root）、"
                         + "表结构运行时自适应、短信包名 com.hihonor.mms");
-        addCredit(list, 6, "wangzhen9331", "玻璃组件方案参考",
+        addCredit(list, 6, "wangzhen9331", "小组件方案参考",
                 "小组件的行数自适应与「立即刷 + 补刷」时序参考其改版；"
                         + "实现与数据口径仍为本项目自有");
 
@@ -3050,19 +3094,19 @@ public class LauncherActivity extends Activity {
         boolean onDesk = WidgetPresence.has(this);
         addTargetRow(wrap, "软件内部记录",
                 onDesk
-                        ? "速览「行动清单」和玻璃组件都读它"
-                        : "速览显示「行动清单」 · 可在桌面部署到桌面",
+                        ? "首页「待取」和小组件都读它"
+                        : "首页显示「待取」 · 可添加到桌面",
                 NotesBackend.TARGET_LOCAL, sel);
 
-        UiKit.dialog(this, P, R.drawable.ic_target, "落点配置",
+        UiKit.dialog(this, P, R.drawable.ic_target, "写入目标",
                 "取件码最多可以同时存到两处，默认都开。\n\n"
                         + "· 系统待办：写进笔记 / 日历，跟着" + NotesBackend.cloudAccountName()
                         + "云同步——同账号的平板、另一台手机也能收到。\n"
-                        + "· 软件内部记录：只在这台手机上。App 顶部显示「行动清单」，"
-                        + "玻璃组件读的也是它。\n\n"
+                        + "· 软件内部记录：只在这台手机上。App 顶部显示「待取」，"
+                        + "小组件读的也是它。\n\n"
                         + "想跨设备看就选系统待办，只想本机留一份选内部记录——"
                         + "所以默认两处都开。\n"
-                        + "两处至少保留一个；关掉内部记录会清空 App 内的记录并移除玻璃组件，"
+                        + "两处至少保留一个；关掉内部记录会清空 App 内的记录并移除小组件，"
                         + "系统待办里的记录不受影响。",
                 wrap, 0, UiKit.primary("完成", null));
     }
@@ -3171,10 +3215,10 @@ public class LauncherActivity extends Activity {
         PickupRepository.get(this).countAllAsync(n -> {
             if (isFinishing() || isDestroyed()) return;
             String msg = (n > 0
-                    ? "App 内的 " + n + " 条包裹档案会被立即删除，不可恢复。\n\n"
-                    : "App 内当前没有包裹档案。\n\n")
+                    ? "App 内的 " + n + " 条包裹记录会被立即删除，不可恢复。\n\n"
+                    : "App 内当前没有包裹记录。\n\n")
                     + "桌面上的小组件也会一起移除。系统待办里的记录不受影响。\n\n"
-                    + "重新打开后可以从头开始记录；想在桌面再看，到「中枢 → 玻璃组件」"
+                    + "重新打开后可以从头开始记录；想在桌面再看，到「设置 → 小组件」"
                     + "重新添加即可。";
             android.app.Dialog confirmation = UiKit.dialog(this, P, R.drawable.ic_target, "关闭「软件内部记录」", msg, null,
                     UiKit.primary("关闭并清空", () -> {
@@ -3742,9 +3786,9 @@ public class LauncherActivity extends Activity {
                 "在 LSPosed 里启用本模块，并勾选作用域「Android 系统」",
                 "给 Magisk / KernelSU 授权 root（本模块需要读写待办库）",
                 "LSPosed 作用域里勾选：电话、短信、com.android.providers.telephony",
-                "点速览「一键部署 sqlite3」（若已存在则跳过这步）",
-                "确认「落点配置」是你想写入的 App",
-                "点速览「全链路脉冲」，验证「识别 → 写入」整条链路",
+                "点首页「一键部署 sqlite3」（若已存在则跳过这步）",
+                "确认「写入目标」是你想写入的 App",
+                "点首页「链路测试」，验证「识别 → 写入」整条链路",
         };
 
         int passed = 0;
@@ -3769,7 +3813,7 @@ public class LauncherActivity extends Activity {
         sv.addView(tv);
 
         UiKit.dialog(this, P, R.drawable.ic_rocket, "开始配置", null, sv, 72,
-                UiKit.primary("去诊断向导", () -> runTroubleshoot()),
+                UiKit.primary("去诊断", () -> runTroubleshoot()),
                 UiKit.ghost("关闭", null)).show();
     }
 
@@ -3916,19 +3960,19 @@ public class LauncherActivity extends Activity {
         if (list.isEmpty()) {
             TextView empty = UiKit.text(this,
                     enabled
-                            ? "当前盲区档案为空。\n系统收到含快递特征词但没能提取出取件码的短信时，会记在这里供一键脱敏上报。"
-                            : "盲区档案未启用，且当前为空。\n打开上面的开关后，系统收到「有快递特征词但没识别出取件码」的短信会记在这里。",
+                            ? "当前漏抓记录为空。\n系统收到含快递特征词但没能提取出取件码的短信时，会记在这里供一键脱敏上报。"
+                            : "漏抓记录未启用，且当前为空。\n打开上面的开关后，系统收到「有快递特征词但没识别出取件码」的短信会记在这里。",
                     12.5f, UiKit.INK3);
             empty.setLineSpacing(dp(3), 1.15f);
             wrap.addView(empty);
-            UiKit.dialog(this, P, R.drawable.ic_notebook, "漏抓盲区档案", null, wrap, 0,
+            UiKit.dialog(this, P, R.drawable.ic_notebook, "漏抓记录", null, wrap, 0,
                     UiKit.primary("知道了", null),
                     UiKit.ghost("手动上报", this::openGithubIssueManual));
             return;
         }
 
         StringBuilder sb = new StringBuilder();
-        sb.append("本地共捕获 ").append(list.size()).append(" 条疑似漏抓短信：\n\n");
+        sb.append("本地共识别 ").append(list.size()).append(" 条疑似漏抓短信：\n\n");
         for (int i = 0; i < list.size(); i++) {
             sb.append(i + 1).append(". ").append(MissedSmsStore.sanitize(list.get(i).body)).append("\n\n");
         }
@@ -3944,7 +3988,7 @@ public class LauncherActivity extends Activity {
         final android.app.Dialog[] outer = new android.app.Dialog[1];
         // v4.1.0：正文限高。20 条样本时内容比屏幕还高，按钮会被顶出去——
         // 表现就是「手动上报 / 清空」凭空消失。给个 45% 的高度让它自己滚。
-        outer[0] = UiKit.dialog(this, P, R.drawable.ic_notebook, "漏抓盲区档案（" + list.size() + " 条）",
+        outer[0] = UiKit.dialog(this, P, R.drawable.ic_notebook, "漏抓记录（" + list.size() + " 条）",
                 null, wrap, bodyWrap, 45,
                 UiKit.primary("复制上报文本", () -> {
                     String report = MissedSmsStore.formatReport(list);
@@ -3957,12 +4001,12 @@ public class LauncherActivity extends Activity {
                     }
                 }),
                 UiKit.ghost("手动上报", this::openGithubIssueManual),
-                UiKit.ghost("清空", () -> UiKit.dialog(this, P, R.drawable.ic_ban, "清空盲区档案",
+                UiKit.ghost("清空", () -> UiKit.dialog(this, P, R.drawable.ic_ban, "清空漏抓记录",
                         "将删除本机保存的全部 " + list.size() + " 条疑似漏抓样本。\n\n"
                                 + "如果还没上报，建议先「复制上报文本」。", null,
                         UiKit.primary("确认清空", () -> {
                             MissedSmsStore.clear(this);
-                            Toast.makeText(this, "盲区档案已清空 ✓", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(this, "漏抓记录已清空 ✓", Toast.LENGTH_SHORT).show();
                             // 顺序不能反：先刷新外层那行的条数，再关掉详情页。
                             // 反过来的话用户先看到「当前 0 条」的旧数字，才看到它变，
                             // 正是这个 bug 最初的样子。
@@ -4087,7 +4131,7 @@ public class LauncherActivity extends Activity {
                         + "（/data/local/tmp/pickup_sqlite），卸载 App 时系统不会清理，"
                         + "会一直占着约 1.5MB。\n\n"
                         + "新版本已经改到应用私有目录，卸载时会随应用数据一起删除。"
-                        + "\n\n下面两个操作都只影响这个旧目录，不动你的包裹档案。",
+                        + "\n\n下面两个操作都只影响这个旧目录，不动你的包裹记录。",
                 null, 0,
                 UiKit.primary("清理旧版本残留", this::runCleanupLegacy),
                 UiKit.ghost("卸载前说明", this::showUninstallInfo));
@@ -4113,7 +4157,7 @@ public class LauncherActivity extends Activity {
         UiKit.dialog(this, P, R.drawable.ic_refresh, "卸载会留下什么",
                 "卸载 App 时，系统会自动删除：\n"
                         + "· 应用私有目录里的全部内容——sqlite3、依赖库、"
-                        + "本地包裹档案、所有中枢\n"
+                        + "本地包裹记录、所有设置\n"
                         + "· 桌面上的小组件\n\n"
                         + "卸载后仍会留下（约 5KB，3 个文本文件，都在 "
                         + RuntimePaths.SYNC_DIR + "）：\n"
@@ -4123,7 +4167,7 @@ public class LauncherActivity extends Activity {
                         + "为什么不能一起删：抓取时是系统进程去读这些配置，"
                         + "而它进不去应用私有目录，只能放在这个公共位置。\n\n"
                         + "想彻底不留，就在卸载之前点下面的按钮。"
-                        + "清掉之后通知抓取会先失效——做一次体检、或标记一次完成，"
+                        + "清掉之后通知抓取会先失效——做一次体检、或标记一次取件，"
                         + "配置就会自动重建。",
                 null, 0,
                 UiKit.primary("彻底清理（含配置）", () -> {
@@ -4226,7 +4270,7 @@ public class LauncherActivity extends Activity {
             if (notes != null && !notes.ok) {
                 String target = NotesBackend.targetAppName(this);
                 showTroubleshootDialog("【第 5 步：待办库访问异常（" + target + "）】\n\n" + nz(notes.detail)
-                        + "\n\n先点「规则 → 全链路脉冲」触发一次自动修复；仍失败 → "
+                        + "\n\n先点「规则 → 链路测试」触发一次自动修复；仍失败 → "
                         + "导出诊断报告 + 到 GitHub Issues 反馈", null, null);
                 return;
             }
@@ -4234,8 +4278,8 @@ public class LauncherActivity extends Activity {
                     "一切 OK！六项检查全部通过。\n\n"
                             + "当前规则集：v" + PickupExtractor.getActiveRulesVersion() + "\n\n"
                             + "如果还是收不到取件码：\n"
-                            + "1. 点「规则 → 全链路脉冲」验证写入链路\n"
-                            + "2. 到「规则 → 漏抓盲区档案」一键上报未识别短信\n"
+                            + "1. 点「规则 → 链路测试」验证写入链路\n"
+                            + "2. 到「规则 → 漏抓记录」一键上报未识别短信\n"
                             + "3. 仍异常 → 导出诊断报告 + GitHub Issues（我的项目）", null,
                     UiKit.primary("导出诊断报告", this::exportDiag),
                     UiKit.ghost("反馈给作者", this::showFeedbackChannels),

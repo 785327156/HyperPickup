@@ -148,7 +148,8 @@ public final class PickupExport {
             r.place = o.optString("place", "");
             r.receivedAt = o.optLong("receivedAt", 0L);
             String st = o.optString("status", PickupRecord.STATUS_PENDING);
-            r.status = PickupRecord.STATUS_PICKED_UP.equals(st)
+            r.status = PickupRecord.STATUS_MISSED.equals(st) ? PickupRecord.STATUS_MISSED
+                    : PickupRecord.STATUS_PICKED_UP.equals(st)
                     ? PickupRecord.STATUS_PICKED_UP : PickupRecord.STATUS_PENDING;
             r.pickedAt = o.optLong("pickedAt", 0L);
             res.rows.add(r);
@@ -206,7 +207,8 @@ public final class PickupExport {
                 r.receivedAt = 0L;
             }
             String st = f.size() > 4 ? f.get(4).trim() : PickupRecord.STATUS_PENDING;
-            r.status = PickupRecord.STATUS_PICKED_UP.equals(st)
+            r.status = PickupRecord.STATUS_MISSED.equals(st) ? PickupRecord.STATUS_MISSED
+                    : PickupRecord.STATUS_PICKED_UP.equals(st)
                     ? PickupRecord.STATUS_PICKED_UP : PickupRecord.STATUS_PENDING;
             try {
                 r.pickedAt = f.size() > 5 ? Long.parseLong(f.get(5).trim()) : 0L;

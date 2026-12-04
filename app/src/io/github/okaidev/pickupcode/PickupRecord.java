@@ -22,6 +22,7 @@ import androidx.room.PrimaryKey;
 public class PickupRecord {
 
     public static final String STATUS_PENDING = "PENDING";
+    public static final String STATUS_MISSED = "MISSED";
     public static final String STATUS_PICKED_UP = "PICKED_UP";
 
     @PrimaryKey(autoGenerate = true)
@@ -75,7 +76,18 @@ public class PickupRecord {
     @ColumnInfo(name = "raw_sources")
     public String rawSources = "";
 
+    /** 严格待取：尚未取走、也没到超时标记点。 */
     public boolean isPending() {
         return STATUS_PENDING.equals(status);
+    }
+
+    /** 超时未取：入库后超过设定天数仍未取，由自动标记或手动标记产生。 */
+    public boolean isMissed() {
+        return STATUS_MISSED.equals(status);
+    }
+
+    /** 未取走（待取 + 超时未取），小组件计数、通知按码动作等「还没取」场景统一用它。 */
+    public boolean isUnpicked() {
+        return !STATUS_PICKED_UP.equals(status);
     }
 }

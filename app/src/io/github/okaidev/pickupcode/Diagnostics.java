@@ -132,7 +132,7 @@ public class Diagnostics {
             // 属于【正常状态】，不能报红。报红会让刚装好的用户以为哪里坏了
             // （而「体检全绿」是这个模块最要紧的心理预期）。
             return new Check("配置快照", true,
-                    "还没有生成（首次写入待办或改动中枢后自动创建，当前用内置规则）");
+                    "还没有生成（首次写入待办或改动设置后自动创建，当前用内置规则）");
         }
         int good = 0;
         int total = RuntimePaths.CONFIG_FILES.length;
@@ -146,7 +146,7 @@ public class Diagnostics {
         return new Check("配置快照", false,
                 good + "/" + total + " 个文件是 system_data_file，其余为 "
                         + guessLabel(all) + "——部分 ROM 上系统进程读不到，"
-                        + "表现为改了中枢不生效。修复：再点一次「点击体检」会自动修正");
+                        + "表现为改了设置不生效。修复：再点一次「点击体检」会自动修正");
     }
 
     /**
@@ -401,7 +401,7 @@ public class Diagnostics {
                 == android.content.pm.PackageManager.PERMISSION_GRANTED;
         if (granted) return new Check("通知权限", true, "已授权 ✓");
         return new Check("通知权限", false,
-                "未授权 → 系统中枢 → 应用 → HyperPickup → 通知，允许（否则收不到取件码弹窗）");
+                "未授权 → 系统设置 → 应用 → HyperPickup → 通知，允许（否则收不到取件码弹窗）");
     }
 
     /** 2) root：任一 su 路径可拿到 uid=0 */
@@ -452,7 +452,7 @@ public class Diagnostics {
         // 必须先判 "No such file"，否则会把「没部署」误报成「已部署 ✓」。
         if (all.contains("No such file") || all.contains("Not a directory")) {
             return new Check("sqlite3 部署", false,
-                    SQLITE + " 不存在 → 点速览「一键部署 sqlite3」自动完成（无需 adb/Termux）");
+                    SQLITE + " 不存在 → 点首页「一键部署 sqlite3」自动完成（无需 adb/Termux）");
         }
         if (all.contains("sqlite3")) {
             return new Check("sqlite3 部署", true, SQLITE + " 存在 ✓");

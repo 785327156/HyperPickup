@@ -18,7 +18,7 @@ public interface PickupDao {
 
     @Query("SELECT * FROM pickup_records WHERE code = :code "
             + "AND COALESCE(place, '') = COALESCE(:place, '') "
-            + "AND status = 'PENDING' AND is_test = 0 "
+            + "AND status IN ('PENDING', 'MISSED') AND is_test = 0 "
             + "ORDER BY id DESC LIMIT 1")
     PickupRecord findActive(String code, String place);
 
@@ -46,11 +46,17 @@ public interface PickupDao {
     @Query("UPDATE pickup_records SET last_seen_at = :ts WHERE id = :id")
     void touch(long id, long ts);
 
-    @Query("SELECT * FROM pickup_records WHERE status = 'PENDING' AND is_test = 0 "
+    /**
+     * 未取走的记录（待取 + 超时未取）。
+     *
+     * <p>0.3.0 三状态：超时未取的包裹用户还是要去取的，
+     * 所以待取列表、小组件计数都用「未取走」口径，不再只看 PENDING。
+     */
+    @Query("SELECT * FROM pickup_records WHERE status IN ('PENDING', 'MISSED') AND is_test = 0 "
             + "ORDER BY received_at DESC")
     List<PickupRecord> pending();
 
-    @Query("SELECT * FROM pickup_records WHERE status = 'PENDING' AND is_test = 0 "
+    @Query("SELECT * FROM pickup_records WHERE status IN ('PENDING', 'MISSED') AND is_test = 0 "
             + "ORDER BY received_at DESC LIMIT :limit")
     List<PickupRecord> pendingLimit(int limit);
 
@@ -62,12 +68,13 @@ public interface PickupDao {
      * 「所有的内容都是倒排的，用户就能清楚看到哪几个已经取过，哪几个还没取」。
      */
     @Query("SELECT * FROM pickup_records WHERE is_test = 0 "
-            + "ORDER BY CASE WHEN status = 'PENDING' THEN 0 ELSE 1 END, received_at DESC "
+            + "ORDER BY CASE WHEN status = 'PICKED_UP' THEN 1 ELSE 0 END, received_at DESC "
             + "LIMIT :limit")
     List<PickupRecord> allForWidget(int limit);
 
-    /** 全部记录里待取件的条数（小组件件数显示用） */
-    @Query("SELECT COUNT(*) FROM pickup_records WHERE status = 'PENDING' AND is_test = 0")
+    /** 全部记录里未取走（待取 + 超时未取）的条数（小组件件数显示用） */
+    @Query("SELECT COUNT(*) FROM pickup_records "
+            + "WHERE status IN ('PENDING', 'MISSED') AND is_test = 0")
     int countPending();
 
     @Query("SELECT * FROM pickup_records WHERE is_test = 0 "
@@ -75,12 +82,12 @@ public interface PickupDao {
     List<PickupRecord> recent(int limit);
 
     @Query("SELECT * FROM pickup_records WHERE code = :code "
-            + "AND status = 'PENDING' AND is_test = 0 "
+            + "AND status IN ('PENDING', 'MISSED') AND is_test = 0 "
             + "ORDER BY id DESC LIMIT 1")
     PickupRecord findPendingByCode(String code);
 
     @Query("SELECT * FROM pickup_records WHERE code = :code "
-            + "AND status = 'PENDING' AND is_test = 0 ORDER BY id DESC")
+            + "AND status IN ('PENDING', 'MISSED') AND is_test = 0 ORDER BY id DESC")
     List<PickupRecord> findPendingByCodeAll(String code);
 
     @Query("SELECT * FROM pickup_records WHERE code = :code AND is_test = 0 ORDER BY id DESC")
@@ -108,6 +115,20 @@ public interface PickupDao {
             + "WHERE id = :id")
     int markPending(long id);
 
+    /** 手动标记为「超时未取」（0.3.0）。 */
+    @Query("UPDATE pickup_records SET status = 'MISSED' WHERE id = :id AND status = 'PENDING'")
+    int markMissed(long id);
+
+    /** 超时自动标记：入库超过 cutoff 的待取件批量转为「超时未取」，返回受影响条数。 */
+    @Query("UPDATE pickup_records SET status = 'MISSED' "
+            + "WHERE status = 'PENDING' AND is_test = 0 AND received_at < :cutoff")
+    int autoMarkMissedBefore(long cutoff);
+
+    /** 保留期清理：超时未取也占地方，超过保留期的按 received_at 清掉。 */
+    @Query("DELETE FROM pickup_records WHERE status = 'MISSED' "
+            + "AND COALESCE(last_seen_at, received_at) < :cutoff")
+    int deleteMissedBefore(long cutoff);
+
     @Query("DELETE FROM pickup_records WHERE id = :id")
     int delete(long id);
 
@@ -132,7 +153,7 @@ public interface PickupDao {
             + "  OR code LIKE '%' || :kw || '%' "
             + "  OR COALESCE(source, '') LIKE '%' || :kw || '%' "
             + "  OR COALESCE(place, '') LIKE '%' || :kw || '%') "
-            + "ORDER BY CASE WHEN status = 'PENDING' THEN 0 ELSE 1 END, "
+            + "ORDER BY CASE WHEN status = 'PICKED_UP' THEN 1 ELSE 0 END, "
             + "received_at DESC LIMIT :limit")
     List<PickupRecord> query(String status, String kw, int limit);
 

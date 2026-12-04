@@ -42,13 +42,14 @@ import java.util.Map;
  */
 public class PickupListActivity extends Activity {
 
-    /** 筛选条件：null = 全部 */
+    /** 筛选条件：null = 全部（0.3.0 三状态） */
     private static final String[] FILTERS = {
             null,
             PickupRecord.STATUS_PENDING,
+            PickupRecord.STATUS_MISSED,
             PickupRecord.STATUS_PICKED_UP,
     };
-    private static final String[] FILTER_LABELS = { "全部", "在途", "完成" };
+    private static final String[] FILTER_LABELS = { "全部", "待取", "超时未取", "已取件" };
 
     private UiKit.Palette p;
     private LinearLayout listBox;
@@ -58,11 +59,11 @@ public class PickupListActivity extends Activity {
 
     private static final String PREFS_LIST = "pickup_list_prefs";
     private static final String KEY_SORT = "sort_mode";
-    /** 0 = 按时间；1 = 按地址 */
-    private static final int SORT_TIME = 0, SORT_PLACE = 1;
+    /** 0 = 按时间；1 = 按地址；2 = 按货架（驿站 → 排 → 层 → 号） */
+    private static final int SORT_TIME = 0, SORT_PLACE = 1, SORT_SHELF = 2;
 
     private int filterIndex = 0;
-    private int sortMode = SORT_TIME;
+    private int sortMode = SORT_SHELF;
     private String keyword = "";
 
     /** 当前展开的那一条（一次只允许展开一条） */
@@ -77,7 +78,7 @@ public class PickupListActivity extends Activity {
         UiKit.applyTheme(this);
         super.onCreate(savedInstanceState);
         p = UiKit.palette(this);
-        sortMode = getSharedPreferences(PREFS_LIST, MODE_PRIVATE).getInt(KEY_SORT, SORT_TIME);
+        sortMode = getSharedPreferences(PREFS_LIST, MODE_PRIVATE).getInt(KEY_SORT, SORT_SHELF);
 
         records.setOnChanged(this::refresh);
 
@@ -159,7 +160,7 @@ public class PickupListActivity extends Activity {
         back.setOnClickListener(v -> finish());
         header.addView(back);
 
-        TextView title = UiKit.text(this, "包裹档案", 22, UiKit.INK);
+        TextView title = UiKit.text(this, "包裹记录", 22, UiKit.INK);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         header.addView(title, new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -178,7 +179,7 @@ public class PickupListActivity extends Activity {
         return header;
     }
 
-    /** 重建筛选分段（全部 / 在途 / 完成） */
+    /** 重建筛选分段（全部 / 待取 / 超时未取 / 已取件） */
     private void rebuildFilters() {
         filterRow.removeAllViews();
         for (int i = 0; i < FILTER_LABELS.length; i++) {
@@ -205,12 +206,12 @@ public class PickupListActivity extends Activity {
         }
     }
 
-    /** 排序方式分段：按时间 / 按地址 */
+    /** 排序方式分段：按时间 / 按地址 / 按货架 */
     private void rebuildSort() {
         if (sortRow == null) return;
         sortRow.removeAllViews();
-        String[] labels = { "按时间", "按地址" };
-        for (int i = 0; i < 2; i++) {
+        String[] labels = { "按时间", "按地址", "按货架" };
+        for (int i = 0; i < labels.length; i++) {
             final int mode = i;
             boolean on = mode == sortMode;
             TextView seg = UiKit.text(this, labels[i], 12.5f,
@@ -265,6 +266,9 @@ public class PickupListActivity extends Activity {
     }
 
     private void refresh() {
+        // 0.3.0：惰性超时标记——打开列表先把超过天数的待取件转为「超时未取」，
+        // 不依赖常驻定时器；查询本身很快，串行做避免渲染看到旧状态。
+        try { PickupRepository.get(this).autoMarkMissedSync(); } catch (Throwable ignored) { }
         PickupRepository.get(this).queryAsync(FILTERS[filterIndex], keyword, 300, this::render);
     }
 
@@ -327,14 +331,13 @@ public class PickupListActivity extends Activity {
     /**
      * 把查询结果排成「分组头 / 小标题 / 记录」的线性序列。
      *
-     * <p>规则（用户 2026-11-19 确认）：
+     * <p>规则（0.3.0 三状态版）：
      * <ul>
-     *   <li>按时间：一条线，按 received_at 倒排；</li>
-     *   <li>按地址：按完整地点分组，组内倒排，组间按各组最新一条倒排
-     *       —— 新消息来，整组压栈顶；</li>
-     *   <li>「全部」页：未取段可切两种，完成段固定按时间、不参与分组；</li>
-     *   <li>「在途」「完成」页：整页都可切两种；</li>
-     *   <li>未识别地点也是一个正常分组，按自己的时间参与压栈，不固定沉底。</li>
+     *   <li>「全部」页：待取、超时未取两个未取段按当前排序排；
+     *       已取件段固定按时间、不参与分组；</li>
+     *   <li>单状态页：整页都可切三种排序；</li>
+     *   <li>按货架：驿站分组聚拢，组内按 排 → 层 → 号 升序，
+     *       组间按驿站名稳定排列；解析不了的码沉底按时间。</li>
      * </ul>
      */
     private List<Object> buildNodes(List<PickupRecord> list) {
@@ -343,25 +346,35 @@ public class PickupListActivity extends Activity {
 
         if (filterIndex == 0) {
             List<PickupRecord> pending = new ArrayList<>();
+            List<PickupRecord> missed = new ArrayList<>();
             List<PickupRecord> picked = new ArrayList<>();
             for (PickupRecord r : list) {
                 if (r == null) continue;
-                if (r.isPending()) pending.add(r); else picked.add(r);
+                if (r.isPending()) pending.add(r);
+                else if (r.isMissed()) missed.add(r);
+                else picked.add(r);
             }
-            appendSorted(out, pending, sortMode == 1);
+            if (!pending.isEmpty()) {
+                out.add("待取 · " + pending.size() + " 条");
+                appendSorted(out, pending, sortMode);
+            }
+            if (!missed.isEmpty()) {
+                out.add("超时未取 · " + missed.size() + " 条");
+                appendSorted(out, missed, sortMode);
+            }
             if (!picked.isEmpty()) {
-                out.add("完成 · " + picked.size() + " 条 · 按时间");
-                appendSorted(out, picked, false);
+                out.add("已取件 · " + picked.size() + " 条 · 按时间");
+                appendSorted(out, picked, SORT_TIME);
             }
         } else {
-            appendSorted(out, list, sortMode == 1);
+            appendSorted(out, list, sortMode);
         }
         return out;
     }
 
-    private void appendSorted(List<Object> out, List<PickupRecord> list, boolean byPlace) {
+    private void appendSorted(List<Object> out, List<PickupRecord> list, int mode) {
         if (list == null || list.isEmpty()) return;
-        if (!byPlace) {
+        if (mode == SORT_TIME) {
             List<PickupRecord> copy = new ArrayList<>(list);
             Collections.sort(copy, BY_TIME_DESC);
             out.addAll(copy);
@@ -380,44 +393,48 @@ public class PickupListActivity extends Activity {
         }
         List<Group> groups = new ArrayList<>();
         for (Map.Entry<String, List<PickupRecord>> e : buckets.entrySet()) {
-            Collections.sort(e.getValue(), BY_TIME_DESC);
+            if (mode == SORT_SHELF) {
+                Collections.sort(e.getValue(), shelfHelper().comparator(e.getKey()));
+            } else {
+                Collections.sort(e.getValue(), BY_TIME_DESC);
+            }
             groups.add(new Group(e.getKey(), e.getValue()));
         }
-        // 组间按「各组最新一条」倒排 —— 这就是用户说的堆栈：新消息到，整组压顶
-        Collections.sort(groups, (a, b) -> {
-            int c = Long.compare(b.newest, a.newest);
-            return c != 0 ? c : a.key.compareTo(b.key);
-        });
+        if (mode == SORT_SHELF) {
+            // 按货架：驿站名稳定排列，同驿站、同货架、同层自然聚在一起
+            Collections.sort(groups, (a, b) -> a.key.compareTo(b.key));
+        } else {
+            // 按地址：组间按「各组最新一条」倒排 —— 新消息到，整组压顶
+            Collections.sort(groups, (a, b) -> {
+                int c = Long.compare(b.newest, a.newest);
+                return c != 0 ? c : a.key.compareTo(b.key);
+            });
+        }
         for (Group g : groups) {
             out.add(g);
             out.addAll(g.items);
         }
     }
 
-    /** 分组键 = 完整地点文字，只统一空白；识别不出归到「未识别地点」 */
+    /** 一次渲染共用一个货架排序帮手（缓存自定义货架顺序） */
+    private ShelfOrder.Helper shelfHelper;
+
+    private ShelfOrder.Helper shelfHelper() {
+        if (shelfHelper == null) shelfHelper = new ShelfOrder.Helper(this);
+        return shelfHelper;
+    }
+
+    /** 分组键 = 完整地点文字，只统一空白；识别不出归到「未识别地点」（实现见 ShelfOrder.stationKey） */
     private static String placeKey(String place) {
-        if (place == null) return "未识别地点";
-        StringBuilder sb = new StringBuilder();
-        boolean pendingSpace = false;
-        for (int i = 0; i < place.length(); i++) {
-            char c = place.charAt(i);
-            if (Character.isWhitespace(c) || c == 0x3000) {
-                pendingSpace = true;
-            } else {
-                if (pendingSpace && sb.length() > 0) sb.append(' ');
-                pendingSpace = false;
-                sb.append(c);
-            }
-        }
-        String s = sb.toString();
-        if (s.isEmpty() || "—".equals(s) || "-".equals(s)
-                || "未知".equals(s) || "unknown".equalsIgnoreCase(s)) return "未识别地点";
-        return s;
+        String s = ShelfOrder.stationKey(place);
+        return s == null ? "未识别地点" : s;
     }
 
     private View groupHeader(Group g) {
-        TextView t = UiKit.text(this, g.key + " · " + g.items.size() + " 件 · " + format(g.newest),
-                12.5f, p.accentInk);
+        String label = sortMode == SORT_SHELF
+                ? g.key + " · " + g.items.size() + " 件"
+                : g.key + " · " + g.items.size() + " 件 · " + format(g.newest);
+        TextView t = UiKit.text(this, label, 12.5f, p.accentInk);
         t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         t.setPadding(dp(10), dp(8), dp(10), dp(8));
         t.setBackground(UiKit.bg(p.chipBg, this, 9));
@@ -425,7 +442,54 @@ public class PickupListActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, dp(4), 0, dp(2));
         t.setLayoutParams(lp);
+        // 按货架排序时：长按驿站头可自定义该驿站的货架访问顺序
+        if (sortMode == SORT_SHELF) {
+            t.setOnLongClickListener(v -> {
+                editShelfOrder(g.key);
+                return true;
+            });
+        }
         return t;
+    }
+
+    /**
+     * 0.3.0：编辑某驿站的自定义货架访问顺序。
+     * 输入货架号列表（如 1,3,5,2），按访问顺序排列；清空恢复默认（按码升序）。
+     */
+    private void editShelfOrder(String placeKey) {
+        List<String> cur = ShelfOrder.customOrder(this, placeKey);
+        StringBuilder pre = new StringBuilder();
+        if (cur != null) for (String s : cur) pre.append(pre.length() > 0 ? "," : "").append(s);
+
+        final EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText(pre.toString());
+        input.setHint("如：1,3,5,2（货架号按取件顺序）");
+        input.setTextSize(13.5f);
+        input.setTextColor(UiKit.INK);
+        input.setHintTextColor(UiKit.INK3);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(8), dp(24), 0);
+        TextView tip = UiKit.text(this,
+                "按你在驿站实际走动的顺序填货架号，逗号分隔；留空恢复默认。", 12f, UiKit.INK3);
+        tip.setPadding(0, 0, 0, dp(8));
+        box.addView(tip);
+        box.addView(input);
+
+        UiKit.dialog(this, p, R.drawable.ic_notebook, "货架顺序 · " + placeKey, null,
+                box, 0,
+                UiKit.primary("保存", () -> {
+                    String raw = input.getText().toString().trim();
+                    List<String> order = new ArrayList<>();
+                    for (String s : raw.split("[,，\\s]+")) {
+                        if (!s.trim().isEmpty()) order.add(s.trim());
+                    }
+                    ShelfOrder.setCustomOrder(this, placeKey, order);
+                    shelfHelper = null;   // 重建缓存
+                    refresh();
+                }),
+                UiKit.ghost("取消", null));
     }
 
     private View sectionLabel(String text) {
@@ -455,7 +519,7 @@ public class PickupListActivity extends Activity {
 
     private View emptyView() {
         TextView v = UiKit.text(this,
-                keyword.isEmpty() ? "暂无包裹档案\n收到短信后会自动出现" : "没有匹配的记录",
+                keyword.isEmpty() ? "暂无包裹记录\n收到短信后会自动出现" : "没有匹配的记录",
                 14, UiKit.INK3);
         v.setGravity(Gravity.CENTER);
         v.setPadding(0, dp(80), 0, 0);
@@ -464,6 +528,8 @@ public class PickupListActivity extends Activity {
 
     private View card(PickupRecord record) {
         boolean pending = record.isPending();
+        boolean missed = record.isMissed();
+        boolean unpicked = pending || missed;
         LinearLayout card = UiKit.card(this, p);
         card.setPadding(dp(16), dp(14), dp(16), dp(12));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -484,9 +550,9 @@ public class PickupListActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        if (pending) {
+        if (unpicked) {
             View bar = new View(this);
-            bar.setBackgroundColor(p.accent);
+            bar.setBackgroundColor(missed ? UiKit.DANGER : p.accent);
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                     dp(3), LinearLayout.LayoutParams.MATCH_PARENT);
             blp.setMargins(0, dp(2), dp(12), dp(2));
@@ -505,10 +571,10 @@ public class PickupListActivity extends Activity {
         top.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView code = UiKit.text(this, record.code, 21,
-                pending ? UiKit.INK : UiKit.INK3);
+                unpicked ? UiKit.INK : UiKit.INK3);
         code.setTypeface(Typeface.create("monospace", Typeface.BOLD));
-        // 完成的加删除线：一眼能看出「这条已经处理完了」
-        if (!pending) {
+        // 已取件的加删除线：一眼能看出「这条已经处理完了」
+        if (!unpicked) {
             code.setPaintFlags(code.getPaintFlags()
                     | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
         }
@@ -532,8 +598,9 @@ public class PickupListActivity extends Activity {
             }
         }
 
-        TextView state = UiKit.text(this, pending ? "在途" : "完成", 12,
-                pending ? p.accentInk : UiKit.INK3);
+        String stateText = pending ? "待取" : missed ? "超时未取" : "已取件";
+        int stateColor = pending ? p.accentInk : missed ? UiKit.DANGER : UiKit.INK3;
+        TextView state = UiKit.text(this, stateText, 12, stateColor);
         LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         stp.setMargins(dp(8), 0, 0, 0);
@@ -567,13 +634,26 @@ public class PickupListActivity extends Activity {
         actions.addView(copy);
 
         if (pending) {
-            TextView done = action("完成");
+            TextView done = action("取件");
             done.setOnClickListener(v -> markDone(record));
             actions.addView(done);
+
+            // 0.3.0：手动标「超时未取」——和自动超时同一状态，动作可反悔（恢复待取）
+            TextView missedBtn = action("标未取");
+            missedBtn.setOnClickListener(v -> markMissed(record));
+            actions.addView(missedBtn);
+        } else if (missed) {
+            TextView done = action("取件");
+            done.setOnClickListener(v -> markDone(record));
+            actions.addView(done);
+
+            TextView back = action("恢复待取");
+            back.setOnClickListener(v -> restorePending(record));
+            actions.addView(back);
         } else {
-            // v4.0.1：完成的可以「恢复为在途」——点错了能反悔，形成闭环
+            // 已取件可以「恢复待取」——点错了能反悔，形成闭环。
             // 完成记录按需求标记时已经从助手删除；旧库/手动保留的历史记录仍支持恢复。
-            TextView back = action("重新入列");
+            TextView back = action("恢复待取");
             back.setOnClickListener(v -> restorePending(record));
             actions.addView(back);
         }
@@ -676,11 +756,21 @@ public class PickupListActivity extends Activity {
         }
     }
 
-    /** 恢复为在途（v4.0.1）：点错了「完成」能反悔。 */
+    /** 恢复待取（v4.0.1 起）：点错了「完成」/「标未取」能反悔。 */
     private void restorePending(PickupRecord record) {
         PickupRepository.get(this).restorePendingAsync(record.id, ok -> {
             if (isFinishing() || isDestroyed()) return;
-            Toast.makeText(this, ok > 0 ? "已恢复为在途" : "恢复失败",
+            Toast.makeText(this, ok > 0 ? "已恢复待取" : "恢复失败",
+                    Toast.LENGTH_SHORT).show();
+            refresh();
+        });
+    }
+
+    /** 手动标记为「超时未取」（0.3.0）：仅待取件可标。 */
+    private void markMissed(PickupRecord record) {
+        PickupRepository.get(this).markMissedAsync(record.id, ok -> {
+            if (isFinishing() || isDestroyed()) return;
+            Toast.makeText(this, ok ? "已标为超时未取" : "标记失败",
                     Toast.LENGTH_SHORT).show();
             refresh();
         });
@@ -734,7 +824,7 @@ public class PickupListActivity extends Activity {
             } else if (localChanged == 0) {
                 msg = "已标记取件，但助手内记录未能移除";
             } else if (backendRc == 0) {
-                msg = "完成，取件码已从助手移除";
+                msg = "已取件，取件码已从助手移除";
             } else {
                 msg = "取件码已从助手移除，系统待办同步失败";
             }

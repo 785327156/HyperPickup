@@ -170,6 +170,10 @@ public final class PickupRepository {
                             sender, body, now));
                 } catch (Throwable ignored) { }
                 dao.touch(active.id, now);
+                // 0.3.0：同码又来新消息说明包裹还在驿站，超时未取的退回「待取」重新计时。
+                if (PickupRecord.STATUS_MISSED.equals(active.status)) {
+                    dao.markPending(active.id);
+                }
                 touched++;
                 continue;
             }
@@ -265,6 +269,58 @@ public final class PickupRepository {
         return deleteRecordSync(id) > 0 ? 1 : 0;
     }
 
+    // ================================================================
+    //  0.3.0 三状态：超时未取
+    // ================================================================
+
+    public static final String STATUS_PREFS = "pickup_status";
+    public static final String KEY_MISSED_DAYS = "missed_timeout_days";
+    public static final int DEFAULT_MISSED_DAYS = 3;
+
+    /** 超时天数设置；0 表示关闭自动标记。 */
+    public static int missedTimeoutDays(Context c) {
+        try {
+            return c.getSharedPreferences(STATUS_PREFS, Context.MODE_PRIVATE)
+                    .getInt(KEY_MISSED_DAYS, DEFAULT_MISSED_DAYS);
+        } catch (Throwable t) {
+            return DEFAULT_MISSED_DAYS;
+        }
+    }
+
+    public static void setMissedTimeoutDays(Context c, int days) {
+        try {
+            c.getSharedPreferences(STATUS_PREFS, Context.MODE_PRIVATE)
+                    .edit().putInt(KEY_MISSED_DAYS, Math.max(0, days)).apply();
+        } catch (Throwable ignored) { }
+    }
+
+    /**
+     * 惰性超时标记：入库超过设定天数的待取件批量转为「超时未取」。
+     * 列表查询、首页卡片、小组件刷新前各调一次，不依赖常驻定时器；
+     * 测试记录（is_test=1）不参与。返回本次被标记的条数。
+     */
+    public int autoMarkMissedSync() {
+        int days = missedTimeoutDays(appContext);
+        if (days <= 0) return 0;
+        long cutoff = System.currentTimeMillis() - days * 86400000L;
+        try {
+            return dao.autoMarkMissedBefore(cutoff);
+        } catch (Throwable t) {
+            Log.w(TAG, "autoMarkMissed failed: " + t);
+            return 0;
+        }
+    }
+
+    /** 手动标记单条为「超时未取」（仅待取件可标）。 */
+    public boolean markMissedSync(long id) {
+        try {
+            return dao.markMissed(id) > 0;
+        } catch (Throwable t) {
+            Log.w(TAG, "markMissed failed: " + t);
+            return false;
+        }
+    }
+
     /** Reinsert a just-removed row for UI undo, retaining its original event hash and source data. */
     public boolean restoreRemovedRecordSync(PickupRecord snapshot) {
         if (snapshot == null || snapshot.code == null || snapshot.code.trim().isEmpty()) return false;
@@ -309,7 +365,14 @@ public final class PickupRepository {
 
     public List<PickupRecord> pendingSync(int limit) {
         try {
-            return dao.pendingLimit(Math.max(1, limit));
+            List<PickupRecord> out = dao.pendingLimit(Math.max(1, limit));
+            // 0.3.0：首页待取卡 / 小组件统一货架序——驿站聚拢，组内 排 → 层 → 号
+            try {
+                if (out != null && out.size() > 1) {
+                    Collections.sort(out, new ShelfOrder.Helper(appContext).fullComparator());
+                }
+            } catch (Throwable ignored) { }
+            return out;
         } catch (Throwable t) {
             Log.w(TAG, "pending query failed: " + t);
             return Collections.emptyList();
@@ -422,7 +485,21 @@ public final class PickupRepository {
     /** 全部记录（待取 + 已取），待取在上。 */
     public List<PickupRecord> allForWidgetSync(int limit) {
         try {
-            return dao.allForWidget(Math.max(1, limit));
+            List<PickupRecord> out = dao.allForWidget(Math.max(1, limit));
+            // 0.3.0：未取件按货架序聚拢在前，已取件按时间跟在后
+            try {
+                if (out != null && out.size() > 1) {
+                    final ShelfOrder.Helper h = new ShelfOrder.Helper(appContext);
+                    Collections.sort(out, (a, b) -> {
+                        boolean ua = a != null && a.isUnpicked();
+                        boolean ub = b != null && b.isUnpicked();
+                        if (ua != ub) return ua ? -1 : 1;
+                        if (!ua) return Long.compare(b.receivedAt, a.receivedAt);
+                        return h.fullComparator().compare(a, b);
+                    });
+                }
+            } catch (Throwable ignored) { }
+            return out;
         } catch (Throwable t) {
             return Collections.emptyList();
         }
@@ -499,6 +576,18 @@ public final class PickupRepository {
         });
     }
 
+    /** 手动标记为「超时未取」（0.3.0），完成后刷新组件与监听者。 */
+    public void markMissedAsync(long id, Callback<Boolean> callback) {
+        io.execute(() -> {
+            boolean ok = markMissedSync(id);
+            if (ok) {
+                PickupWidgetProvider.refreshAsync(appContext);
+                notifyChanged();
+            }
+            main.post(() -> callback.onResult(ok));
+        });
+    }
+
     // ================================================================
     //  4.0 收口：搜索 / 筛选 / 保留期 / 导出导入
     // ================================================================
@@ -534,6 +623,8 @@ public final class PickupRepository {
         if (cutoff <= 0) return 0;
         try {
             int n = dao.deletePickedBefore(cutoff);
+            // 0.3.0：超时未取的记录同样受保留期约束，超过保留期一并清理。
+            try { n += dao.deleteMissedBefore(cutoff); } catch (Throwable ignored) { }
             if (n > 0) {
                 Log.i(TAG, "LOCAL DB: purged " + n + " records older than " + days + "d");
                 PickupWidgetProvider.refreshAsync(appContext);

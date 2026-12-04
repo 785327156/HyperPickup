@@ -197,7 +197,7 @@ public class WidgetSettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         appearanceLp.setMargins(dp(16), dp(10), dp(16), 0);
         LinearLayout appearanceLink = UiKit.row(this, P, R.drawable.ic_palette,
-                "玻璃工坊", "独立调节字号、文字色与液态玻璃背景",
+                "外观", "独立调节字号、文字色与液态玻璃背景",
                 UiKit.chevron(this, P));
         appearanceLink.setOnClickListener(v -> startActivity(
                 new Intent(this, WidgetAppearanceActivity.class)));
@@ -703,7 +703,7 @@ public class WidgetSettingsActivity extends Activity {
         back.setOnClickListener(v -> finish());
         header.addView(back);
 
-        TextView title = UiKit.text(this, "玻璃组件", 21f, P.navInk);
+        TextView title = UiKit.text(this, "小组件", 21f, P.navInk);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         header.addView(title, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1276,7 +1276,7 @@ public class WidgetSettingsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        previewTitle = UiKit.text(this, "包裹档案", 18f * k, 0xFFFFFFFF);
+        previewTitle = UiKit.text(this, "包裹记录", 18f * k, 0xFFFFFFFF);
         previewTitle.setTypeface(null, Typeface.BOLD);
         row.addView(previewTitle, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1405,7 +1405,7 @@ public class WidgetSettingsActivity extends Activity {
             startActivity(new android.content.Intent(
                     android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
         } catch (Throwable t) {
-            Toast.makeText(this, "打不开系统中枢，请到「中枢 → 无障碍」里手动开启",
+            Toast.makeText(this, "打不开系统设置，请到「设置 → 无障碍」里手动开启",
                     Toast.LENGTH_LONG).show();
         }
     }
@@ -1494,7 +1494,7 @@ public class WidgetSettingsActivity extends Activity {
     /** 预览里加一行（picked = true 表示完成那一行：划掉 + 变灰 + 无 ✓） */
     private void addPreviewRow(int index, boolean picked) {
         addPreviewRow(index, picked, picked ? "09-8-7654" : "12-3-4567",
-                picked ? "中通快递 · 完成" : "菜鸟驿站 · 1 号柜");
+                picked ? "中通快递 · 已取件" : "菜鸟驿站 · 1 号柜");
     }
 
     /** 预览里加一行（可指定码与地点） */
@@ -1595,13 +1595,13 @@ public class WidgetSettingsActivity extends Activity {
             rowsSeg.removeAllViews();
             // v4.0.2：「显示内容」——行动清单（默认）/ 含已完成（含完成）
             int current = WidgetPrefs.showMode(this);
-            addSeg(rowsSeg, "只看在途", current == WidgetPrefs.SHOW_PENDING, () -> {
+            addSeg(rowsSeg, "只看待取", current == WidgetPrefs.SHOW_PENDING, () -> {
                 WidgetPrefs.setShowMode(this, WidgetPrefs.SHOW_PENDING);
                 rebuildSegments();
                 refreshPreview();
                 applyToWidget();
             });
-            addSeg(rowsSeg, "含已完成", current == WidgetPrefs.SHOW_ALL, () -> {
+            addSeg(rowsSeg, "含已取件", current == WidgetPrefs.SHOW_ALL, () -> {
                 WidgetPrefs.setShowMode(this, WidgetPrefs.SHOW_ALL);
                 rebuildSegments();
                 refreshPreview();
@@ -1660,7 +1660,7 @@ public class WidgetSettingsActivity extends Activity {
         // 否则会把图片盖掉。文字色仍然按深浅主题走。
         previewTitle.setTextColor(previewRowColor(0, 0xFF));
         previewCount.setTextColor(previewRowColor(0, 0xB3));
-        previewTitle.setText(showAll ? "包裹档案" : "行动清单");
+        previewTitle.setText(showAll ? "包裹记录" : "待取");
 
         previewRows.removeAllViews();
         // v4.0.2 第四轮：隐私模式（关掉「显示取件码」）与真实组件保持一致——
@@ -1668,7 +1668,7 @@ public class WidgetSettingsActivity extends Activity {
         if (!showCode) {
             previewCount.setText("");
             TextView sum = UiKit.text(this,
-                    showAll ? "2 件在途 · 1 件完成" : "2 件在途",
+                    showAll ? "2 件待取 · 1 件已取件" : "2 件待取",
                     16f * previewScale, previewRowColor(0, 0xFF));
             sum.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
@@ -1686,9 +1686,9 @@ public class WidgetSettingsActivity extends Activity {
         addPreviewRow(shown++, false, "58-2-9041", "顺丰速运 · 望江路驿站");
         if (showAll) {
             // 含已完成模式：完成的也画出来（划掉 + 变灰 + 无 ✓）
-            addPreviewRow(shown++, true, "09-8-7654", "中通快递 · 完成");
+            addPreviewRow(shown++, true, "09-8-7654", "中通快递 · 已取件");
         }
-        previewCount.setText(showAll ? "2 在途 · 1 完成" : "2 件在途");
+        previewCount.setText(showAll ? "2 待取 · 1 已取件" : "2 件待取");
         // 字号缩放（预览里的行是新建的，所以要在这里统一设）
         for (int i = 0; i < previewRows.getChildCount(); i++) {
             View row = previewRows.getChildAt(i);

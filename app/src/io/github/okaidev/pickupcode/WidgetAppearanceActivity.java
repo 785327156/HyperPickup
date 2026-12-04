@@ -79,7 +79,7 @@ public final class WidgetAppearanceActivity extends Activity {
         scroll.addView(root);
         setContentView(scroll);
 
-        TextView title = UiKit.text(this, "玻璃工坊", 22, palette.label);
+        TextView title = UiKit.text(this, "外观", 22, palette.label);
         title.setTypeface(null, Typeface.BOLD);
         root.addView(title);
         root.addView(UiKit.text(this,
@@ -91,7 +91,7 @@ public final class WidgetAppearanceActivity extends Activity {
         root.addView(selector, lp(0, 12));
         addSelector();
 
-        preview = UiKit.text(this, "在途\n99-9-1234\nXX小区快递驿站", 18, textColor);
+        preview = UiKit.text(this, "待取\n99-9-1234\nXX小区快递驿站", 18, textColor);
         preview.setGravity(Gravity.CENTER);
         preview.setPadding(dp(18), dp(24), dp(18), dp(24));
         // 预览最小高度：字号小时不至于太扁，放大时随内容自然撑高（页面可滚动）
