@@ -79,6 +79,13 @@ public interface PickupDao {
             + "ORDER BY id DESC LIMIT 1")
     PickupRecord findPendingByCode(String code);
 
+    @Query("SELECT * FROM pickup_records WHERE code = :code "
+            + "AND status = 'PENDING' AND is_test = 0 ORDER BY id DESC")
+    List<PickupRecord> findPendingByCodeAll(String code);
+
+    @Query("SELECT * FROM pickup_records WHERE code = :code AND is_test = 0 ORDER BY id DESC")
+    List<PickupRecord> findAllByCode(String code);
+
     @Query("SELECT * FROM pickup_records WHERE id = :id LIMIT 1")
     PickupRecord byId(long id);
 
@@ -102,7 +109,7 @@ public interface PickupDao {
     int markPending(long id);
 
     @Query("DELETE FROM pickup_records WHERE id = :id")
-    void delete(long id);
+    int delete(long id);
 
     // ================================================================
     //  4.0 收口：搜索 / 筛选 / 保留期清理

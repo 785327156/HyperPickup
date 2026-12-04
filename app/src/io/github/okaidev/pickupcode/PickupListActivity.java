@@ -1,12 +1,15 @@
 package io.github.okaidev.pickupcode;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
@@ -569,6 +572,7 @@ public class PickupListActivity extends Activity {
             actions.addView(done);
         } else {
             // v4.0.1：已取的可以「恢复为待取」——点错了能反悔，形成闭环
+            // 已取记录按需求标记时已经从助手删除；旧库/手动保留的历史记录仍支持恢复。
             TextView back = action("恢复待取");
             back.setOnClickListener(v -> restorePending(record));
             actions.addView(back);
@@ -721,16 +725,65 @@ public class PickupListActivity extends Activity {
         PickupActions.markDone(this, record, (localChanged, backendRc) -> {
             if (isFinishing() || isDestroyed()) return;
             String msg;
-            if (localChanged <= 0) {
+            if (localChanged == -2) {
+                msg = "发现多条相同取件码记录，未做处理；请在列表中选择具体一条";
+            } else if (localChanged < 0) {
                 msg = "标记失败";
+            } else if (localChanged == 0) {
+                msg = "已标记取件，但助手内记录未能移除";
             } else if (backendRc == 0) {
-                msg = "已标记已取件";
+                msg = "已取件，取件码已从助手移除";
             } else {
-                msg = "已在本机标记，系统待办同步失败";
+                msg = "取件码已从助手移除，系统待办同步失败";
             }
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
             refresh();
+            if (localChanged > 0) {
+                offerUndo(record);
+                if (backendRc != 0) offerBackendRetry(record.code);
+            }
         });
+    }
+
+    private void offerUndo(PickupRecord record) {
+        if (record == null || isFinishing() || isDestroyed()) return;
+        TextView undo = new TextView(this);
+        undo.setText("已从助手移除：" + record.code + "　撤销（仅恢复助手记录）");
+        undo.setTextColor(p.accentInk);
+        undo.setGravity(Gravity.CENTER_VERTICAL);
+        undo.setPadding(dp(16), dp(12), dp(16), dp(12));
+        undo.setBackground(UiKit.bg(p.chipBg, this, 12));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(16), dp(8), dp(16), dp(8));
+        listBox.addView(undo, 0, lp);
+        Runnable expire = () -> { if (undo.getParent() != null) listBox.removeView(undo); };
+        undo.setOnClickListener(v -> {
+            expire.run();
+            new Thread(() -> {
+                boolean restored = PickupRepository.get(getApplicationContext())
+                        .restoreRemovedRecordSync(record);
+                runOnUiThread(() -> {
+                    Toast.makeText(this, restored ? "已撤销移除：取件码重新加入助手"
+                                    : "撤销失败，请检查记录是否已重新生成",
+                            Toast.LENGTH_SHORT).show();
+                    refresh();
+                });
+            }, "pickup-local-undo").start();
+        });
+        new Handler(Looper.getMainLooper()).postDelayed(expire, 5000L);
+    }
+
+    private void offerBackendRetry(String code) {
+        new AlertDialog.Builder(this)
+                .setTitle("系统待办尚未同步")
+                .setMessage("取件码已从助手移除，但系统待办可能仍未完成。可以重试同步。")
+                .setPositiveButton("重试同步", (dialog, which) -> PickupActions.retryBackend(
+                        this, code, rc -> Toast.makeText(this,
+                                rc == 0 ? "系统待办已同步" : "仍未同步，请稍后重试",
+                                Toast.LENGTH_LONG).show()))
+                .setNegativeButton("稍后处理", null)
+                .show();
     }
 
     private static boolean empty(String s) {

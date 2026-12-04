@@ -225,6 +225,16 @@ public final class PickupRepository {
         });
     }
 
+    public List<PickupRecord> findAllByCodeSync(String code) {
+        try { return dao.findAllByCode(code); }
+        catch (Throwable t) { Log.w(TAG, "findAllByCode failed", t); return Collections.emptyList(); }
+    }
+
+    public List<PickupRecord> findPendingByCodeAllSync(String code) {
+        try { return dao.findPendingByCodeAll(code); }
+        catch (Throwable t) { Log.w(TAG, "findPendingByCodeAll failed", t); return Collections.emptyList(); }
+    }
+
     public PickupRecord findPendingByCodeSync(String code) {
         try {
             return dao.findPendingByCode(code);
@@ -234,9 +244,67 @@ public final class PickupRepository {
         }
     }
 
+    /** Returns -2 when the code matches multiple pending records; callers must not guess. */
     public int markDoneByCodeSync(String code) {
-        PickupRecord record = findPendingByCodeSync(code);
-        return record == null ? 0 : markDoneSync(record.id);
+        try {
+            List<PickupRecord> matches = dao.findPendingByCodeAll(code);
+            if (matches == null || matches.isEmpty()) return -1;
+            if (matches.size() != 1) return -2;
+            return markDoneAndRemoveSync(matches.get(0).id);
+        } catch (Throwable t) {
+            Log.w(TAG, "markDoneByCode failed", t);
+            return -1;
+        }
+    }
+
+    /** Mark the selected local item complete, then remove it from this app's pickup list.
+     * Returns -1 when marking failed, 0 when marked but local deletion failed, 1 when removed. */
+    public int markDoneAndRemoveSync(long id) {
+        int marked = markDoneSync(id);
+        if (marked <= 0) return -1;
+        return deleteRecordSync(id) > 0 ? 1 : 0;
+    }
+
+    /** Reinsert a just-removed row for UI undo, retaining its original event hash and source data. */
+    public boolean restoreRemovedRecordSync(PickupRecord snapshot) {
+        if (snapshot == null || snapshot.code == null || snapshot.code.trim().isEmpty()) return false;
+        try {
+            if (snapshot.eventHash != null && dao.findByEventHash(snapshot.eventHash) != null) return false;
+            PickupRecord restored = new PickupRecord();
+            restored.code = snapshot.code;
+            restored.source = snapshot.source;
+            restored.place = snapshot.place;
+            restored.receivedAt = snapshot.receivedAt;
+            restored.createdAt = snapshot.createdAt;
+            restored.lastSeenAt = System.currentTimeMillis();
+            restored.status = PickupRecord.STATUS_PENDING;
+            restored.pickedAt = 0L;
+            restored.eventHash = snapshot.eventHash;
+            restored.backend = snapshot.backend;
+            restored.syncState = snapshot.syncState;
+            restored.syncError = snapshot.syncError;
+            restored.isTest = snapshot.isTest;
+            restored.rawSources = snapshot.rawSources;
+            long restoredId = dao.insert(restored);
+            if (restoredId <= 0L) return false;
+            notifyChanged();
+            PickupWidgetProvider.refreshAsync(appContext);
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "restore removed record failed", t);
+            return false;
+        }
+    }
+
+    public int deleteRecordSync(long id) {
+        try {
+            int deleted = dao.delete(id);
+            if (deleted > 0) notifyChanged();
+            return deleted;
+        } catch (Throwable t) {
+            Log.w(TAG, "delete pickup record failed: " + t);
+            return 0;
+        }
     }
 
     public List<PickupRecord> pendingSync(int limit) {
@@ -391,7 +459,7 @@ public final class PickupRepository {
 
     public void markDoneAsync(long id, Callback<Integer> callback) {
         io.execute(() -> {
-            final int changed = markDoneSync(id);
+            final int changed = markDoneAndRemoveSync(id);
             main.post(() -> callback.onResult(changed));
         });
     }

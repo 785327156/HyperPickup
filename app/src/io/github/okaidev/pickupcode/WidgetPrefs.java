@@ -46,6 +46,13 @@ public final class WidgetPrefs {
         prefs(ctx).edit().putInt(KEY_FONT, Math.max(FONT_SMALL, Math.min(FONT_LARGE, level))).apply();
     }
 
+    /** Clear legacy desktop visual overrides when restoring desktop appearance defaults. */
+    static void resetLegacyAppearance(Context ctx) {
+        prefs(ctx).edit().remove(KEY_FONT).remove(PickupWidgetProvider.KEY_THEME)
+                .remove(PickupWidgetProvider.KEY_ALPHA).remove("widget_palette")
+                .remove("widget_custom_color").apply();
+    }
+
     /** 取件码基准 17sp，副标题 11sp，按档位等比缩放。 */
     // ==================== 外观主题 / 透明度（v4.1.0） ====================
 

@@ -38,8 +38,8 @@ public final class PickupActions {
         }
         final Context app = context.getApplicationContext();
         new Thread(() -> {
-            int local = PickupRepository.get(app).markDoneSync(record.id);
-            int backend = markBackend(app, record.code);
+            int local = PickupRepository.get(app).markDoneAndRemoveSync(record.id);
+            int backend = record.isTest != 0 ? 0 : markBackend(app, record.code);
             new Handler(Looper.getMainLooper()).post(() -> {
                 if (local > 0) {
                     // 小组件刷新放在这里：仓库层不再自动刷，
@@ -56,10 +56,34 @@ public final class PickupActions {
     public static void markDoneByCode(Context context, String code, Callback callback) {
         final Context app = context.getApplicationContext();
         new Thread(() -> {
-            int local = PickupRepository.get(app).markDoneByCodeSync(code);
-            int backend = markBackend(app, code);
-            new Handler(Looper.getMainLooper()).post(() -> callback.onResult(local, backend));
+            java.util.List<PickupRecord> matches = PickupRepository.get(app).findPendingByCodeAllSync(code);
+            int local;
+            int backend;
+            if (matches == null || matches.isEmpty()) {
+                local = -1;
+                backend = -1;
+            } else if (matches.size() != 1) {
+                local = -2;
+                backend = -1;
+            } else {
+                PickupRecord selected = matches.get(0);
+                local = PickupRepository.get(app).markDoneAndRemoveSync(selected.id);
+                backend = local > 0 && selected.isTest == 0 ? markBackend(app, code) : 0;
+            }
+            final int localResult = local;
+            final int backendResult = backend;
+            new Handler(Looper.getMainLooper()).post(() -> callback.onResult(localResult, backendResult));
         }, "pickup-mark-done-code").start();
+    }
+
+    public static void retryBackend(Context context, String code, java.util.function.Consumer<Integer> callback) {
+        final Context app = context.getApplicationContext();
+        new Thread(() -> {
+            int rc = markBackend(app, code);
+            new Handler(Looper.getMainLooper()).post(() -> {
+                if (callback != null) callback.accept(rc);
+            });
+        }, "pickup-backend-retry").start();
     }
 
     private static int markBackend(Context context, String code) {

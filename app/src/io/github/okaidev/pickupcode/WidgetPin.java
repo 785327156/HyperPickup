@@ -5,6 +5,7 @@ import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -98,6 +99,57 @@ public final class WidgetPin {
     }
 
     // ==================== 对外 ====================
+
+    private static final String PA_PACKAGE = "com.miui.personalassistant";
+
+    /** HyperOS 4 使用 OS4.x 增量版本号；旧 HyperOS/MIUI 不显示负一屏入口。 */
+    public static boolean isHyperOS4() {
+        try {
+            Class<?> props = Class.forName("android.os.SystemProperties");
+            String incremental = (String) props.getMethod("get", String.class)
+                    .invoke(null, "ro.build.version.incremental");
+            if (incremental != null && incremental.trim().toUpperCase(java.util.Locale.ROOT)
+                    .startsWith("OS4.")) return true;
+            // V816 是 HyperOS 4 当前分支，但不将内部代号单独当作跨机型判据；
+            // 只接受明确 OS4 增量串，避免误把旧 ROM 标成已适配。
+            return false;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** 打开小米负一屏组件库。系统 Picker 内会列出由 NegativeScreenHook 注入的本地组件项。 */
+    public static void openNegativeScreenPicker(Activity activity) {
+        if (activity == null) return;
+        if (!isHyperOS4()) {
+            Toast.makeText(activity, "此入口适配 HyperOS 4", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            // 直接走 PA 自己已使用的 widget://picker/detail 路由，避免只打开 Picker 首页
+            // 时落到空白推荐页；type=3 表示标准 AppWidget 详情。
+            Uri detailUri = new Uri.Builder()
+                    .scheme("widget")
+                    .authority("picker")
+                    .path("/detail")
+                    .appendQueryParameter("type", "3")
+                    .appendQueryParameter("packageName", "io.github.okaidev.pickupcode")
+                    .appendQueryParameter("appName", "取件码助手")
+                    .appendQueryParameter("widgetName", "io.github.okaidev.pickupcode.PickupWidgetProvider")
+                    .appendQueryParameter("implUniqueCode", "pickup_widget")
+                    .appendQueryParameter("openSource", "3")
+                    .build();
+            Intent intent = new Intent(Intent.ACTION_VIEW, detailUri);
+            intent.setClassName(PA_PACKAGE,
+                    PA_PACKAGE + ".picker.business.home.pages.PickerHomeActivity");
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.startActivity(intent);
+            Toast.makeText(activity, "正在打开取件码助手负一屏组件详情…", Toast.LENGTH_LONG).show();
+        } catch (Throwable t) {
+            Log.w(TAG, "open negative-screen picker failed", t);
+            Toast.makeText(activity, "未能打开负一屏组件库，请从负一屏右上角“+”添加", Toast.LENGTH_LONG).show();
+        }
+    }
 
     /**
      * 一键添加：先请求系统直接落到桌面，失败再给可执行的退路。

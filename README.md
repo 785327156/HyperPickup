@@ -9,7 +9,7 @@
 [![Android](https://img.shields.io/badge/Android-9.0%2B-3ddc84?style=flat-square&logo=android)](#环境要求)
 
 一个跑在 **LSPosed** 上的取件码聚合模块：从短信和 App 通知里认出取件码，
-存进本地库，顺手同步到系统待办，并给桌面一个小部件。
+存进本地库，顺手同步到系统待办，并给桌面和负一屏各一个小部件（两处外观可分别调）。
 
 取件码原本散在驿站短信、快递柜通知、电商 App 的推送里，格式还各不相同；
 取件时翻半天，过期了才发现。这个模块把它们收拢到一处——**收到就记下，要用时一眼看到**。
@@ -48,6 +48,17 @@
 
 ---
 
+## 源码来源
+
+本项目是 **[@O-kai](https://github.com/O-kai) 原作** 的派生版本，不是原创：
+
+- 上游仓库：[`O-kai/Xiaomi-HyperOs-pickup-code-grabber`](https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber)（MIT，作者欧锴）
+- 本派生仓库：[`785327156/Xiaomi-HyperOs-pickup-code-grabber`](https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber)，在上游 `main` 最新提交（`7dcd390`，4.3.0）基础上继续开发
+- 上游作者主页：酷安 [@欧锴](https://coolapk.com/u/1222904) · 开发者 QQ 群 **901543676**
+
+派生版与上游的差异、以及每个版本的改动，逐条记录在 [`CHANGELOG.md`](CHANGELOG.md)；
+本派生版未改动上游的许可与署名，MIT 许可与原致谢完整保留（见下方「致谢」）。
+
 ## 环境要求
 
 | 项目 | 要求 |
@@ -55,7 +66,7 @@
 | 系统 | HyperOS / MIUI、ColorOS 16（一加 / OPPO / realme），或荣耀 MagicOS 7+；Android 9 及以上 |
 | Root | Magisk 或 KernelSU（需要 `su`；写入系统待办依赖 root。荣耀侧给日历权限后可不 root 写入） |
 | 框架 | LSPosed 或兼容实现（Vector 等） |
-| 作用域 | 必勾 4 项：**系统框架**（LSPosed 2.x 叫「系统框架 / system」，旧版叫「Android 系统 / android」，两者等价，勾一个即可）、**电话**、**短信**（小米/一加是 `com.android.mms`，荣耀是 `com.hihonor.mms`）、**电话和短信存储**（`com.android.providers.telephony`）。可选加强项：**系统桌面**（读组件在桌面上的真实像素矩形，预览 1:1；不勾则按格子换算，误差 1~2px）；「小米笔记」和重复的「Android 系统」不再推荐勾选（勾着也不影响） |
+| 作用域 | 必勾 4 项：**系统框架**（LSPosed 2.x 叫「系统框架 / system」，旧版叫「Android 系统 / android」，两者等价，勾一个即可）、**电话**、**短信**（小米/一加是 `com.android.mms`，荣耀是 `com.hihonor.mms`）、**电话和短信存储**（`com.android.providers.telephony`）。可选加强项：**系统桌面**（读组件在桌面上的真实像素矩形，预览 1:1；不勾则按格子换算，误差 1~2px）；**负一屏**（`com.miui.personalassistant`，4.4.0 起用于把「取件码助手」注入负一屏组件库，不勾则无法添加到负一屏，桌面组件不受影响）；「小米笔记」和重复的「Android 系统」不再推荐勾选（勾着也不影响） |
 
 > ⚠️ 作用域里的**框架那一项**（新版叫「系统框架」、旧版叫「Android 系统」）最容易被漏掉——
 > 漏勾它，模块会显示已激活却什么都抓不到。勾完必须**重启手机**。
@@ -66,7 +77,7 @@
 
 1. 从 [Releases](https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber/releases) 下载 APK 安装；
 2. 打开 **LSPosed** → 模块 → 启用「取件码助手」；
-3. 进「作用域」，勾上表那 4 项（最常漏的是「系统框架」）；
+3. 进「作用域」，勾上表那 4 项必勾（最常漏的是「系统框架」）；要加负一屏组件再勾上「负一屏」；
 4. **重启手机**；
 5. 打开 App → 点开首页状态卡 → **点击体检**。全绿就装好了。
 
@@ -77,15 +88,14 @@
 
 ## 用起来是什么样
 
-**首页** —— 最上面就是待取件，点码复制，点 ✓ 标记已取。
+**首页** —— 最上面就是待取件，点码复制，点 ✓ 标记已取。标记后取件码会从助手本地记录和小组件移除，原短信保留；若系统待办同步失败会明确提示，可重试同步。取件记录列表提供 5 秒撤销，误触可恢复本地记录。
 下面的状态卡点一下展开体检清单、再点收起；清单里有「点击体检」和「进入排查向导」。
 
 **取件记录** —— 全部 / 待取 / 已取三种筛选 + 搜索。超过一天没取的标「滞留 N 天」，
-超过七天写「滞留 7 天以上」——只是提醒，**绝不自动删除**。
+超过七天写「滞留 7 天以上」——只是提醒；不会因滞留自动移除待取码。
 
-**桌面小组件** —— 每行固定高度、一行一条，内容少时下面留白（不会把一条拉高撑满整个组件）。
-外观设置里「显示取件码」是上级开关：关掉后整行收起，只显示「N 个待取 · M 个已取」；
-「显示取件地点」在它下面，码不显示时这一项自动失效（保留你的选择，重新打开码就恢复）。点标题进 App。
+**桌面与负一屏小组件** —— 每行固定高度、一行一条，内容少时留白。设置 → 桌面小组件 →「桌面与负一屏外观」可分别选择桌面或负一屏样式，互不影响：字号 12–24sp、文字/玻璃底色、透明度、高光和圆角均可调，并即时预览。液态玻璃采用 RemoteViews 兼容的渐变、半透明、描边与圆角效果；不使用壁纸实时模糊，较旧 Android 版本会降级为纯色透明背景。
+桌面小组件原有「显示取件码」「显示地点」「显示内容」仍在原外观设置中，关闭取件码时只显示件数。
 
 **简洁模式** —— 首页只有待取件、规则集、写入目标与格式、链路测试，外加一个「更多选项」入口。
 适合只想「看码、取件」的人：不用在四个 Tab 之间找东西。
@@ -209,7 +219,7 @@
 
 ## 版本与更新
 
-当前 **V4.3.0**（`versionCode 430`），提取规则集 **v14**。
+当前 **V4.4.0**（`versionCode 440`），提取规则集 **v14**。
 
 ```
 V<大版本>.<小版本>.<修复版本>
@@ -244,8 +254,10 @@ V<大版本>.<小版本>.<修复版本>
 ## 从源码构建
 
 ```bash
-git clone https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber.git
+# 派生版（含 4.4.0 改动）
+git clone https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber.git
 cd Xiaomi-HyperOs-pickup-code-grabber
+# 上游原版：git clone https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber.git
 ./gradlew assembleDebug
 # 产物：app/build/outputs/apk/debug/app-debug.apk
 ```

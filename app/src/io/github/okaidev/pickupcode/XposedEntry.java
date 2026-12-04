@@ -35,7 +35,9 @@ public class XposedEntry implements IXposedHookLoadPackage {
         }
 
         try {
-            if (pkg.equals("com.android.mms")) {
+            if (pkg.equals("com.miui.personalassistant")) {
+                NegativeScreenHook.install(lpparam.classLoader);
+            } else if (pkg.equals("com.android.mms")) {
                 hookMmsApp(lpparam);
             } else if (pkg.equals(Honor.PKG_MMS)) {
                 // v4.1.0：荣耀的「信息」是独立包名，AOSP 的 com.android.mms 在这代机器上不存在

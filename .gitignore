@@ -65,3 +65,10 @@ tools/_del.py
 docs/COOLAPK-发布用-*.txt
 docs/COOLAPK-[0-9]*.md
 docs/COOLAPK-*-评论回复.md
+
+# ---------- 本地逆向分析产物（体积大，不入库）----------
+.analysis/
+
+# ---------- 内部工作文档（含本机路径，不入库）----------
+.todo.md
+HANDOFF.md

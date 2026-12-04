@@ -1,6 +1,7 @@
 package io.github.okaidev.pickupcode;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -192,6 +193,35 @@ public class WidgetSettingsActivity extends Activity {
             root.postDelayed(() -> WidgetPin.showGuideFor(this), 260);
         }
         box.addView(buildSettingsCard(), UiKit.cardLp(this, 10));
+        LinearLayout.LayoutParams appearanceLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        appearanceLp.setMargins(dp(16), dp(10), dp(16), 0);
+        LinearLayout appearanceLink = UiKit.row(this, P, R.drawable.ic_palette,
+                "桌面与负一屏外观", "独立调节字号、文字色与液态玻璃背景",
+                UiKit.chevron(this, P));
+        appearanceLink.setOnClickListener(v -> startActivity(
+                new Intent(this, WidgetAppearanceActivity.class)));
+        box.addView(appearanceLink, appearanceLp);
+        TextView resetStyle = UiKit.text(this, "恢复桌面小组件默认样式", 12, P.muteInk);
+        resetStyle.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        resetStyle.setPadding(0, dp(8), dp(8), dp(8));
+        resetStyle.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle("恢复桌面组件默认样式")
+                .setMessage("只恢复桌面组件外观；负一屏的独立样式不会改变。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("恢复", (d, w) -> {
+                    WidgetAppearancePrefs.reset(this, WidgetAppearancePrefs.DESKTOP);
+                    applyToWidget();
+                    rebuildSegments();
+                    refreshPreview();
+                    refreshPaletteTint();
+                    fillAlphaStrip();
+                    Toast.makeText(this, "桌面样式已恢复", Toast.LENGTH_SHORT).show();
+                }).show());
+        LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        resetLp.setMargins(dp(16), dp(2), dp(16), 0);
+        box.addView(resetStyle, resetLp);
 
         // v4.2.1：添加入口 + 一句场景说明（用户原话：把中间那些废话全删掉）。
         //
@@ -221,6 +251,31 @@ public class WidgetSettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         nlp.setMargins(dp(4), dp(12), dp(4), 0);
         box.addView(note, nlp);
+
+        // HyperOS 4 负一屏入口：打开小米负一屏的 Picker；本模块 Hook 会将本地
+        // PickupWidgetProvider 纳入支持应用，并注入对应详情项。旧系统不展示该入口。
+        if (WidgetPin.isHyperOS4()) {
+            TextView negativeScreen = UiKit.text(this,
+                    "添加到负一屏  ·  HyperOS 4 适配", 13.5f, P.accentInk);
+            negativeScreen.setGravity(Gravity.CENTER);
+            negativeScreen.setTypeface(null, Typeface.BOLD);
+            negativeScreen.setPadding(0, dp(12), 0, dp(12));
+            negativeScreen.setBackground(UiKit.bg(P.chipBg, this, 12));
+            negativeScreen.setOnClickListener(v -> WidgetPin.openNegativeScreenPicker(this));
+            LinearLayout.LayoutParams paLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            paLp.setMargins(0, dp(10), 0, 0);
+            box.addView(negativeScreen, paLp);
+
+            TextView paNote = UiKit.text(this,
+                    "HyperOS 4：打开负一屏组件库后，选择“取件码助手”，再点“添加到负一屏”。",
+                    12f, P.muteInk);
+            paNote.setLineSpacing(dp(3), 1f);
+            LinearLayout.LayoutParams paNoteLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            paNoteLp.setMargins(dp(4), dp(8), dp(4), 0);
+            box.addView(paNote, paNoteLp);
+        }
 
         // v4.2.1：自检入口（用户要求加回）。
         // 页面本身已经精简成「跑一遍 → 复制结果 → 发群」，
@@ -347,6 +402,8 @@ public class WidgetSettingsActivity extends Activity {
         if (tempPalette != null) {
             WidgetPrefs.setCustomColor(this, tempColor);
             WidgetPrefs.setPalette(this, "custom");
+            WidgetAppearancePrefs.clearTextColor(this, WidgetAppearancePrefs.DESKTOP);
+            WidgetAppearancePrefs.setPalette(this, WidgetAppearancePrefs.DESKTOP, "custom");
         }
         tempPalette = null;
         applyToWidget();
@@ -432,6 +489,7 @@ public class WidgetSettingsActivity extends Activity {
         if (idx < 0 || idx >= WidgetPrefs.ALPHA_STEPS.length) return;
         if (WidgetPrefs.alphaIndex(this) == idx) return;   // 点的是当前档，什么都不用做
         WidgetPrefs.setAlphaPct(this, WidgetPrefs.ALPHA_STEPS[idx]);
+        WidgetAppearancePrefs.clearGlassAlpha(this, WidgetAppearancePrefs.DESKTOP);
         applyToWidget();
         applyPreviewCardBackground();
         if (alphaHeadValue != null) {
@@ -976,6 +1034,8 @@ public class WidgetSettingsActivity extends Activity {
      */
     private void selectPalette(String key) {
         WidgetPrefs.setPalette(this, key);
+        WidgetAppearancePrefs.clearTextColor(this, WidgetAppearancePrefs.DESKTOP);
+        WidgetAppearancePrefs.setPalette(this, WidgetAppearancePrefs.DESKTOP, key);
         applyToWidget();
         // 之前可能正停在「挑自定义色」的临时态上：这次选了预设，临时值要作废，
         // 否则 currentPaletteKey() 还返回临时色，预览会继续画那个颜色。
@@ -1472,18 +1532,24 @@ public class WidgetSettingsActivity extends Activity {
             int level = WidgetPrefs.fontLevel(this);
             addSeg(fontSeg, "小", level == WidgetPrefs.FONT_SMALL, () -> {
                 WidgetPrefs.setFontLevel(this, WidgetPrefs.FONT_SMALL);
+                WidgetAppearancePrefs.setFontSp(this, WidgetAppearancePrefs.DESKTOP, 14);
+                WidgetAppearancePrefs.setGlassAlpha(this, WidgetAppearancePrefs.DESKTOP, WidgetPrefs.alphaPct(this));
                 rebuildSegments();
                 refreshPreview();
                 applyToWidget();
             });
             addSeg(fontSeg, "标准", level == WidgetPrefs.FONT_NORMAL, () -> {
                 WidgetPrefs.setFontLevel(this, WidgetPrefs.FONT_NORMAL);
+                WidgetAppearancePrefs.setFontSp(this, WidgetAppearancePrefs.DESKTOP, 17);
+                WidgetAppearancePrefs.setGlassAlpha(this, WidgetAppearancePrefs.DESKTOP, WidgetPrefs.alphaPct(this));
                 rebuildSegments();
                 refreshPreview();
                 applyToWidget();
             });
             addSeg(fontSeg, "大", level == WidgetPrefs.FONT_LARGE, () -> {
                 WidgetPrefs.setFontLevel(this, WidgetPrefs.FONT_LARGE);
+                WidgetAppearancePrefs.setFontSp(this, WidgetAppearancePrefs.DESKTOP, 20);
+                WidgetAppearancePrefs.setGlassAlpha(this, WidgetAppearancePrefs.DESKTOP, WidgetPrefs.alphaPct(this));
                 rebuildSegments();
                 refreshPreview();
                 applyToWidget();
@@ -1529,6 +1595,7 @@ public class WidgetSettingsActivity extends Activity {
     private void pickTheme(String key) {
         if (key == null || key.equals(WidgetPrefs.theme(this))) return;
         WidgetPrefs.setTheme(this, key);
+        WidgetAppearancePrefs.setTheme(this, WidgetAppearancePrefs.DESKTOP, key);
         applyToWidget();
         fillAlphaStrip();          // 七块色阶的底色/字色跟着深浅走
         applyPreviewCardBackground();
@@ -1606,7 +1673,8 @@ public class WidgetSettingsActivity extends Activity {
     }
 
     private void applyToWidget() {
-        PickupWidgetProvider.refreshAsync(this);
+        PickupWidgetProvider.refreshDesktopAsync(this);
+        PickupWidgetProvider.refreshNegativeAsync(this);
     }
 
     private int dp(float v) {

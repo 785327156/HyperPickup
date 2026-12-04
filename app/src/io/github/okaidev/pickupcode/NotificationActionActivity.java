@@ -1,6 +1,7 @@
 package io.github.okaidev.pickupcode;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -66,18 +67,41 @@ public class NotificationActionActivity extends Activity {
         }
         PickupActions.markDoneByCode(this, code, (localChanged, backendRc) -> {
             String msg;
-            if (localChanged <= 0 && backendRc != 0) {
+            if (localChanged == -2) {
+                msg = "发现多个同码取件记录，请进入助手选择具体记录";
+            } else if (localChanged < 0 && backendRc != 0) {
                 msg = "标记失败";
+            } else if (localChanged == 0) {
+                msg = "已标记取件，但助手内记录未能移除：" + code;
             } else if (backendRc == 0) {
-                msg = "已标记已取件：" + code;
+                msg = "已取件，取件码已从助手移除：" + code;
             } else {
-                msg = "已在本机标记，系统待办同步失败";
+                msg = "取件码已从助手移除，系统待办同步失败";
             }
             Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
-            if (backendRc == 0) {
-                openTarget();
+            if (localChanged > 0 && backendRc != 0) {
+                new AlertDialog.Builder(this)
+                        .setTitle("系统待办尚未同步")
+                        .setMessage("取件码已从助手移除；可重试同步系统待办。")
+                        .setPositiveButton("重试", (d, w) -> PickupActions.retryBackend(
+                                this, code, rc -> Toast.makeText(this,
+                                        rc == 0 ? "系统待办已同步" : "仍未同步，请稍后重试",
+                                        Toast.LENGTH_LONG).show()))
+                        .setNegativeButton("稍后", null)
+                        .show();
             }
-            finish();
+            if (localChanged == -2) {
+                new AlertDialog.Builder(this)
+                        .setTitle("有多个同码记录")
+                        .setMessage("请打开取件码助手，在列表中选择要标记的具体记录。")
+                        .setPositiveButton("打开助手", (d, w) -> openTarget())
+                        .setNegativeButton("稍后", null)
+                        .setOnDismissListener(d -> finish())
+                        .show();
+            } else {
+                if (backendRc == 0) openTarget();
+                finish();
+            }
         });
     }
 

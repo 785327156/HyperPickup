@@ -73,7 +73,8 @@ public class PickupWidgetProvider extends AppWidgetProvider {
     private static final Runnable SECOND_PASS = () -> {
         Context ctx = appContext;
         if (ctx != null) {
-            doRefresh(ctx, false);
+            doRefresh(ctx, false, false);
+            doRefresh(ctx, false, true);
         }
     };
 
@@ -126,18 +127,25 @@ public class PickupWidgetProvider extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
-        refreshAsync(context);
+        refreshDesktopAsync(context);
     }
 
     @Override
     public void onAppWidgetOptionsChanged(Context context, AppWidgetManager appWidgetManager,
                                           int appWidgetId, Bundle newOptions) {
-        // 尺寸变化后按新高度重算行数
-        refreshAsync(context);
+        refreshDesktopAsync(context);
     }
 
     public static void refreshAsync(Context context) {
         refresh(context, false);
+    }
+
+    static void refreshDesktopAsync(Context context) {
+        if (context != null) doRefresh(context.getApplicationContext(), false, false);
+    }
+
+    static void refreshNegativeAsync(Context context) {
+        if (context != null) doRefresh(context.getApplicationContext(), false, true);
     }
 
     /**
@@ -149,16 +157,16 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         if (context == null) return;
         final Context app = context.getApplicationContext();
         appContext = app;
-        doRefresh(app, animate);
-        // 二次补刷：系统在添加/改尺寸后可能先渲染旧 RemoteViews，再补一次保证最终一致。
-        // 动画那次不参与二次补刷——否则会覆盖掉动画中间态。
+        doRefresh(app, animate, false);
+        doRefresh(app, animate, true);
+        // 二次补刷：桌面与负一屏两套样式同时收敛。
         if (!animate) {
             MAIN.removeCallbacks(SECOND_PASS);
             MAIN.postDelayed(SECOND_PASS, SECOND_PASS_DELAY);
         }
     }
 
-    private static void doRefresh(final Context app, final boolean animate) {
+    private static void doRefresh(final Context app, final boolean animate, final boolean negative) {
         try {
             final boolean showAll = WidgetPrefs.showAll(app);
             // 行数上限不再由设置决定，取布局允许的最大值；
@@ -166,7 +174,8 @@ public class PickupWidgetProvider extends AppWidgetProvider {
             PickupRepository.get(app).pendingSnapshotAsync(MAX_ROWS, showAll, snap -> {
                 lastSnapshot = snap;
                 AppWidgetManager manager = AppWidgetManager.getInstance(app);
-                ComponentName component = new ComponentName(app, PickupWidgetProvider.class);
+                ComponentName component = new ComponentName(app, negative
+                        ? NegativeScreenWidgetProvider.class : PickupWidgetProvider.class);
                 int[] ids;
                 try {
                     ids = manager.getAppWidgetIds(component);
@@ -180,7 +189,7 @@ public class PickupWidgetProvider extends AppWidgetProvider {
 
                 for (int id : ids) {
                     try {
-                        manager.updateAppWidget(id, build(app, id, snap, shifted));
+                        manager.updateAppWidget(id, build(app, id, snap, shifted, false, negative));
                     } catch (Throwable t) {
                         Log.w(TAG, "widget update failed id=" + id + ": " + t);
                     }
@@ -191,7 +200,7 @@ public class PickupWidgetProvider extends AppWidgetProvider {
                     // 动画的「第二次更新」：用同一份快照重建内容，只是把动画参数归位。
                     // 注意必须是完整重建——updateAppWidget 是整体替换，
                     // 传一个空的 RemoteViews 会把小组件内容清空。
-                    MAIN.postDelayed(() -> settle(app, ids, snap), SHIFT_SETTLE_DELAY);
+                    MAIN.postDelayed(() -> settle(app, ids, snap, negative), SHIFT_SETTLE_DELAY);
                 }
 
                 Log.i(TAG, "WIDGET refresh: n=" + ids.length
@@ -205,12 +214,13 @@ public class PickupWidgetProvider extends AppWidgetProvider {
     }
 
     /** 归位：把动画中的行恢复成正常透明度与位置。 */
-    private static void settle(Context app, int[] ids, PickupRepository.PendingSnapshot snap) {
+    private static void settle(Context app, int[] ids, PickupRepository.PendingSnapshot snap,
+                               boolean negative) {
         try {
             AppWidgetManager manager = AppWidgetManager.getInstance(app);
             for (int id : ids) {
                 try {
-                    manager.updateAppWidget(id, build(app, id, snap, Collections.emptyList()));
+                    manager.updateAppWidget(id, build(app, id, snap, Collections.emptyList(), false, negative));
                 } catch (Throwable t) {
                     Log.w(TAG, "widget settle failed id=" + id + ": " + t);
                 }
@@ -258,7 +268,7 @@ public class PickupWidgetProvider extends AppWidgetProvider {
      */
     static RemoteViews buildForDiag(Context ctx, PickupRepository.PendingSnapshot snap) {
         return build(ctx, -1, snap == null ? sampleSnapshot() : snap,
-                Collections.emptyList(), true);
+                Collections.emptyList(), true, false);
     }
 
     /**
@@ -281,16 +291,25 @@ public class PickupWidgetProvider extends AppWidgetProvider {
             AppWidgetManager mgr = AppWidgetManager.getInstance(context);
             int[] ids = mgr.getAppWidgetIds(
                     new ComponentName(context, PickupWidgetProvider.class));
-            if (ids == null || ids.length == 0) return;
-            RemoteViews rv = buildClosed(context);
-            for (int id : ids) {
+            int[] negativeIds = mgr.getAppWidgetIds(
+                    new ComponentName(context, NegativeScreenWidgetProvider.class));
+            if ((ids == null || ids.length == 0) && (negativeIds == null || negativeIds.length == 0)) return;
+            RemoteViews rv = buildClosed(context, false);
+            RemoteViews negativeRv = buildClosed(context, true);
+            if (ids != null) for (int id : ids) {
                 try {
                     mgr.updateAppWidget(id, rv);
                 } catch (Throwable t) {
                     Log.w(TAG, "widget closed-state update failed id=" + id + ": " + t);
                 }
             }
-            Log.i(TAG, "WIDGET closed state applied: n=" + ids.length);
+            if (negativeIds != null) for (int id : negativeIds) {
+                try { mgr.updateAppWidget(id, negativeRv); }
+                catch (Throwable t) { Log.w(TAG, "negative widget closed-state update failed id=" + id, t); }
+            }
+            Log.i(TAG, "WIDGET closed state applied: desktop="
+                    + (ids == null ? 0 : ids.length) + " negative="
+                    + (negativeIds == null ? 0 : negativeIds.length));
         } catch (Throwable t) {
             Log.w(TAG, "widget closed state failed: " + t);
         }
@@ -304,8 +323,10 @@ public class PickupWidgetProvider extends AppWidgetProvider {
     static final String KEY_ALPHA = "widget_alpha";
 
     /** 跟随系统时，在这里解析成实际主题（组件进程读到的是当前配置） */
-    static boolean isLightTheme(Context ctx) {
-        String t = WidgetPrefs.theme(ctx);
+    static boolean isLightTheme(Context ctx) { return isLightTheme(ctx, false); }
+
+    private static boolean isLightTheme(Context ctx, boolean negative) {
+        String t = negative ? NegativeScreenPrefs.theme(ctx) : WidgetPrefs.theme(ctx);
         if ("light".equals(t)) return true;
         if ("dark".equals(t)) return false;
         try {
@@ -322,20 +343,50 @@ public class PickupWidgetProvider extends AppWidgetProvider {
     }
 
     static int layoutId(Context ctx) {
-        return isLightTheme(ctx) ? R.layout.widget_pickup_v6_light : R.layout.widget_pickup_v6;
+        return layoutId(ctx, false);
+    }
+
+    private static int layoutId(Context ctx, boolean negative) {
+        return isLightTheme(ctx, negative) ? R.layout.widget_pickup_v6_light : R.layout.widget_pickup_v6;
     }
 
     /** 背景：深/浅 × 七档透明度 */
-    static int backgroundRes(Context ctx) {
-        boolean light = isLightTheme(ctx);
-        switch (WidgetPrefs.alphaPct(ctx)) {
-            case 92: return light ? R.drawable.widget_bg_light_a92 : R.drawable.widget_bg_dark_a92;
-            case 84: return light ? R.drawable.widget_bg_light_a84 : R.drawable.widget_bg_dark_a84;
-            case 76: return light ? R.drawable.widget_bg_light_a76 : R.drawable.widget_bg_dark_a76;
-            case 62: return light ? R.drawable.widget_bg_light_a62 : R.drawable.widget_bg_dark_a62;
-            case 48: return light ? R.drawable.widget_bg_light_a48 : R.drawable.widget_bg_dark_a48;
-            case 30: return light ? R.drawable.widget_bg_light_a30 : R.drawable.widget_bg_dark_a30;
-            default: return light ? R.drawable.widget_bg_light_a0 : R.drawable.widget_bg_dark_a0;
+    static int backgroundRes(Context ctx) { return backgroundRes(ctx, false); }
+
+    private static int backgroundRes(Context ctx, boolean negative) {
+        int radius = negative ? NegativeScreenPrefs.radius(ctx) : DesktopWidgetPrefs.radius(ctx);
+        if (radius < 14) return R.drawable.widget_glass_12;
+        if (radius < 18) return R.drawable.widget_glass_16;
+        if (radius < 22) return R.drawable.widget_glass_20;
+        if (radius < 26) return R.drawable.widget_glass_24;
+        if (radius < 30) return R.drawable.widget_glass_28;
+        return R.drawable.widget_glass_32;
+    }
+
+    private static int blendGlassHighlight(int base, int strength) {
+        float ratio = Math.max(0, Math.min(100, strength)) / 500f;
+        int r = (int) (android.graphics.Color.red(base) * (1f - ratio) + 255f * ratio);
+        int g = (int) (android.graphics.Color.green(base) * (1f - ratio) + 255f * ratio);
+        int b = (int) (android.graphics.Color.blue(base) * (1f - ratio) + 255f * ratio);
+        return android.graphics.Color.rgb(r, g, b);
+    }
+
+    private static void applyGlass(RemoteViews rv, Context ctx, boolean negative) {
+        int color = negative ? NegativeScreenPrefs.glassColor(ctx) : DesktopWidgetPrefs.glassColor(ctx);
+        int alpha = negative ? NegativeScreenPrefs.alphaPct(ctx) : DesktopWidgetPrefs.alphaPct(ctx);
+        int highlight = negative ? NegativeScreenPrefs.highlight(ctx) : DesktopWidgetPrefs.highlight(ctx);
+        int tinted = blendGlassHighlight(color, highlight);
+        int fill = ((Math.max(20, Math.min(90, alpha)) * 255 / 100) << 24)
+                | (tinted & 0x00FFFFFF);
+        rv.setInt(R.id.widget_root_v2, "setBackgroundResource", backgroundRes(ctx, negative));
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            try {
+                rv.setColorStateList(R.id.widget_root_v2, "setBackgroundTintList",
+                        android.content.res.ColorStateList.valueOf(fill));
+            } catch (Throwable ignored) { }
+        } else {
+            // Older RemoteViews cannot tint arbitrary drawables; use the chosen glass fill as a safe fallback.
+            rv.setInt(R.id.widget_root_v2, "setBackgroundColor", fill);
         }
     }
 
@@ -355,8 +406,11 @@ public class PickupWidgetProvider extends AppWidgetProvider {
     private static final int[] PAL_SAKURA  = {0xFFC2D8, 0xFFD9E6, 0xF0E2F5, 0xDCC6EC, 0xFFC2D8};
 
     /** 当前配色对应的色板；单色返回 null */
-    static int[] paletteOf(Context ctx) {
-        return rampOf(WidgetPrefs.palette(ctx), WidgetPrefs.customColor(ctx));
+    static int[] paletteOf(Context ctx) { return paletteOf(ctx, false); }
+
+    private static int[] paletteOf(Context ctx, boolean negative) {
+        return rampOf(negative ? NegativeScreenPrefs.palette(ctx) : WidgetPrefs.palette(ctx),
+                negative ? NegativeScreenPrefs.customColor(ctx) : WidgetPrefs.customColor(ctx));
     }
 
     /**
@@ -402,11 +456,20 @@ public class PickupWidgetProvider extends AppWidgetProvider {
      * <p>单色配色走原来的白/黑；彩色主题按色板循环取色，
      * 这样两行之间不会串在一起，一眼能分清。
      */
-    static int rowColor(Context ctx, int index, int alpha) {
-        int[] pal = paletteOf(ctx);
+    static int rowColor(Context ctx, int index, int alpha) { return rowColor(ctx, index, alpha, false); }
+
+    private static int rowColor(Context ctx, int index, int alpha, boolean negative) {
+        int[] pal = paletteOf(ctx, negative);
+        int explicit = negative ? NegativeScreenPrefs.explicitTextColor(ctx)
+                : DesktopWidgetPrefs.explicitTextColor(ctx);
         int rgb;
-        if (pal == null) {
-            rgb = isLightTheme(ctx) ? 0x1C1C1E : 0xFFFFFF;
+        if (explicit != 0) {
+            rgb = explicit & 0xFFFFFF;
+        } else if ("custom".equals(negative ? NegativeScreenPrefs.palette(ctx) : DesktopWidgetPrefs.palette(ctx))) {
+            rgb = negative ? NegativeScreenPrefs.customColor(ctx) & 0xFFFFFF
+                    : WidgetPrefs.customColor(ctx) & 0xFFFFFF;
+        } else if (pal == null) {
+            rgb = isLightTheme(ctx, negative) ? 0x1C1C1E : 0xFFFFFF;
         } else {
             rgb = pal[((index % pal.length) + pal.length) % pal.length];
         }
@@ -444,21 +507,23 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         return sp;
     }
 
-    private static RemoteViews buildClosed(Context context) {
-        RemoteViews rv = new RemoteViews(context.getPackageName(), layoutId(context));
-        // 背景按「主题 × 透明度」切换；layout 里的默认背景只是兜底
-        rv.setInt(R.id.widget_root_v2, "setBackgroundResource", backgroundRes(context));
-        rv.setTextColor(R.id.widget_title, rowColor(context, 0, 0xFF));
-        rv.setTextColor(R.id.widget_count, rowColor(context, 0, 0xB3));
+    private static RemoteViews buildClosed(Context context) { return buildClosed(context, false); }
+
+    private static RemoteViews buildClosed(Context context, boolean negative) {
+        RemoteViews rv = new RemoteViews(context.getPackageName(), layoutId(context, negative));
+        applyGlass(rv, context, negative);
+        rv.setTextColor(R.id.widget_title, rowColor(context, 0, 0xFF, negative));
+        rv.setTextColor(R.id.widget_count, rowColor(context, 0, 0xB3, negative));
         rv.setTextViewText(R.id.widget_title, "取件记录已关闭");
-        rv.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 18f);
+        float closedScale = negative ? NegativeScreenPrefs.fontScale(context) : DesktopWidgetPrefs.fontScale(context);
+        rv.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 18f * closedScale);
         rv.setTextViewText(R.id.widget_count, "");
         for (int i = 0; i < MAX_ROWS; i++) {
             rv.setViewVisibility(ROW_IDS[i], View.GONE);
         }
         rv.setViewVisibility(R.id.widget_empty, View.VISIBLE);
         rv.setTextViewText(R.id.widget_empty, "点这里重新打开「软件内部记录」");
-        rv.setTextViewTextSize(R.id.widget_empty, TypedValue.COMPLEX_UNIT_SP, 13f);
+        rv.setTextViewTextSize(R.id.widget_empty, TypedValue.COMPLEX_UNIT_SP, 13f * closedScale);
         PendingIntent open = openApp(context);
         rv.setOnClickPendingIntent(R.id.widget_title, open);
         rv.setOnClickPendingIntent(R.id.widget_empty, open);
@@ -493,7 +558,7 @@ public class PickupWidgetProvider extends AppWidgetProvider {
     private static RemoteViews build(Context context, int widgetId,
                                      PickupRepository.PendingSnapshot snap,
                                      List<Integer> shiftedRows) {
-        return build(context, widgetId, snap, shiftedRows, false);
+        return build(context, widgetId, snap, shiftedRows, false, false);
     }
 
     /**
@@ -503,23 +568,29 @@ public class PickupWidgetProvider extends AppWidgetProvider {
     private static RemoteViews build(Context context, int widgetId,
                                      PickupRepository.PendingSnapshot snap,
                                      List<Integer> shiftedRows, boolean forceNormal) {
+        return build(context, widgetId, snap, shiftedRows, forceNormal, false);
+    }
+
+    private static RemoteViews build(Context context, int widgetId,
+                                     PickupRepository.PendingSnapshot snap,
+                                     List<Integer> shiftedRows, boolean forceNormal,
+                                     boolean negative) {
         // v4.0.3 第二轮：「软件内部记录」关掉之后，小组件没有任何数据来源。
         // 正常情况下 Provider 已经被停用、实例也随系统摘掉了；这里兜的是
         // 「停用还没生效」或「个别 ROM 没摘」的极短窗口——此时必须给出准确说明，
         // 显示「暂无待取件」会让人以为功能还在正常工作。
         if (!forceNormal && !NotesBackend.localSelected(context)) {
-            return buildClosed(context);
+            return buildClosed(context, negative);
         }
 
         // v4.0.2 第八轮：布局换到 v3（新 layout 资源 id）。
         // 桌面不会重建已存在组件的视图树，换资源 id 是唯一能让
         // AppWidgetHostView 重新 inflate 的手段。
-        RemoteViews rv = new RemoteViews(context.getPackageName(), layoutId(context));
-        // 背景按「主题 × 七档透明度」切换；layout 里的默认背景只是兜底
-        rv.setInt(R.id.widget_root_v2, "setBackgroundResource", backgroundRes(context));
-        // 标题和件数跟着配色走：彩色主题下用色板第一色，和下面几行是一套
-        rv.setTextColor(R.id.widget_title, rowColor(context, 0, 0xFF));
-        rv.setTextColor(R.id.widget_count, rowColor(context, 0, 0xB3));
+        RemoteViews rv = new RemoteViews(context.getPackageName(), layoutId(context, negative));
+        // Theme, tint and text style are independently stored for desktop and negative-screen providers.
+        applyGlass(rv, context, negative);
+        rv.setTextColor(R.id.widget_title, rowColor(context, 0, 0xFF, negative));
+        rv.setTextColor(R.id.widget_count, rowColor(context, 0, 0xB3, negative));
 
         // v4.0.2 第三轮：一次算好行数与实际行高（补位动画的位移量要用真实行高）
         int[] metrics = widgetMetrics(context, widgetId);
@@ -529,7 +600,7 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         boolean showCode = WidgetPrefs.showCode(context);
         boolean showPlace = showCode && WidgetPrefs.showPlace(context);
         boolean showAll = snap != null && snap.showAll;
-        float scale = WidgetPrefs.fontScale(context);
+        float scale = negative ? NegativeScreenPrefs.fontScale(context) : DesktopWidgetPrefs.fontScale(context);
         int pendingTotal = snap == null ? 0 : snap.pendingTotal;
         List<PickupRecord> items = snap == null ? null : snap.items;
 
@@ -549,8 +620,8 @@ public class PickupWidgetProvider extends AppWidgetProvider {
             rv.setTextViewText(R.id.widget_title, "待取件");
             rv.setTextViewText(R.id.widget_count, pendingTotal + " 个待取");
         }
-        rv.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 18f);
-        rv.setTextViewTextSize(R.id.widget_count, TypedValue.COMPLEX_UNIT_SP, 12f);
+        rv.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 18f * scale);
+        rv.setTextViewTextSize(R.id.widget_count, TypedValue.COMPLEX_UNIT_SP, 12f * scale);
 
         boolean empty = items == null || items.isEmpty();
 
@@ -574,7 +645,7 @@ public class PickupWidgetProvider extends AppWidgetProvider {
                     : (pendingTotal + " 个待取");
             rv.setViewVisibility(R.id.widget_empty, View.VISIBLE);
             rv.setTextViewText(R.id.widget_empty, summary);
-            rv.setTextViewTextSize(R.id.widget_empty, TypedValue.COMPLEX_UNIT_SP, 16f);
+            rv.setTextViewTextSize(R.id.widget_empty, TypedValue.COMPLEX_UNIT_SP, 16f * scale);
             // 标题右侧不再重复数字——展示区已经直说了
             rv.setTextViewText(R.id.widget_count, "");
             PendingIntent openPrivacy = openApp(context);
@@ -630,9 +701,9 @@ public class PickupWidgetProvider extends AppWidgetProvider {
             }
             rv.setTextViewTextSize(CODE_IDS[i], TypedValue.COMPLEX_UNIT_SP, 17f * scale);
             if (showAll && !pending) {
-                rv.setTextColor(CODE_IDS[i], rowColor(context, i, 0x99));
+                rv.setTextColor(CODE_IDS[i], rowColor(context, i, 0x99, negative));
             } else {
-                rv.setTextColor(CODE_IDS[i], rowColor(context, i, 0xFF));
+                rv.setTextColor(CODE_IDS[i], rowColor(context, i, 0xFF, negative));
             }
 
             // 关闭地点时不能 GONE：这一列是带 weight 的占位视图，
@@ -645,9 +716,9 @@ public class PickupWidgetProvider extends AppWidgetProvider {
             rv.setTextViewText(PLACE_IDS[i], strike ? strikeText(placeText) : placeText);
             rv.setTextViewTextSize(PLACE_IDS[i], TypedValue.COMPLEX_UNIT_SP, 11f * scale);
             if (showAll && !pending) {
-                rv.setTextColor(PLACE_IDS[i], rowColor(context, i, 0x80));
+                rv.setTextColor(PLACE_IDS[i], rowColor(context, i, 0x80, negative));
             } else {
-                rv.setTextColor(PLACE_IDS[i], rowColor(context, i, 0xB3));
+                rv.setTextColor(PLACE_IDS[i], rowColor(context, i, 0xB3, negative));
             }
 
             // 补位动画：刚顶上来的行先落在「下移一格 + 半透明」，再归位。
