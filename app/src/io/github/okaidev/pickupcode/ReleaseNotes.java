@@ -30,9 +30,9 @@ package io.github.okaidev.pickupcode;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 460;
+    static final int CURRENT_CODE = 470;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V4.6.0";
+    static final String CURRENT_VERSION = "V4.7.0";
 
     static final String REPO_URL = "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber";
 
@@ -53,8 +53,9 @@ final class ReleaseNotes {
     /**
      * 每条 = { 关键标题, 说明 }。标题单独放大加粗，说明保持正文。
      *
-     * <p>当前版本 V4.6.0 的要点（随开发进度持续追加，发版前统一排版）：
+     * <p>当前版本 V4.7.0 的要点（随开发进度持续追加，发版前统一排版）：
      * <ol>
+     *   <li>日志打包 —— 负一屏适配问题一键导出 PickupNegative 日志；</li>
      *   <li>点码不复制 —— 桌面组件 / 首页 / 通知不再隐式写剪贴板；</li>
      *   <li>负一屏组件 —— HyperOS 4 负一屏可添加本模块组件；</li>
      *   <li>双端外观独立 —— 桌面与负一屏参数分开存；</li>
@@ -66,6 +67,7 @@ final class ReleaseNotes {
      * 「更新日志」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
+            { "日志一键打包", "设置 → 桌面小组件 →「打包负一屏适配日志」：智能助手版本、机型与适配 Hook 日志一键打包分享，其它版本适配反馈不再抓瞎" },
             { "负一屏跨版本适配", "负一屏 Hook 改为按运行时特征定位，不再写死混淆类名；其它版本的小米智能助手也可尝试添加，异常请带日志反馈" },
             { "不再乱改剪贴板", "点桌面组件上的取件码、点首页整行、点通知本体，都不再偷偷复制到剪贴板" },
             { "复制在哪", "进「取件记录」列表，每条右侧有显式的「复制」按钮，要复制再点它" },

@@ -283,6 +283,31 @@ public class WidgetSettingsActivity extends Activity {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             paNoteLp.setMargins(dp(4), dp(8), dp(4), 0);
             box.addView(paNote, paNoteLp);
+
+            // v4.7.0：一键打包负一屏适配日志——其它版本智能助手失效时，
+            // 用户点这里就能把 PickupNegative / PICKUPDEBUG 日志 + 智能助手版本信息
+            // 打成 txt 分享出去，开发者凭日志补 Hook 候选即可。
+            TextView logPack = UiKit.text(this,
+                    "打包负一屏适配日志", 13.5f, P.accentInk);
+            logPack.setGravity(Gravity.CENTER);
+            logPack.setTypeface(null, Typeface.BOLD);
+            logPack.setPadding(0, dp(12), 0, dp(12));
+            logPack.setBackground(UiKit.bg(P.chipBg, this, 12));
+            logPack.setOnClickListener(v -> NegativeScreenLogPack.collectAndShare(this));
+            LinearLayout.LayoutParams lpLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpLp.setMargins(0, dp(10), 0, 0);
+            box.addView(logPack, lpLp);
+
+            TextView logPackNote = UiKit.text(this,
+                    "适配不上其它版本的智能助手时点这里：会打包 PickupNegative / PICKUPDEBUG 日志、"
+                            + "智能助手版本与机型信息，生成 txt 并拉起分享，发到 GitHub Issue 即可。",
+                    12f, P.muteInk);
+            logPackNote.setLineSpacing(dp(3), 1f);
+            LinearLayout.LayoutParams lpnLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpnLp.setMargins(dp(4), dp(8), dp(4), 0);
+            box.addView(logPackNote, lpnLp);
         }
 
         // v4.2.1：自检入口（用户要求加回）。
