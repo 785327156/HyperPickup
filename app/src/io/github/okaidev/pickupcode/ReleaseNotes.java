@@ -30,9 +30,9 @@ package io.github.okaidev.pickupcode;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 522;
+    static final int CURRENT_CODE = 523;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V0.6.0";
+    static final String CURRENT_VERSION = "V0.6.1";
 
     static final String REPO_URL = "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber";
 
@@ -72,6 +72,7 @@ final class ReleaseNotes {
      * 「版本轨迹」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
+            { "署名", "作者署名统一为「帅气的欧巴」" },
             { "AI 本机学习", "每次确认取件自动积累样本；同驿站 3 条以上才生成规则草稿，仍需你确认并自测" },
             { "组件皮肤", "新增磨砂 / 玻璃 / 液态三种皮肤，桌面与负一屏可分别选择" },
             { "主题升级", "四套配色升级为鎏金暖光 / 星河蓝 / 翡翠流光 / 极光紫粉" },

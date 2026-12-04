@@ -601,7 +601,7 @@ public class LauncherActivity extends Activity {
      * 其余三页给「这一页在干什么」的一句话总结。
      *
      * <p>v4.0.1：速览这一行改成两段不同样式——
-     * 版本号用中灰半粗（「V4.0.0」），署名用更浅的灰与更小的字号（「design by 帅气欧巴」）。
+     * 版本号用中灰半粗（「V4.0.0」），署名用更浅的灰与更小的字号（「design by 帅气的欧巴」）。
      * 之前是一整串同色同字号，署名和版本号混在一起看不出层次。
      */
     private CharSequence headerSubtitle(int index) {
@@ -620,14 +620,14 @@ public class LauncherActivity extends Activity {
     }
 
     /**
-     * 速览副标题：「V4.4.0 · design by 帅气欧巴」。
+     * 速览副标题：「V4.4.0 · design by 帅气的欧巴」。
      *
      * <p>版本号与署名用不同字号与颜色：版本号是信息主体（半粗、中灰），
      * 署名是次要信息（小一号、浅灰），中间用「·」分隔。
      */
     private CharSequence versionSubtitle() {
         String ver = appVersionLabel();
-        String credit = "design by 帅气欧巴";
+        String credit = "design by 帅气的欧巴";
         String sep = "  ·  ";
         String all = ver + sep + credit;
 
@@ -2201,7 +2201,7 @@ public class LauncherActivity extends Activity {
         box.addView(UiKit.groupLabel(this, P, "关于"));
         LinearLayout aboutCard = UiKit.card(this, P);
         aboutCard.addView(toolRow(R.drawable.ic_info, "关于 HyperPickup",
-                appVersionLabel() + " · 作者 帅气欧巴", v -> showAboutDialog()));
+                appVersionLabel() + " · 作者 帅气的欧巴", v -> showAboutDialog()));
         aboutCard.addView(UiKit.divider(this, P));
         aboutCard.addView(toolRow(R.drawable.ic_github, "源码仓库",
                 "GitHub · 仓库、版本轨迹与 Issue", v -> openUrl(REPO_URL)));
@@ -2958,7 +2958,7 @@ public class LauncherActivity extends Activity {
                 "www.coolapk.com/u/1083447", v -> openUrl(COOLAPK_URL)));
         wrap.addView(UiKit.divider(this, P));
         wrap.addView(toolRow(R.drawable.ic_info, "关于 HyperPickup",
-                appVersionLabel() + " · 作者 帅气欧巴", v -> showAboutDialog()));
+                appVersionLabel() + " · 作者 帅气的欧巴", v -> showAboutDialog()));
         wrap.addView(UiKit.divider(this, P));
         // v4.2.1：和中枢页的「视图模式」完全对称——标题、副标题、右侧两段开关都一样，
         // 点这一行仍然弹切换说明。
@@ -3032,7 +3032,7 @@ public class LauncherActivity extends Activity {
         String sysLine = "小米 HyperOS " + (osFull == null || osFull.trim().isEmpty()
                 ? (miuiVer == null ? "" : miuiVer) : osFull.trim());
         String msg = "模块版本：" + appVersionLabel() + "\n"
-                + "设计：帅气欧巴\n"
+                + "设计：帅气的欧巴\n"
                 + "规则集：v" + PickupExtractor.getActiveRulesVersion() + "\n"
                 + "词表规模：" + counts + "\n"
                 + "许可协议：MIT License\n\n"
@@ -3087,7 +3087,7 @@ public class LauncherActivity extends Activity {
         alp.setMargins(0, dp(14), 0, dp(4));
         head.addView(authorTag, alp);
 
-        TextView authorName = UiKit.text(this, "帅气欧巴", 16f, P.accentInk);
+        TextView authorName = UiKit.text(this, "帅气的欧巴", 16f, P.accentInk);
         authorName.setTypeface(null, Typeface.BOLD);
         head.addView(authorName);
 

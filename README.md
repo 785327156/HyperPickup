@@ -57,7 +57,7 @@
 - 上游仓库：[`O-kai/Xiaomi-HyperOs-pickup-code-grabber`](https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber)（MIT，作者欧锴）
 - 本派生仓库：[`785327156/HyperPickup`](https://github.com/785327156/HyperPickup)，在上游 `main` 最新提交（`7dcd390`，4.3.0）基础上继续开发
 - 上游作者主页：[`github.com/O-kai`](https://github.com/O-kai)
-- 派生版作者：[`github.com/785327156`](https://github.com/785327156)（应用内署名「帅气欧巴」）
+- 派生版作者：[`github.com/785327156`](https://github.com/785327156)（应用内署名「帅气的欧巴」）
 
 派生版与上游的差异、以及每个版本的改动，逐条记录在 [`CHANGELOG.md`](CHANGELOG.md)；
 本派生版未改动上游的许可与署名，MIT 许可与原致谢完整保留（见下方「致谢」）。
