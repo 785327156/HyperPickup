@@ -34,6 +34,20 @@ final class NegativeScreenHook {
     /** PA 详情卡预览图 URL（Glide 走 PA 进程加载，authority 需指向本应用资源）。 */
     private static final String PREVIEW_URL =
             "android.resource://" + SELF + "/drawable/widget_preview";
+
+    /**
+     * 0.6.0：按卡片尺寸选对应比例的预览图。
+     *
+     * <p>此前 2×2 / 4×2 / 4×4 共用一张 600×432 的图，卡片比例分别是 1.0 / 2.18 / 1.05，
+     * PA 按卡片区域缩放后必然拉伸变形。现在每种尺寸各有一张同比例图。
+     */
+    private static String previewUrlFor(int originStyle) {
+        String name;
+        if (originStyle == 1) name = "widget_preview_2x2";
+        else if (originStyle == 4) name = "widget_preview_4x4";
+        else name = "widget_preview_4x2";
+        return "android.resource://" + SELF + "/drawable/" + name;
+    }
     private static final String APP_NAME = "HyperPickup";
 
     /** PA 稳定类：详情页宿主（版本间同名）。 */
@@ -471,7 +485,8 @@ final class NegativeScreenHook {
         // PA 详情页的 Glide loader 支持 android.resource://<package>/drawable/<name>。
         // Glide 负一屏 loader 使用 PA 进程，android.resource 的 authority 必须是宿主包名；
         // 以本模块包名作 authority 会在 PA 进程内解析失败。
-        final Object widget = newWidget(cl, widgetClass, appWidth, appHeight);
+        final String previewUrl = previewUrlFor(originStyle);
+        final Object widget = newWidget(cl, widgetClass, appWidth, appHeight, previewUrl);
         Class<?> tip = findClass(cl, PA + ".picker.business.detail.bean.PickerDetailTipStr");
         Class<?> supper = findClass(cl, PA + ".picker.business.detail.bean.PickerDetailSupperAppInfo");
         Class<?> maml = findClass(cl, PA + ".picker.business.detail.bean.PickerDetailResponseMaml");
@@ -509,19 +524,19 @@ final class NegativeScreenHook {
 
     /** PickerDetailResponseWidget 构造：实测签名优先，失败按类型序列自适应。 */
     private static Object newWidget(ClassLoader cl, Class<?> widgetClass,
-                                    int appWidth, int appHeight) throws Throwable {
+                                    int appWidth, int appHeight, String previewUrl) throws Throwable {
         Class<?>[] sig = {String.class, String.class, String.class, String.class, String.class,
                 int.class, int.class, int.class, List.class, int.class, boolean.class,
                 android.os.Bundle.class};
         java.lang.reflect.Constructor<?> ctor = PaCompat.findConstructor(widgetClass, sig);
         if (ctor != null) {
-            return ctor.newInstance(PROVIDER, APP_NAME, "待取件码", PREVIEW_URL, PREVIEW_URL,
+            return ctor.newInstance(PROVIDER, APP_NAME, "待取件码", previewUrl, previewUrl,
                     0, appWidth, appHeight, null, 1, true, null);
         }
         ctor = PaCompat.findBeanConstructor(widgetClass, String.class, List.class);
         if (ctor == null) throw new IllegalStateException("no usable PickerDetailResponseWidget ctor");
         java.util.List<String> sq = java.util.Arrays.asList(
-                PROVIDER, APP_NAME, "待取件码", PREVIEW_URL, PREVIEW_URL, "qujianmazhushou");
+                PROVIDER, APP_NAME, "待取件码", previewUrl, previewUrl, "qujianmazhushou");
         java.util.ArrayDeque<Integer> iq = new java.util.ArrayDeque<>(
                 java.util.Arrays.asList(0, appWidth, appHeight, 1));
         java.util.Map<Class<?>, Object> typed = new java.util.HashMap<>();

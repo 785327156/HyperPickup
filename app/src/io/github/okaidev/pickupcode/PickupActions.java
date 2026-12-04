@@ -40,6 +40,14 @@ public final class PickupActions {
         new Thread(() -> {
             int local = PickupRepository.get(app).markDoneAndRemoveSync(record.id);
             int backend = record.isTest != 0 ? 0 : markBackend(app, record.code);
+            // 0.6.0：取件成功即视为一次「用户确认」，作为本机自学习样本。
+            // 测试记录不入库；地点或码缺失时 AiLearningStore 会自行忽略。
+            if (local > 0 && record.isTest == 0) {
+                try {
+                    String sms = RawSources.fullText(record.rawSources);
+                    AiLearningStore.record(app, record.source, sms, record.code, record.place);
+                } catch (Throwable ignored) { }
+            }
             new Handler(Looper.getMainLooper()).post(() -> {
                 if (local > 0) {
                     // 小组件刷新放在这里：仓库层不再自动刷，

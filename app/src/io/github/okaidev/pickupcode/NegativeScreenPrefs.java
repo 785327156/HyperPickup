@@ -22,5 +22,8 @@ final class NegativeScreenPrefs {
         return v == 0 ? 0xFF202A38 : v;
     }
     static int radius(Context c) { return WidgetAppearancePrefs.radius(c, WidgetAppearancePrefs.NEGATIVE); }
+    static String skin(Context c) { return WidgetAppearancePrefs.skin(c, WidgetAppearancePrefs.NEGATIVE); }
+    static boolean alphaAuto(Context c) { return WidgetAppearancePrefs.alphaAuto(c, WidgetAppearancePrefs.NEGATIVE); }
+    static boolean highlightAuto(Context c) { return WidgetAppearancePrefs.highlightAuto(c, WidgetAppearancePrefs.NEGATIVE); }
     static int highlight(Context c) { return WidgetAppearancePrefs.highlight(c, WidgetAppearancePrefs.NEGATIVE); }
 }

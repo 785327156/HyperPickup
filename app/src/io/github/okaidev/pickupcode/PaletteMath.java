@@ -28,10 +28,10 @@ public final class PaletteMath {
      * 能直接引用同一份值——否则测试里抄一份 hex，改配色时测试不会跟着变，
      * 「对比度达标」就成了空话。
      */
-    public static final String ACCENT_SAND = "#A8813C";
-    public static final String ACCENT_MIST = "#4A6FA5";
-    public static final String ACCENT_TEAL = "#2F7F6F";
-    public static final String ACCENT_ROSE = "#A65D78";
+    public static final String ACCENT_SAND = "#B07C2E";
+    public static final String ACCENT_MIST = "#3D6FD0";
+    public static final String ACCENT_TEAL = "#12907A";
+    public static final String ACCENT_ROSE = "#B34C86";
 
     /**
      * 压在给定底色上的字色：白或深墨，取对比度更高的一方。

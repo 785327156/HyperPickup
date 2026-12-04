@@ -376,6 +376,13 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         int color = negative ? NegativeScreenPrefs.glassColor(ctx) : DesktopWidgetPrefs.glassColor(ctx);
         int alpha = negative ? NegativeScreenPrefs.alphaPct(ctx) : DesktopWidgetPrefs.alphaPct(ctx);
         int highlight = negative ? NegativeScreenPrefs.highlight(ctx) : DesktopWidgetPrefs.highlight(ctx);
+        // 0.6.0 皮肤：磨砂更实更低光、玻璃居中、液态最透最高光（未手动设置时按皮肤给默认值）
+        String skin = negative ? NegativeScreenPrefs.skin(ctx) : DesktopWidgetPrefs.skin(ctx);
+        boolean alphaAuto = negative ? NegativeScreenPrefs.alphaAuto(ctx) : DesktopWidgetPrefs.alphaAuto(ctx);
+        boolean highlightAuto = negative ? NegativeScreenPrefs.highlightAuto(ctx)
+                : DesktopWidgetPrefs.highlightAuto(ctx);
+        if (alphaAuto) alpha = WidgetAppearancePrefs.defaultAlphaForSkin(skin);
+        if (highlightAuto) highlight = WidgetAppearancePrefs.defaultHighlightForSkin(skin);
         int tinted = blendGlassHighlight(color, highlight);
         int fill = ((Math.max(20, Math.min(90, alpha)) * 255 / 100) << 24)
                 | (tinted & 0x00FFFFFF);

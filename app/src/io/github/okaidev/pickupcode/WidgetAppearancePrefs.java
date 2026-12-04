@@ -91,6 +91,47 @@ public final class WidgetAppearancePrefs {
     public static void setHighlight(Context c, String scope, int value) {
         prefs(c, scope).edit().putInt(key("highlight"), Math.max(0, Math.min(100, value))).apply();
     }
+    // ==================== 0.6.0 皮肤（磨砂 / 玻璃 / 液态） ====================
+    public static final String SKIN_FROSTED = "frosted";
+    public static final String SKIN_GLASS = "glass";
+    public static final String SKIN_LIQUID = "liquid";
+
+    /** 皮肤：磨砂（默认，近似原玻璃）、玻璃（更透更亮）、液态（高光流动渐变）。 */
+    public static String skin(Context c, String scope) {
+        String v = prefs(c, scope).getString(key("skin"), SKIN_GLASS);
+        if (SKIN_FROSTED.equals(v) || SKIN_LIQUID.equals(v) || SKIN_GLASS.equals(v)) return v;
+        return SKIN_GLASS;
+    }
+
+    public static void setSkin(Context c, String scope, String value) {
+        if (!SKIN_FROSTED.equals(value) && !SKIN_LIQUID.equals(value)) value = SKIN_GLASS;
+        prefs(c, scope).edit().putString(key("skin"), value).apply();
+    }
+
+    /** 皮肤对透明度的影响：磨砂更实、玻璃居中、液态最透，用于未手动设置透明度时的默认值。 */
+    public static int defaultAlphaForSkin(String skin) {
+        if (SKIN_FROSTED.equals(skin)) return 80;
+        if (SKIN_LIQUID.equals(skin)) return 55;
+        return 68;
+    }
+
+    /** 皮肤对高光的影响（0-100）。 */
+    public static int defaultHighlightForSkin(String skin) {
+        if (SKIN_FROSTED.equals(skin)) return 18;
+        if (SKIN_LIQUID.equals(skin)) return 72;
+        return 45;
+    }
+
+    /** 透明度是否未手动设置（跟随皮肤默认值）。 */
+    public static boolean alphaAuto(Context c, String scope) {
+        return prefs(c, scope).getInt(key("glass_alpha"), -1) < 0;
+    }
+
+    /** 高光是否未手动设置（跟随皮肤默认值）。 */
+    public static boolean highlightAuto(Context c, String scope) {
+        return !prefs(c, scope).contains(key("highlight"));
+    }
+
     public static int radius(Context c, String scope) {
         return Math.max(12, Math.min(32, prefs(c, scope).getInt(key("radius"), 24)));
     }

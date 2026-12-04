@@ -30,9 +30,9 @@ package io.github.okaidev.pickupcode;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 521;
+    static final int CURRENT_CODE = 522;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V0.5.2";
+    static final String CURRENT_VERSION = "V0.6.0";
 
     static final String REPO_URL = "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber";
 
@@ -72,6 +72,10 @@ final class ReleaseNotes {
      * 「版本轨迹」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
+            { "AI 本机学习", "每次确认取件自动积累样本；同驿站 3 条以上才生成规则草稿，仍需你确认并自测" },
+            { "组件皮肤", "新增磨砂 / 玻璃 / 液态三种皮肤，桌面与负一屏可分别选择" },
+            { "主题升级", "四套配色升级为鎏金暖光 / 星河蓝 / 翡翠流光 / 极光紫粉" },
+            { "负一屏预览修复", "2×2 / 4×2 / 4×4 各自使用同比例预览图，不再拉伸变形" },
             { "酷安主页", "设置 → 关于新增作者酷安主页入口，简洁模式更多选项同步" },
             { "启动不弹更新说明", "打开软件不再自动弹出版本更新内容；需要时点首页版本号手动查看" },
             { "AI 补漏识别", "只在用户确认后分析一条漏抓短信；生成可编辑规则草稿，通过本地样本自测后才保存" },

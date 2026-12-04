@@ -42,5 +42,8 @@ final class DesktopWidgetPrefs {
         return light ? 0xFFE5EBF2 : 0xFF202A38;
     }
     static int radius(Context c) { return WidgetAppearancePrefs.radius(c, WidgetAppearancePrefs.DESKTOP); }
+    static String skin(Context c) { return WidgetAppearancePrefs.skin(c, WidgetAppearancePrefs.DESKTOP); }
+    static boolean alphaAuto(Context c) { return WidgetAppearancePrefs.alphaAuto(c, WidgetAppearancePrefs.DESKTOP); }
+    static boolean highlightAuto(Context c) { return WidgetAppearancePrefs.highlightAuto(c, WidgetAppearancePrefs.DESKTOP); }
     static int highlight(Context c) { return WidgetAppearancePrefs.highlight(c, WidgetAppearancePrefs.DESKTOP); }
 }

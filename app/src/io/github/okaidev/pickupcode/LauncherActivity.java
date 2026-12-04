@@ -1304,6 +1304,105 @@ public class LauncherActivity extends Activity {
         parent.addView(pickupCard, UiKit.cardLp(this, 0));
     }
 
+    /** 0.6.0：本机学习状态副标题。 */
+    private String aiLearningSub() {
+        int n = AiLearningStore.count(this);
+        if (n == 0) return "还没有确认样本 · 每次标记取件自动积累";
+        java.util.List<AiLearningStore.Candidate> cands = AiLearningStore.candidates(this);
+        return n + " 条确认样本 · " + cands.size() + " 个驿站可生成规则草稿";
+    }
+
+    /**
+     * 0.6.0：AI 本机学习面板。
+     *
+     * <p>只展示本机统计与可审核草稿；生成规则后仍进入 UserRules 编辑器，
+     * 由现有危险正则扫描与强制样本自测把关。
+     */
+    private void showAiLearningDialog() {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        TextView explain = UiKit.text(this,
+                "每次点「✓ 取件」都会把该记录的取件码、驿站与来源短信记为本机学习样本。"
+                        + "样本只存这台手机、不上传，90 天自动过期。"
+                        + "同一驿站至少 3 条不同确认后，才会生成可审核的规则草稿。",
+                12f, UiKit.INK3);
+        explain.setLineSpacing(dp(2), 1f);
+        wrap.addView(explain);
+        wrap.addView(UiKit.spacer(this, 10));
+
+        java.util.List<AiLearningStore.Entry> entries = AiLearningStore.all(this);
+        java.util.Map<String, Integer> byPlace = AiLearningStore.countByPlace(this);
+        if (entries.isEmpty()) {
+            wrap.addView(UiKit.text(this, "当前没有学习样本。", 12.5f, UiKit.INK2));
+        } else {
+            StringBuilder sb = new StringBuilder("本机样本 " + entries.size() + " 条：\n\n");
+            for (java.util.Map.Entry<String, Integer> e : byPlace.entrySet()) {
+                sb.append("· ").append(e.getKey()).append("：").append(e.getValue()).append(" 条");
+                if (e.getValue() >= AiLearningStore.MIN_CONFIRMATIONS) sb.append("（已达门槛）");
+                sb.append("\n");
+            }
+            TextView body = UiKit.text(this, sb.toString().trim(), 12.5f, UiKit.INK2);
+            body.setLineSpacing(dp(3), 1.1f);
+            wrap.addView(body);
+        }
+
+        java.util.List<AiLearningStore.Candidate> cands = AiLearningStore.candidates(this);
+        wrap.addView(UiKit.spacer(this, 10));
+        wrap.addView(UiKit.text(this,
+                cands.isEmpty() ? "暂无可生成的规则草稿（需同驿站 3 条以上、码型一致、且不误命中其它驿站）"
+                        : "可生成 " + cands.size() + " 条规则草稿，点击后进入编辑器确认并自测",
+                12f, cands.isEmpty() ? UiKit.INK3 : P.accentInk));
+
+        if (!cands.isEmpty()) {
+            for (final AiLearningStore.Candidate cand : cands) {
+                wrap.addView(UiKit.divider(this, P));
+                LinearLayout row = UiKit.row(this, P, R.drawable.ic_rules,
+                        cand.place + " · " + cand.support + " 条样本",
+                        cand.rule.codeRegex, UiKit.chevron(this, P));
+                row.setOnClickListener(v -> openLearnedDraft(cand));
+                wrap.addView(row);
+            }
+        }
+
+        UiKit.dialog(this, P, R.drawable.ic_notebook, "AI 本机学习", null, wrap, 55,
+                UiKit.ghost("清除全部样本", () -> UiKit.dialog(this, P, R.drawable.ic_ban,
+                        "清除学习样本",
+                        "将删除本机全部 " + entries.size() + " 条学习样本。\n\n"
+                                + "已启用或已保存的规则不受影响，只是不再继续学习。",
+                        null,
+                        UiKit.primary("确认清除", () -> {
+                            AiLearningStore.clear(this);
+                            Toast.makeText(this, "学习样本已清除", Toast.LENGTH_SHORT).show();
+                            rebuildUi();
+                        }),
+                        UiKit.ghost("取消", null))),
+                UiKit.primary("关闭", null));
+    }
+
+    /** 学习草稿进入现有规则编辑器：默认停用、样本已填，仍需用户核对与自测。 */
+    private void openLearnedDraft(AiLearningStore.Candidate cand) {
+        if (cand == null || cand.rule == null) return;
+        Intent i = new Intent(this, UserRulesActivity.class);
+        i.putExtra(UserRulesActivity.EXTRA_AI_DRAFT, true);
+        i.putExtra(UserRulesActivity.EXTRA_AI_CODE_REGEX, cand.rule.codeRegex);
+        i.putExtra(UserRulesActivity.EXTRA_AI_CODE_GROUP, cand.rule.codeGroup);
+        i.putExtra(UserRulesActivity.EXTRA_AI_PLACE, cand.rule.place);
+        i.putExtra(UserRulesActivity.EXTRA_AI_PLACE_REGEX, "");
+        i.putExtra(UserRulesActivity.EXTRA_AI_PLACE_GROUP, 1);
+        i.putExtra(UserRulesActivity.EXTRA_LEARNED_NAME, cand.rule.name);
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray();
+            for (UserRules.TestCase tc : cand.rule.testCases) {
+                org.json.JSONArray pair = new org.json.JSONArray();
+                pair.put(tc.sms);
+                pair.put(tc.expectCode);
+                arr.put(pair);
+            }
+            i.putExtra(UserRulesActivity.EXTRA_LEARNED_CASES, arr.toString());
+        } catch (Throwable ignored) { }
+        startActivity(i);
+    }
+
     /** AI 补漏入口状态；只读本地配置，不触发网络请求。 */
     private String aiRuleAssistantSub() {
         if (!AiRuleAssistant.isConfigured(this)) return "未配置 · 点此设置模型，分析漏抓并生成规则草稿";
@@ -1985,6 +2084,9 @@ public class LauncherActivity extends Activity {
         toolCard.addView(UiKit.divider(this, P));
         toolCard.addView(toolRow(R.drawable.ic_rules, "AI 补漏识别",
                 aiRuleAssistantSub(), v -> showAiSettingsDialog()));
+        toolCard.addView(UiKit.divider(this, P));
+        toolCard.addView(toolRow(R.drawable.ic_notebook, "AI 本机学习",
+                aiLearningSub(), v -> showAiLearningDialog()));
         toolCard.addView(UiKit.divider(this, P));
         toolCard.addView(toolRow(R.drawable.ic_shield, "体检与诊断",
                 "校验清单与排查向导", v -> runTroubleshoot()));

@@ -46,6 +46,9 @@ public class UserRulesActivity extends Activity {
     public static final String EXTRA_AI_SMS = "ai_rule_sms";
     public static final String EXTRA_AI_SENDER = "ai_rule_sender";
     public static final String EXTRA_AI_EXPLANATION = "ai_rule_explanation";
+    /** 0.6.0：本机学习草稿的完整样本列表（JSON：[[sms, code], ...]），期望码为真实确认值。 */
+    public static final String EXTRA_LEARNED_CASES = "learned_rule_cases";
+    public static final String EXTRA_LEARNED_NAME = "learned_rule_name";
 
     private List<UserRules.Rule> rules;
     private TextView statusLine;
@@ -211,12 +214,36 @@ public class UserRulesActivity extends Activity {
             draft.placeRegex = getIntent().getStringExtra(EXTRA_AI_PLACE_REGEX);
             draft.placeGroup = getIntent().getIntExtra(EXTRA_AI_PLACE_GROUP, 1);
             draft.testCases = new ArrayList<>();
-            String sampleSms = getIntent().getStringExtra(EXTRA_AI_SMS);
-            String expectedCode = getIntent().getStringExtra(EXTRA_AI_CODE);
-            if (sampleSms != null && expectedCode != null) {
-                // 不把 AI 自己给出的候选同时当作“正确答案”，否则正则和预期互相验证形成闭环。
-                // 留空强制用户核对真实取件码后填写，现有 UserRules.verify() 会阻止空预期草稿保存。
-                draft.testCases.add(new UserRules.TestCase(sampleSms, ""));
+            String learnedName = getIntent().getStringExtra(EXTRA_LEARNED_NAME);
+            if (learnedName != null && !learnedName.trim().isEmpty()) {
+                draft.name = learnedName.trim();
+            }
+            String learnedCases = getIntent().getStringExtra(EXTRA_LEARNED_CASES);
+            boolean usedLearned = false;
+            if (learnedCases != null && !learnedCases.trim().isEmpty()) {
+                // 本机学习草稿：样本来自用户自己确认过的取件记录，期望码是真实值，
+                // 因此可以直接回填；仍须通过 quickValidate + 强制自测才能保存。
+                try {
+                    org.json.JSONArray arr = new org.json.JSONArray(learnedCases);
+                    for (int ci = 0; ci < arr.length() && ci < 20; ci++) {
+                        org.json.JSONArray pair = arr.getJSONArray(ci);
+                        String sms = pair.optString(0, "");
+                        String expect = pair.optString(1, "");
+                        if (!sms.trim().isEmpty() && !expect.trim().isEmpty()) {
+                            draft.testCases.add(new UserRules.TestCase(sms, expect));
+                        }
+                    }
+                    usedLearned = !draft.testCases.isEmpty();
+                } catch (Throwable ignored) { }
+            }
+            if (!usedLearned) {
+                String sampleSms = getIntent().getStringExtra(EXTRA_AI_SMS);
+                String expectedCode = getIntent().getStringExtra(EXTRA_AI_CODE);
+                if (sampleSms != null && expectedCode != null) {
+                    // 不把 AI 自己给出的候选同时当作“正确答案”，否则正则和预期互相验证形成闭环。
+                    // 留空强制用户核对真实取件码后填写，现有 UserRules.verify() 会阻止空预期草稿保存。
+                    draft.testCases.add(new UserRules.TestCase(sampleSms, ""));
+                }
             }
             showEditor(draft, true);
         }

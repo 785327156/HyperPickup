@@ -132,41 +132,41 @@ public final class UiKit {
         return PaletteMath.inkOn(bgColor);
     }
 
-    /** A · 米金 */
-    public static final Palette SAND = new Palette("sand", "米金",
-            "#FBEDE1", "#FCF7F1", "#F2E7DB",
-            "#F9DDB8", "#F5C6AB", "#33240E", "#6E5B41", "#6B2E1A", "#8A5741",
-            PaletteMath.ACCENT_SAND, "#8A6A2F", "#7A5A22", "#F6E8CE", "#FBEFDD",
-            "#8B7358", "#F1ECE5", "#928B82", "#3A2E1F", "#F7EFE4", "#F1EBE3");
+    /** A · 鎏金暖光（原米金，0.6.0 提亮并加深强调色） */
+    public static final Palette SAND = new Palette("sand", "鎏金暖光",
+            "#FBF3E8", "#FFFDF9", "#F5EADA",
+            "#F7D9A8", "#F3C6A6", "#3A2A12", "#7A6440", "#6B2E1A", "#8A5741",
+            PaletteMath.ACCENT_SAND, "#8A5F1C", "#7A5316", "#F7E7CB", "#FBEFDD",
+            "#8B7358", "#F3ECE1", "#928B82", "#3A2E1F", "#F9F1E6", "#EFE6D8");
 
-    /** B · 雾霾蓝（默认，与原型当前设计一致） */
-    public static final Palette MIST = new Palette("mist", "雾霾蓝",
-            "#F2F3F5", "#F6F9FC", "#E6ECF3",
-            "#D6E4F2", "#F2D6D2", "#1F3450", "#4A5F7A", "#6B2E1A", "#7A4A48",
-            PaletteMath.ACCENT_MIST, "#3D5C8A", "#2F4E7A", "#E2EAF4", "#F2F6FB",
-            "#6B7C92", "#EAEEF3", "#868F9B", "#26303E", "#EAF0F7", "#E8EDF4");
+    /** B · 星河蓝（默认；0.6.0 由雾霾蓝提亮为更通透的星河渐变） */
+    public static final Palette MIST = new Palette("mist", "星河蓝",
+            "#EEF2F9", "#F8FBFF", "#E3EAF5",
+            "#C9DBF7", "#EFD5D2", "#16294A", "#42597A", "#6B2E1A", "#7A4A48",
+            PaletteMath.ACCENT_MIST, "#2A55A8", "#1F4694", "#E3ECFC", "#F2F7FF",
+            "#657B96", "#E9EEF6", "#818C9C", "#1F2A3A", "#E8EFFA", "#E4EAF3");
 
-    /** C · 青瓷绿 */
-    public static final Palette TEAL = new Palette("teal", "青瓷绿",
-            "#E9F2EE", "#F5FAF8", "#E2EDE9",
-            "#CFE8DE", "#F3DDD0", "#133F35", "#3E6B5E", "#6B2E1A", "#7A5A48",
-            PaletteMath.ACCENT_TEAL, "#256356", "#1F5648", "#DDF0E9", "#F1F8F5",
-            "#5F7E75", "#E7EFEB", "#83938D", "#21372F", "#EAF4F0", "#E5EFEA");
+    /** C · 翡翠流光（原青瓷绿，0.6.0 加强绿意与高光层次） */
+    public static final Palette TEAL = new Palette("teal", "翡翠流光",
+            "#E7F5F0", "#F6FCFA", "#DCEDE7",
+            "#BFE8DC", "#F2DCD0", "#0C3A31", "#356E60", "#6B2E1A", "#7A5A48",
+            PaletteMath.ACCENT_TEAL, "#0B6E5C", "#08594A", "#DCF3EC", "#EFFBF7",
+            "#547F75", "#E5F1ED", "#7C938D", "#17322B", "#E7F6F1", "#DFEDE7");
 
-    /** D · 藕荷玫瑰 */
-    public static final Palette ROSE = new Palette("rose", "藕荷玫瑰",
-            "#F7EDF1", "#FCF7F9", "#F0E4E9",
-            "#F2D8E0", "#F6CBBE", "#4A2130", "#6E4A58", "#6B2E1A", "#8A4A58",
-            PaletteMath.ACCENT_ROSE, "#8A4A63", "#7A4159", "#F3DFE7", "#FAF0F4",
-            "#8A6E7A", "#F0E7EB", "#97878E", "#372530", "#F8EDF1", "#F1E6EA");
+    /** D · 极光紫粉（原藕荷玫瑰，0.6.0 提亮为紫粉渐变） */
+    public static final Palette ROSE = new Palette("rose", "极光紫粉",
+            "#F7EDF4", "#FEFAFD", "#F2E2EE",
+            "#EFC7DE", "#F5CBBE", "#43203A", "#6B4462", "#6B2E1A", "#8A4A58",
+            PaletteMath.ACCENT_ROSE, "#8E3568", "#772A57", "#F7DEEC", "#FCF0F8",
+            "#8A6C80", "#F1E6EE", "#97828E", "#33202C", "#F9EDF5", "#F0E2EB");
 
     /** E · MIUIX（小米原生观感：浅灰底、白卡、蓝强调） */
     public static final Palette MIUIX = new Palette("miuix", "MIUIX 原生",
-            "#F5F6F8", "#FAFBFC", "#EEF0F3",
-            "#2B3A55", "#F0E2D8", "#FFFFFF", "#D8DEE8",
-            "#FFFFFF", "#E8EFF8",
-            "#2979FF", "#1E64DB", "#1E64DB", "#E8F0FF", "#E3EDFF",
-            "#3C4350", "#ECEEF1", "#8C9199", "#2C313A", "#F0F2F5", "#E4E7EB");
+            "#F4F6FA", "#FBFCFE", "#EBEEF4",
+            "#2A3F63", "#EFE1D6", "#FFFFFF", "#D5DCE8",
+            "#FFFFFF", "#E6EEFA",
+            "#1F6BF0", "#1656CE", "#1656CE", "#E6EFFF", "#DFEAFF",
+            "#39424F", "#EBEEF2", "#8A9099", "#272D36", "#EFF2F6", "#E1E6EC");
 
     public static final Palette[] ALL = { MIST, SAND, TEAL, ROSE, MIUIX };
 

@@ -99,6 +99,37 @@ public final class WidgetAppearanceActivity extends Activity {
         root.addView(preview, lp(0, 16));
         applyPreview();
 
+        // 0.6.0：皮肤选择（磨砂 / 玻璃 / 液态）。透明度与高光在未手动设置时跟随皮肤默认值。
+        root.addView(UiKit.text(this, "皮肤", 14, palette.label), lp(0, 10));
+        String[] skinIds = {WidgetAppearancePrefs.SKIN_FROSTED,
+                WidgetAppearancePrefs.SKIN_GLASS, WidgetAppearancePrefs.SKIN_LIQUID};
+        String[] skinLabels = {"磨砂", "玻璃", "液态"};
+        String curSkin = WidgetAppearancePrefs.skin(this, scope);
+        LinearLayout skinRow = new LinearLayout(this);
+        skinRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < skinIds.length; i++) {
+            final String id = skinIds[i];
+            boolean on = id.equals(curSkin);
+            TextView chip = new TextView(this);
+            chip.setText(skinLabels[i]);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(dp(4), dp(10), dp(4), dp(10));
+            chip.setTextColor(on ? UiKit.inkOn(palette.accent) : palette.accentInk);
+            chip.setBackground(UiKit.bg(on ? palette.accent : palette.chipBg, this, 12));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            clp.setMargins(i == 0 ? 0 : dp(8), 0, 0, 0);
+            chip.setLayoutParams(clp);
+            chip.setOnClickListener(v -> {
+                WidgetAppearancePrefs.setSkin(this, scope, id);
+                build();
+                updateWidgets();
+            });
+            skinRow.addView(chip);
+        }
+        root.addView(skinRow, lp(0, 6));
+
         int font = WidgetAppearancePrefs.fontSp(this, scope);
         addSlider("字号（sp）", 12, 24, font < 0 ? 17 : font, v -> {
             WidgetAppearancePrefs.setFontSp(this, scope, v);
@@ -111,7 +142,8 @@ public final class WidgetAppearanceActivity extends Activity {
         addCustomColorRow("自定义文字 HEX", true);
         addCustomColorRow("自定义玻璃 HEX", false);
         int alpha = WidgetAppearancePrefs.glassAlpha(this, scope);
-        addSlider("背景透明度（%）", 20, 90, alpha < 0 ? 76 : alpha, v -> {
+        int skinAlpha = WidgetAppearancePrefs.defaultAlphaForSkin(WidgetAppearancePrefs.skin(this, scope));
+        addSlider("背景透明度（%）", 20, 90, alpha < 0 ? skinAlpha : alpha, v -> {
             WidgetAppearancePrefs.setGlassAlpha(this, scope, v); updateWidgets();
         });
         addSlider("高光强度（%）", 0, 100, WidgetAppearancePrefs.highlight(this, scope), v -> {
