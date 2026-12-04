@@ -46,7 +46,7 @@ public class NotificationActionActivity extends Activity {
      *
      * <p>v4.5.0（用户要求「去除点击取件码后复制取件码的功能」）：
      * 通知弹出来就改剪贴板，很容易把用户正在输入的内容冲掉；
-     * 需要复制时，到 App 的取件记录里用「复制」按钮。
+     * 需要复制时，到 App 的包裹档案里用「复制」按钮。
      */
     private void handleCopy(String codes) {
         openTarget();
@@ -65,13 +65,13 @@ public class NotificationActionActivity extends Activity {
         PickupActions.markDoneByCode(this, code, (localChanged, backendRc) -> {
             String msg;
             if (localChanged == -2) {
-                msg = "发现多个同码取件记录，请进入助手选择具体记录";
+                msg = "发现多个同码包裹档案，请进入助手选择具体记录";
             } else if (localChanged < 0 && backendRc != 0) {
                 msg = "标记失败";
             } else if (localChanged == 0) {
                 msg = "已标记取件，但助手内记录未能移除：" + code;
             } else if (backendRc == 0) {
-                msg = "已取件，取件码已从助手移除：" + code;
+                msg = "完成，取件码已从助手移除：" + code;
             } else {
                 msg = "取件码已从助手移除，系统待办同步失败";
             }

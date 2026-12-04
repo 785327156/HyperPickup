@@ -29,11 +29,11 @@ import java.util.List;
 /**
  * 主界面（v4.0.0 视觉重构，按 prototype/index.html 落地）
  *
- * 结构：固定头部（标题 + 版本副标题）+ 内容区 + 悬浮磨砂底栏（首页 / 应用 / 规则 / 设置）。
- *  - 首页：状态卡（体检结论）→ 双统计卡 → 项目版本信息 → 是否有新版本 → 反馈入口
+ * 结构：固定头部（标题 + 版本副标题）+ 内容区 + 悬浮磨砂底栏（速览 / 应用 / 规则 / 中枢）。
+ *  - 速览：状态卡（体检结论）→ 双统计卡 → 项目版本信息 → 是否有新版本 → 反馈入口
  *  - 应用：通知来源 6 个 App（官方图标）+ 自定义来源 + 写入目标 / 环境适配下拉
- *  - 规则：官方规则集 / 我的规则 / 黑名单（可展开编辑）/ 工具（链路测试、错题本、排查、诊断）
- *  - 设置：提取与写入（写入目标、待办模板、通知取件、冻结免疫直写）/ 个性化（外观、模糊效果、语言）/ 常规 / 帮助与关于
+ *  - 规则：识别内核 / 我的规则 / 黑名单（可展开编辑）/ 工具（链路测试、盲区档案、排查、诊断）
+ *  - 中枢：提取与写入（写入目标、待办模板、通知取件、冻结免疫直写）/ 个性化（外观、模糊效果、语言）/ 常规 / 帮助与关于
  *
  * 交互约定：所有编辑类操作都在页面内「就地展开」（不用 AlertDialog 承载 EditText——
  * 历史实测部分 ROM 上 dialog window 会吞掉触摸事件），选择类操作用系统单选弹窗。
@@ -79,7 +79,7 @@ public class LauncherActivity extends Activity {
     private LinearLayout navHolder;
     private TextView headerTitle, headerSub;
 
-    // ==================== 首页 ====================
+    // ==================== 速览 ====================
     private LinearLayout pickupCard;
     private LinearLayout pickupRows;
     private TextView pickupCount;
@@ -91,22 +91,22 @@ public class LauncherActivity extends Activity {
     private TextView deployBtn, troubleshootBtn;
     /** v4.0.2 第三轮：清单里的「点击体检」按钮（手动跑完整校验） */
     private TextView healthBtn;
-    /** 清单底部的操作区（体检 / 部署 / 排查向导） */
+    /** 清单底部的操作区（体检 / 部署 / 诊断向导） */
     private LinearLayout healthActionsBox;
     /** v4.3：新用户「开始配置」引导入口（未完全就绪时显示） */
     private TextView guideBtn;
-    /** 4.1：一键链路测试入口（从「规则 → 工具」移到首页） */
+    /** 4.1：全链路脉冲入口（从「规则 → 工具」移到速览） */
     private LinearLayout chainTestBtn;
     /** 4.2：自定义模板的占位符说明卡（选「自定义」时显示） */
     private LinearLayout tplVarHelp;
 
-    /** 4.0 Stage 2.1：本地库变更监听（前台实时刷新待取件卡） */
+    /** 4.0 Stage 2.1：本地库变更监听（前台实时刷新行动清单卡） */
     private PickupRepository.ChangeListener pickupListener;
 
     /** 4.0：界面是否已经建好。首启模式选择时不建界面，生命周期回调要跳过视图操作。 */
     private boolean uiReady = false;
 
-    /** 4.0：简洁模式——单页（首页内容 + 反馈），不建另外三个 Tab。 */
+    /** 4.0：简洁模式——单页（速览内容 + 反馈），不建另外三个 Tab。 */
     private boolean simpleMode = false;
     /** 更新说明只在本次进程里试探一次 */
     private boolean whatsNewChecked;
@@ -124,7 +124,7 @@ public class LauncherActivity extends Activity {
      * <p>它同时是「内容区底部要预留多少」的唯一标尺——
      * 预留小于遮罩高度，最后一张卡就会被底栏吞掉（4.0 踩过这个坑）。
      *
-     * <p>v4.0.3：188 → 132。用户反馈「首页滑到底下面有一块空白区域」。
+     * <p>v4.0.3：188 → 132。用户反馈「速览滑到底下面有一块空白区域」。
      * 原因不是内容留白，而是遮罩的下半段是纯色：188dp 里 55% 是实底，
      * 滚到底时那 100dp 看起来就是一块生硬的空白。
      * 现在把总高收短、实底比例降到 42%（132 × 0.42 ≈ 55dp，足够盖住底栏本体），
@@ -137,7 +137,7 @@ public class LauncherActivity extends Activity {
      * 留白只是「能滚多远」，遮罩是「盖住多高」，两者相等时最后一行的下边缘
      * 正好抵在遮罩上沿，手指点下去会先被底栏接走。
      *
-     * <p>v4.0.3 第二轮实测：留白沿用 132dp 时，首页的「一键链路测试」
+     * <p>v4.0.3 第二轮实测：留白沿用 132dp 时，速览的「全链路脉冲」
      * 滚到底只露出半行、点不到。加到 176dp 后完整露出。
      */
     private static final int NAV_CONTENT_BOTTOM_DP = 176;
@@ -160,7 +160,7 @@ public class LauncherActivity extends Activity {
 
     // ==================== 应用 ====================
     private TextView backendValue, envValue, extraSummary;
-    /** v4.6：「取件码写入目标」整行（用于切换后就地刷新） */
+    /** v4.6：「落点配置」整行（用于切换后就地刷新） */
     private LinearLayout backendRowRef;
     /** v4.6：该行右侧值视图的容器（放「自动/手动 · 目标名」组合 View） */
     private LinearLayout backendValueHolder;
@@ -172,15 +172,15 @@ public class LauncherActivity extends Activity {
     private LinearLayout blActionRow, blBtnRow;
     private EditText blEdit;
 
-    // ==================== 设置 ====================
+    // ==================== 中枢 ====================
     private UiKit.Switch notiSw, sdwSw, netSw, pickupNotifySw;
-    /** 取件码通知行（开关切换后要刷新副标题） */
+    /** 到件提醒行（开关切换后要刷新副标题） */
     private LinearLayout pickupNotifyRow;
     /** 「外观」行（主题/配色变化后要刷新副标题） */
     private LinearLayout appearanceRow;
-    /** 「检查更新」行（自动检查开关变化后要刷新副标题） */
+    /** 「版本中心」行（自动检查开关变化后要刷新副标题） */
     private LinearLayout updateRow;
-    /** 本地记录管理（保留期 / 导出导入 / 清理），与取件记录页共用实现 */
+    /** 本地记录管理（保留期 / 导出导入 / 清理），与包裹档案页共用实现 */
     private final RecordManager recordManager = new RecordManager(this);
     private TextView notiScopeHintView;
     private LinearLayout sdwRow;
@@ -243,9 +243,9 @@ public class LauncherActivity extends Activity {
             LocalRecord.restoreWidget(this);
         }
         // v4.0.3：记录管理（保留期 / 导入导出 / 清理 / 导入历史）改到
-        // 「取件记录 → 管理」这一个入口，设置页不再重复列出。
-        // 数据变化后要刷新首页的待取件卡片——RecordManager 之前没人回调，
-        // notifyChanged() 是空转的，导入历史后首页数字不会更新。
+        // 「包裹档案 → 管理」这一个入口，中枢页不再重复列出。
+        // 数据变化后要刷新速览的行动清单卡片——RecordManager 之前没人回调，
+        // notifyChanged() 是空转的，导入历史后速览数字不会更新。
         recordManager.setOnChanged(this::refreshPickupCard);
         if (android.os.Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -260,7 +260,7 @@ public class LauncherActivity extends Activity {
         }
 
         // 4.0 双模式：首次启动先让用户选「简洁 / 完整」。
-        // 简洁模式不是另一个 Activity，而是同一套首页组件的单页形态——
+        // 简洁模式不是另一个 Activity，而是同一套速览组件的单页形态——
         // 这样规则集、写入目标、写入格式、链路测试只有一份实现，不会两套逻辑漂移。
         String uiMode = UiMode.get(this);
         if (uiMode == null) {
@@ -299,18 +299,18 @@ public class LauncherActivity extends Activity {
         header.addView(headerSub, subLp);
         // v4.7：头部是「项目版本信息」的入口。
         //
-        // v4.0.3：只保留在【设置】页。用户原话：「在首页、通知提取、高级规则这 3 个页面，
-        // 点击顶部的头部，就不要弹出来这个内容了；设置页依然保留。」
+        // v4.0.3：只保留在【中枢】页。用户原话：「在速览、捕获、引擎这 3 个页面，
+        // 点击顶部的头部，就不要弹出来这个内容了；中枢页依然保留。」
         // 理由很实在——那三页的标题写着功能名，点它弹版本号是纯粹的意外行为。
         View.OnClickListener verEntry = v -> {
-            // v4.2.1：设置页点名字 → 项目版本信息；首页点名字无反应（用户明确要求）。
+            // v4.2.1：中枢页点名字 → 项目版本信息；速览点名字无反应（用户明确要求）。
             if (currentTab == 3) showVersionDialog();
         };
         headerTitle.setOnClickListener(verEntry);
-        // v4.2.1 收口：更新日志**只在首页版本号位置**弹。
-        // 之前 headerSub 是全页面共用的 TextView，绑定后通知提取/高级规则/设置页点小字
-        // 都会弹更新日志——那三页的小字是功能说明，点它弹版本日志是意外行为。
-        // 现在按当前页签分派：首页→更新日志；设置页→版本信息；其余页→无反应。
+        // v4.2.1 收口：版本轨迹**只在速览版本号位置**弹。
+        // 之前 headerSub 是全页面共用的 TextView，绑定后捕获/引擎/中枢页点小字
+        // 都会弹版本轨迹——那三页的小字是功能说明，点它弹版本日志是意外行为。
+        // 现在按当前页签分派：速览→版本轨迹；中枢页→版本信息；其余页→无反应。
         headerSub.setOnClickListener(v -> {
             if (currentTab == 0) {
                 showWhatsNew(false);
@@ -336,7 +336,7 @@ public class LauncherActivity extends Activity {
                 new int[]{ P.bg, P.bg, P.bg & 0x00FFFFFF });
         // 4.0 Stage 2.1：底栏覆盖区必须是【实底】。
         // 原实现只给 55% 底色，85% 半透明的底栏叠上去后，下面的卡片文字仍能透出来，
-        // 真机截图里「一键链路测试」与底栏文字撞在一起。现在改为：
+        // 真机截图里「全链路脉冲」与底栏文字撞在一起。现在改为：
         //   0 → 0.42 实底（盖住底栏本体，约 55dp）
         //   0.42 → 1 柔和淡出（保留「内容从底栏下滚过」的悬浮感）
         // v4.0.3：实底比例 0.55 → 0.42。遮罩总高已从 188 收到 132，
@@ -361,7 +361,7 @@ public class LauncherActivity extends Activity {
         setContentView(page);
 
         // 四个 Tab 只构建一次：切换时换子视图，控件引用始终有效（体检刷新等后台回调不会打到废弃视图上）。
-        // 简洁模式只建首页（含规则集/写入目标/写入格式/链路测试/反馈），不建通知提取与高级规则。
+        // 简洁模式只建速览（含规则集/写入目标/写入格式/链路测试/反馈），不建捕获与引擎。
         tabViews[0] = buildHomeContent(simpleMode);
         if (!simpleMode) {
             tabViews[1] = buildAppsTab();
@@ -373,7 +373,7 @@ public class LauncherActivity extends Activity {
             if (navScrim != null) navScrim.setVisibility(View.GONE);
         }
 
-        // 进阶模式恢复上次停留的 Tab；简洁模式只有首页
+        // 进阶模式恢复上次停留的 Tab；简洁模式只有速览
         showTab(simpleMode ? 0 : currentTab);
         uiReady = true;
         refreshHealth();
@@ -386,7 +386,7 @@ public class LauncherActivity extends Activity {
      * 首次启动的模式选择。
      *
      * 不做成单独引导页：一次弹窗、两句话讲清差别即可，
-     * 选错也能在「设置 → 界面模式」里改回来，不制造额外门槛。
+     * 选错也能在「中枢 → 视图模式」里改回来，不制造额外门槛。
      */
     private void showModeChooser() {
         UiKit.applySystemBars(this);
@@ -419,7 +419,7 @@ public class LauncherActivity extends Activity {
         hlp.setMargins(0, dp(36), 0, 0);
         root.addView(title, hlp);
 
-        TextView sub = UiKit.text(this, "两种模式数据共享，之后可在设置里随时切换", 12.5f, P.label);
+        TextView sub = UiKit.text(this, "两种模式数据共享，之后可在中枢里随时切换", 12.5f, P.label);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         slp.setMargins(0, dp(8), 0, 0);
@@ -445,7 +445,7 @@ public class LauncherActivity extends Activity {
         row.addView(buildModeCard(false), cardLp2);
 
         // 底部说明
-        TextView foot = UiKit.text(this, "可随时在「设置 → 界面模式」切换", 11.5f, P.muteInk);
+        TextView foot = UiKit.text(this, "可随时在「中枢 → 视图模式」切换", 11.5f, P.muteInk);
         foot.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -509,7 +509,7 @@ public class LauncherActivity extends Activity {
 
         TextView desc = UiKit.text(this,
                 simple ? "取件信息、官方规则、写入格式、链路测试都在一页"
-                        : "通知提取、高级规则、诊断与外观分开设置",
+                        : "捕获、引擎、诊断与外观分开中枢",
                 11.5f, P.muteInk);
         desc.setLineSpacing(dp(2), 1f);
         desc.setMinLines(3);
@@ -574,7 +574,7 @@ public class LauncherActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         // 4.1：Tab 名「应用」→「来源」（页面内容是"哪些 App 的通知会被读取"，
         // 叫「应用」容易与「写入目标 App」混淆）
-        String[] titles = { "HyperPickup", "通知提取", "高级规则", "设置" };
+        String[] titles = { "HyperPickup", "捕获", "引擎", "中枢" };
         headerTitle.setText(simpleMode ? "HyperPickup" : titles[index]);
         headerSub.setText(headerSubtitle(simpleMode ? 0 : index));
 
@@ -583,7 +583,7 @@ public class LauncherActivity extends Activity {
         LinearLayout bar = UiKit.tabbar(this, P, UiKit.navBlur(this), index, this::showTab);
         navHolder.addView(bar, UiKit.tabbarLp(this));
 
-        // v4.0.1：进入「通知提取」页时才查 LSPosed 作用域。
+        // v4.0.1：进入「捕获」页时才查 LSPosed 作用域。
         // 这一步要走 su（读 LSPosed 配置库），会触发 Magisk 的
         // 「已授予超级用户权限」提示——放在这里，既不打扰每次打开 App 的人，
         // 又能保证进这一页的人看到准确的「通知能不能用」判断。
@@ -595,10 +595,10 @@ public class LauncherActivity extends Activity {
     /**
      * v4.3：每个 Tab 的头部副标题——只做这一页的信息归总，不再四个页面共用一句。
      *
-     * 写法思路：首页给版本与定位（新用户第一次看到，需要知道这是什么）；
+     * 写法思路：速览给版本与定位（新用户第一次看到，需要知道这是什么）；
      * 其余三页给「这一页在干什么」的一句话总结。
      *
-     * <p>v4.0.1：首页这一行改成两段不同样式——
+     * <p>v4.0.1：速览这一行改成两段不同样式——
      * 版本号用中灰半粗（「V4.0.0」），署名用更浅的灰与更小的字号（「design by 帅气欧巴」）。
      * 之前是一整串同色同字号，署名和版本号混在一起看不出层次。
      */
@@ -611,14 +611,14 @@ public class LauncherActivity extends Activity {
             case 2:
                 return "官方规则之外的自定义识别规则 · 一般无需改动";
             case 3:
-                return "外观、更新、排查与关于";
+                return "主题工坊 · 版本中心 · 关于";
             default:
                 return "";
         }
     }
 
     /**
-     * 首页副标题：「V4.4.0 · design by 帅气欧巴」。
+     * 速览副标题：「V4.4.0 · design by 帅气欧巴」。
      *
      * <p>版本号与署名用不同字号与颜色：版本号是信息主体（半粗、中灰），
      * 署名是次要信息（小一号、浅灰），中间用「·」分隔。
@@ -658,9 +658,9 @@ public class LauncherActivity extends Activity {
     private ScrollView scrollPage() { return scrollPage(true); }
 
     /**
-     * @param fill 内容不足视口时是否撑满。首页传 false：
+     * @param fill 内容不足视口时是否撑满。速览传 false：
      *             fillViewport 会把内容撑到视口高度，连带吃掉 bottom padding 的滚动空间，
-     *             导致最后一张「一键链路测试」卡滚到底仍贴着底栏 scrim（看起来被挡住）。
+     *             导致最后一张「全链路脉冲」卡滚到底仍贴着底栏 scrim（看起来被挡住）。
      */
     private ScrollView scrollPage(boolean fill) {
         ScrollView sv = new ScrollView(this);
@@ -670,15 +670,15 @@ public class LauncherActivity extends Activity {
         sv.setClipToPadding(false);
         // 底部留出底栏高度 + 呼吸空间，保证最后一张卡能完整滚到遮罩上方。
         // 留白要比遮罩更高一截（见 NAV_CONTENT_BOTTOM_DP 的说明）——
-        // 之前两者都取 NAV_SCRIM_DP，最后一张卡片（首页的「一键链路测试」）
+        // 之前两者都取 NAV_SCRIM_DP，最后一张卡片（速览的「全链路脉冲」）
         // 滚到底时仍然压在遮罩下面，看起来像被底栏吞掉一半，也点不到。
-        // 内容越长（待取件卡片 + 写入格式编辑器都展开）越容易撞上。
+        // 内容越长（行动清单卡片 + 写入格式编辑器都展开）越容易撞上。
         sv.setPadding(dp(18), dp(4), dp(18), bottomSafePadding(NAV_CONTENT_BOTTOM_DP));
         return sv;
     }
 
     // ================================================================
-    //  首页
+    //  速览
     // ================================================================
 
     private View buildHomeTab() {
@@ -959,10 +959,10 @@ public class LauncherActivity extends Activity {
     }
 
     /**
-     * 首页内容。simple=true 时追加「反馈与关于」卡片，并去掉底栏预留空间。
+     * 速览内容。simple=true 时追加「反馈与关于」卡片，并去掉底栏预留空间。
      */
     private View buildHomeContent(boolean simple) {
-        ScrollView sv = scrollPage(false);   // 首页关掉 fillViewport，保证底部卡片能滚到 scrim 之上
+        ScrollView sv = scrollPage(false);   // 速览关掉 fillViewport，保证底部卡片能滚到 scrim 之上
         if (simple) {
             // 简洁模式没有底栏，底部不需要 148dp 的遮挡留白
             sv.setPadding(dp(18), dp(4), dp(18), bottomSafePadding(28));
@@ -971,7 +971,7 @@ public class LauncherActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         sv.addView(box);
 
-        // 4.0：待取件优先于体检/设置，首页第一张卡就是本地取件库。
+        // 4.0：行动清单优先于体检/中枢，速览第一张卡就是本地取件库。
         // v4.0.3 第二轮：这张卡是「软件内部记录」的表现形式——
         // 用户把它关掉，整块（标题 / 条数 / 查看全部 / 每条记录）一起消失，
         // 下面的规则集、写入目标、链路测试照常显示，不留空壳。
@@ -997,7 +997,7 @@ public class LauncherActivity extends Activity {
         // 其实正常情况下一切都正常，不用整天体检，可以减少这样的操作。」
         //
         // 完整体检改由清单里的「点击体检」按钮手动触发；
-        // 设置页的「排查问题向导」也并了进来（见清单底部「进入排查向导」）。
+        // 中枢页的「排查问题向导」也并了进来（见清单底部「进入诊断向导」）。
         heroCard.setOnClickListener(v -> toggleChecklist());
         heroIcon = UiKit.icon(this, R.drawable.ic_check, 32, P.heroInk);
         heroCard.addView(heroIcon);
@@ -1016,7 +1016,7 @@ public class LauncherActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         hcLp.setMargins(dp(15), 0, 0, 0);
         heroCard.addView(heroCol, hcLp);
-        // 与「待取件」卡之间留 12dp，和下面几张卡的间距一致
+        // 与「行动清单」卡之间留 12dp，和下面几张卡的间距一致
         box.addView(heroCard, UiKit.cardLp(this, 12));
 
         // v4.0.2：删掉了独立的「完整体检（含 root 检测）」按钮。
@@ -1065,9 +1065,9 @@ public class LauncherActivity extends Activity {
         deployBtn.setOnClickListener(v -> deploySqlite3());
         healthActionsBox.addView(deployBtn);
 
-        // 「进入排查向导」——状态不正常时的主要出口；
+        // 「进入诊断向导」——状态不正常时的主要出口；
         // 状态正常时也保留（用户可能想主动做一次深度排查）
-        troubleshootBtn = UiKit.button(this, P, "进入排查向导", "ghostLine");
+        troubleshootBtn = UiKit.button(this, P, "进入诊断向导", "ghostLine");
         LinearLayout.LayoutParams tsLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
         tsLp.setMargins(0, dp(10), 0, 0);
@@ -1090,12 +1090,12 @@ public class LauncherActivity extends Activity {
         guideBtn.setOnClickListener(v -> showSetupGuide());
         box.addView(guideBtn);
 
-        // ============ v4.3 首页 ============
-        // 用户要求：去掉所有分组小标题（写入目标 / 待办模板 / 官方规则集），
+        // ============ v4.3 速览 ============
+        // 用户要求：去掉所有分组小标题（写入目标 / 待办模板 / 识别内核），
         // 卡片本身已经能表达含义，小标题是冗余。
-        // 顺序：状态卡 → 官方规则集 → 取件码写入目标 → 写入格式 → 一键链路测试
+        // 顺序：状态卡 → 识别内核 → 落点配置 → 写入格式 → 全链路脉冲
 
-        // 官方规则集（4.3：移到状态卡正下方）
+        // 识别内核（4.3：移到状态卡正下方）
         // v4.0 收口：副标题原先是「N 组锚点词 · N 特征词 · N 负向词」——
         // 那是给维护者看的词表规模，对使用者没有意义，还把这一行撑得很挤。
         // 改成说明这行可点（点一下检查最新规则），徽标负责显示结果。
@@ -1104,7 +1104,7 @@ public class LauncherActivity extends Activity {
         // 频率限制 8 秒一次（见 checkRulesManually），避免连点造成无谓请求。
         ruleBadgeView = UiKit.badgeAccent(this, P, "已是最新");
         LinearLayout ruleRow = UiKit.row(this, P, R.drawable.ic_rules,
-                "官方规则集 v" + PickupExtractor.getActiveRulesVersion(),
+                "识别内核 v" + PickupExtractor.getActiveRulesVersion(),
                 "点击检查 · 长按强制覆盖", ruleBadgeView);
         ruleRow.setOnClickListener(v -> checkRulesManually());
         // v4.2.1：长按 = 强制用云端覆盖本地（本机测试版时间戳较晚时的解套出口）。
@@ -1117,14 +1117,14 @@ public class LauncherActivity extends Activity {
         ruleCard.addView(ruleRow);
         box.addView(ruleCard, UiKit.cardLp(this, 12));
 
-        // 取件码写入目标（4.3：改名 + 右侧同时显示「自动」与自动选中的具体目标）
+        // 落点配置（4.3：改名 + 右侧同时显示「自动」与自动选中的具体目标）
         LinearLayout waCard = UiKit.card(this, P);
         // v4.6：右侧值放进一个可复用的容器，切换后替换容器内容即可就地刷新
         backendValueHolder = new LinearLayout(this);
         backendValueHolder.setOrientation(LinearLayout.HORIZONTAL);
         backendValueHolder.setGravity(Gravity.CENTER_VERTICAL);
         backendValueHolder.addView(buildBackendValueView());
-        LinearLayout backendRow = UiKit.row(this, P, R.drawable.ic_target, "取件码写入目标",
+        LinearLayout backendRow = UiKit.row(this, P, R.drawable.ic_target, "落点配置",
                 null, backendValueHolder);
         backendRowRef = backendRow;
         LinearLayout backendAcc = (LinearLayout) backendRow.getChildAt(backendRow.getChildCount() - 1);
@@ -1153,13 +1153,13 @@ public class LauncherActivity extends Activity {
         // 首屏也按当前写入目标同步一次（比如上次关掉了系统待办，只剩内部记录）
         applyBackendDependentUi();
 
-        // 一键链路测试（放在页面最下方——整套流程走完后的最终验证）
+        // 全链路脉冲（放在页面最下方——整套流程走完后的最终验证）
         // v4.0.1：样式做得更显眼——它是这一页最该被用到的功能
         // （验证「收到短信 → 写进待办」整条链路通不通），
         // 之前是一行普通文字入口，跟别的行长得一样，用户根本注意不到。
         LinearLayout ctCard = UiKit.card(this, P);
         ctCard.setBackground(UiKit.bg(P.accentSoft, this, 18));
-        chainTestBtn = toolRow(R.drawable.ic_flask, "一键链路测试",
+        chainTestBtn = toolRow(R.drawable.ic_flask, "全链路脉冲",
                 "验证「收到短信 → 写入」整条链路是否通", v -> precheckThenOpenChainTest());
         chainTestBtn.setPadding(dp(16), dp(13), dp(16), dp(13));
         ctCard.addView(chainTestBtn);
@@ -1168,16 +1168,16 @@ public class LauncherActivity extends Activity {
         if (simple) {
             // v4.0.3 第二轮：简洁模式底部只留一个入口。
             //
-            // 上一版把 5 条次要功能（错题本 / 反馈入口 / 打赏 / 进阶模式）
-            // 直接摊在首页最下面，有两点不好：
+            // 上一版把 5 条次要功能（盲区档案 / 反馈入口 / 打赏 / 进阶模式）
+            // 直接摊在速览最下面，有两点不好：
             //   · 用户得滚过整张写入格式卡才看得到，等于「藏起来了」；
             //   · 它们全是低频操作，却把「一页看完」的简洁模式又拉长了。
-            // 现在收进一个「更多选项」弹窗，首页只留一个和「一键链路测试」
+            // 现在收进一个「更多选项」弹窗，速览只留一个和「全链路脉冲」
             // 同样分量的入口。
             LinearLayout moreCard = UiKit.card(this, P);
             moreCard.setBackground(UiKit.bg(P.accentSoft, this, 18));
             LinearLayout moreBtn = toolRow(R.drawable.ic_grid, "更多选项",
-                    "反馈、打赏与更多设置",
+                    "反馈、打赏与更多中枢",
                     v -> showMoreOptionsDialog());
             moreBtn.setPadding(dp(16), dp(13), dp(16), dp(13));
             moreCard.addView(moreBtn);
@@ -1207,10 +1207,10 @@ public class LauncherActivity extends Activity {
         String title = toSimple ? "切换到简洁模式" : "切换到进阶模式";
         String message = toSimple
                 ? "简洁模式是一页：取件信息、官方规则、写入目标、写入格式、"
-                        + "一键链路测试都在首页，不出现通知来源与高级规则。\n\n"
-                        + "进阶模式保留四个页面：首页、通知提取、高级规则、设置。"
-                : "进阶模式保留四个页面：首页、通知提取、高级规则、设置，"
-                        + "规则、来源与外观设置都能单独调整。\n\n"
+                        + "全链路脉冲都在速览，不出现通知来源与引擎。\n\n"
+                        + "进阶模式保留四个页面：速览、捕获、引擎、中枢。"
+                : "进阶模式保留四个页面：速览、捕获、引擎、中枢，"
+                        + "规则、来源与外观中枢都能单独调整。\n\n"
                         + "简洁模式只有一页，把常用内容都收在一起。";
         String action = toSimple ? "切换到简洁模式" : "切换到进阶模式";
 
@@ -1262,7 +1262,7 @@ public class LauncherActivity extends Activity {
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView title = UiKit.text(this, "待取件", 17f, UiKit.INK);
+        TextView title = UiKit.text(this, "行动清单", 17f, UiKit.INK);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         head.addView(title, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1270,7 +1270,7 @@ public class LauncherActivity extends Activity {
         pickupCount = UiKit.text(this, "0 个", 12f, UiKit.INK3);
         head.addView(pickupCount);
 
-        TextView all = UiKit.text(this, "查看全部 ›", 12f, P.accent);
+        TextView all = UiKit.text(this, "全部档案 ›", 12f, P.accent);
         all.setPadding(dp(12), dp(4), 0, dp(4));
         all.setOnClickListener(v -> openPickupList());
         head.addView(all);
@@ -1291,7 +1291,7 @@ public class LauncherActivity extends Activity {
             int count = list == null ? 0 : list.size();
             pickupCount.setText(count >= 3 ? "3+ 个" : count + " 个");
             if (count == 0) {
-                TextView empty = UiKit.text(this, "暂无待取件 · 收到短信后会自动出现",
+                TextView empty = UiKit.text(this, "暂无在途包裹 · 新码自动入列",
                         12.5f, UiKit.INK3);
                 empty.setPadding(0, dp(10), 0, dp(6));
                 pickupRows.addView(empty);
@@ -1323,8 +1323,8 @@ public class LauncherActivity extends Activity {
         placeLp.setMargins(dp(10), 0, dp(8), 0);
         row.addView(place, placeLp);
 
-        // v4.0.1：按钮文案从「已取」改成「✓ 取件」。
-        // 「已取」在这里是个动作按钮（点了就标记为已取），
+        // v4.0.1：按钮文案从「完成」改成「✓ 取件」。
+        // 「完成」在这里是个动作按钮（点了就标记为完成），
         // 但字面意思更像状态标签——用户看截图会以为这条已经取过了。
         // 改成动词短语后，一眼能看出「点它会把它取掉」。
         TextView done = UiKit.text(this, "✓ 取件", 12f, P.accent);
@@ -1334,7 +1334,7 @@ public class LauncherActivity extends Activity {
             if (localChanged <= 0) {
                 msg = "标记失败";
             } else if (backendRc == 0) {
-                msg = "已标记已取件";
+                msg = "已标记完成";
             } else {
                 msg = "已在本机标记，系统待办同步失败";
             }
@@ -1344,8 +1344,8 @@ public class LauncherActivity extends Activity {
         row.addView(done);
 
         // v4.5.0：点整行不再复制取件码（用户要求去掉隐式复制）。
-        // 首页这行只有「✓ 取件」一个动作，其余区域点了不做事，避免误触改剪贴板。
-        // 需要复制时进「取件记录」列表，用显式的「复制」按钮。
+        // 速览这行只有「✓ 取件」一个动作，其余区域点了不做事，避免误触改剪贴板。
+        // 需要复制时进「包裹档案」列表，用显式的「复制」按钮。
         return row;
     }
 
@@ -1478,7 +1478,7 @@ public class LauncherActivity extends Activity {
         scopeNote.setLineSpacing(dp(2), 1.1f);
         box.addView(scopeNote, UiKit.cardLp(this, 10));
 
-        // 4.1：写入与适配已移到首页（原在「应用」页，与设置页重复）
+        // 4.1：写入与适配已移到速览（原在「应用」页，与中枢页重复）
         return sv;
     }
 
@@ -1759,7 +1759,7 @@ public class LauncherActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         sv.addView(box);
 
-        // 4.2：官方规则集已移到首页，本页只放「高级规则」。
+        // 4.2：识别内核已移到速览，本页只放「引擎」。
         // 加一段说明：这里是高级用户的自定义场景，普通用户一般不需要动。
         // v4.6：删掉「这里是高级用户的自定义场景」这句空话与随后的空行（用户要求）
         TextView advNote = UiKit.text(this,
@@ -1767,7 +1767,7 @@ public class LauncherActivity extends Activity {
                         + "常见取件短信写法，绝大多数情况开箱即用，不需要在这里添加任何东西。\n\n"
                         + "只有当你遇到「官方规则认不出、但确实是取件短信」的情况时，"
                         + "才需要在这里为那个驿站单独写一条规则。\n\n"
-                        + "如果不确定怎么填，建议先到「首页 → 状态卡 → 进入排查向导」走一遍，"
+                        + "如果不确定怎么填，建议先到「速览 → 状态卡 → 进入诊断向导」走一遍，"
                         + "比自行修改更稳妥。",
                 12.5f, UiKit.INK3);
         advNote.setLineSpacing(dp(3), 1.15f);
@@ -1776,13 +1776,13 @@ public class LauncherActivity extends Activity {
         box.addView(advNote, UiKit.cardLp(this, 12));
 
         // v4.6：整张卡片可点击进入子页面；「新建规则」不再暴露在外（用户要求：
-        // 新建/测试/停用/删除/编辑 全部收进「用户自定义高级规则」页面内操作）
+        // 新建/测试/停用/删除/编辑 全部收进「用户自定义引擎」页面内操作）
         box.addView(UiKit.groupLabel(this, P, "我的规则"));
         LinearLayout urCard = UiKit.card(this, P);
         urSubView = UiKit.text(this, userRuleSummary(), 12.5f, UiKit.INK3);
         urBadgeView = UiKit.badgeMute(this, P, "未启用");
         LinearLayout urRow = UiKit.row(this, P, R.drawable.ic_rules,
-                "用户自定义高级规则", null, urBadgeView);
+                "用户自定义引擎", null, urBadgeView);
         urRow.setOnClickListener(v -> openUserRules());
         urCard.addView(urRow);
         urCard.addView(urSubView);
@@ -1833,7 +1833,7 @@ public class LauncherActivity extends Activity {
         refreshBlacklistPreview();
         box.addView(blCard, UiKit.cardLp(this, 0f));
 
-        // 4.1：「工具」组已拆分——链路测试→首页；错题本/排查向导/诊断报告→设置→排查
+        // 4.1：「工具」组已拆分——链路测试→速览；盲区档案/诊断向导/诊断报告→中枢→排查
         return sv;
     }
 
@@ -1876,7 +1876,7 @@ public class LauncherActivity extends Activity {
     }
 
     // ================================================================
-    //  设置
+    //  中枢
     // ================================================================
 
     private View buildSettingsTab() {
@@ -1903,36 +1903,36 @@ public class LauncherActivity extends Activity {
         box.addView(sdwCard, UiKit.cardLp(this, 0f));
         sdwCard.setVisibility(sdwRow.getVisibility());
 
-        // v4.5：「外观与更新」→「基础设置」。
+        // v4.5：「外观与更新」→「偏好」。
         //
-        // v4.0 收口：这一版把入口做了合并，理由是「设置里同一个去处出现多次」
+        // v4.0 收口：这一版把入口做了合并，理由是「中枢里同一个去处出现多次」
         // 会让人以为有好几件事要做。合并后：
         //   · 外观 + 主题       → 一个「外观」入口（弹窗里分两段）
-        //   · 自动检查 + 手动查 → 一个「检查更新」（右侧开关 + 点行立即查）
-        //   · QQ群 / GitHub / 诊断报告 / 错题本 / sqlite3 自检
+        //   · 自动检查 + 手动查 → 一个「版本中心」（右侧开关 + 点行立即查）
+        //   · QQ群 / GitHub / 诊断报告 / 盲区档案 / sqlite3 自检
         //                       → 一个「反馈与支持」入口（弹窗里列全部渠道）
-        //   · 项目仓库 + GitHub 反馈 + 更新日志 → 一个「项目主页」
-        // 设置页行数从 21 降到 13，功能一项没少。
+        //   · 项目仓库 + GitHub 反馈 + 版本轨迹 → 一个「源码仓库」
+        // 中枢页行数从 21 降到 13，功能一项没少。
         // v4.8.0（界面精简）：打赏 / 反馈两张卡从页首移入「关于」组——
-        // 设置页打开即见「基础设置」，低频入口不再占首屏。
-        box.addView(UiKit.groupLabel(this, P, "基础设置"));
+        // 中枢页打开即见「偏好」，低频入口不再占首屏。
+        box.addView(UiKit.groupLabel(this, P, "偏好"));
         LinearLayout perCard = UiKit.card(this, P);
 
-        // 4.0：界面模式切换（简洁 / 进阶），放在基础设置第一位。
+        // 4.0：视图模式切换（简洁 / 进阶），放在偏好第一位。
         // v4.2.1：右侧原来是一个「进阶」文字 + 箭头，看不出这两个是能互相切的状态。
         // 改成两段式开关（和「写入格式」那条同一套样式）：两个选项都在，
         // 当前那个填色，另一个点一下就切过去 —— 不再需要先点进弹窗才发现能换。
-        LinearLayout modeRow = UiKit.row(this, P, R.drawable.ic_grid, "界面模式",
-                "简洁一页看完，进阶分四页", buildModeSegments());
+        LinearLayout modeRow = UiKit.row(this, P, R.drawable.ic_grid, "视图模式",
+                "速览一页 · 进阶分四区", buildModeSegments());
         modeRow.setOnClickListener(v -> showModeSwitchDialog());
         perCard.addView(modeRow);
         perCard.addView(UiKit.divider(this, P));
 
-        // 4.0：桌面小组件外观设置（改为二级页入口；右侧不再重复报「字号 · 条数」）
+        // 4.0：玻璃组件外观中枢（改为二级页入口；右侧不再重复报「字号 · 条数」）
         // v4.0.3 第二轮：内部记录关着时不出现——组件读的就是那份记录，
         // 记录关了它没有内容，Provider 也已经被停用，点进去只会一脸问号。
         if (LocalRecord.isOn(this)) {
-            perCard.addView(toolRow(R.drawable.ic_home, "桌面小组件",
+            perCard.addView(toolRow(R.drawable.ic_home, "玻璃组件",
                     "字号、显示内容与隐私",
                     v -> startActivity(new Intent(this, WidgetSettingsActivity.class))));
         }
@@ -1944,33 +1944,33 @@ public class LauncherActivity extends Activity {
         appearanceRow.setOnClickListener(v -> showAppearanceDialog());
         perCard.addView(appearanceRow);
 
-        // v4.2.1：取件码通知开关（用户要求，默认开，可手动关）。
-        // 副标题按开关状态实时切一行，跟其他开关行等高，不让两三行说明把设置页撑臃肿。
+        // v4.2.1：到件提醒开关（用户要求，默认开，可手动关）。
+        // 副标题按开关状态实时切一行，跟其他开关行等高，不让两三行说明把中枢页撑臃肿。
         perCard.addView(UiKit.divider(this, P));
         pickupNotifySw = new UiKit.Switch(this, P, Notifier.isEnabled(this));
         pickupNotifySw.setOnToggle(on -> {
             getSharedPreferences("dedup", MODE_PRIVATE).edit()
                     .putBoolean(Notifier.KEY_PICKUP_NOTIFY, on).apply();
             refreshPickupNotifyRow();
-            Toast.makeText(this, on ? "已开启取件码通知" : "已关闭取件码通知",
+            Toast.makeText(this, on ? "已开启到件提醒" : "已关闭到件提醒",
                     Toast.LENGTH_SHORT).show();
         });
-        pickupNotifyRow = UiKit.row(this, P, R.drawable.ic_bell, "取件码通知",
+        pickupNotifyRow = UiKit.row(this, P, R.drawable.ic_bell, "到件提醒",
                 pickupNotifySub(), pickupNotifySw);
         perCard.addView(pickupNotifyRow);
 
-        // 4.0：检查更新（自动开关与手动检查合并为一行）
+        // 4.0：版本中心（自动开关与手动检查合并为一行）
         perCard.addView(UiKit.divider(this, P));
         netSw = new UiKit.Switch(this, P, NetPolicy.autoNetAllowed(this));
         netSw.setOnToggle(on -> {
             NetPolicy.setAutoNetAllowed(this, on);
             Toast.makeText(this, on
                     ? "已开启自动联网（3 天一次静默检查软件与规则更新）"
-                    : "已进入纯离线模式 ✓\n自动联网已停止；核心功能不受影响，仍可手动检查更新",
+                    : "已进入纯离线模式 ✓\n自动联网已停止；核心功能不受影响，仍可手动版本中心",
                     Toast.LENGTH_LONG).show();
             refreshUpdateRow();
         });
-        updateRow = UiKit.row(this, P, R.drawable.ic_refresh, "检查更新",
+        updateRow = UiKit.row(this, P, R.drawable.ic_refresh, "版本中心",
                 updateLabel(), netSw);
         updateRow.setOnClickListener(v -> checkUpdateNow());
         perCard.addView(updateRow);
@@ -1978,35 +1978,35 @@ public class LauncherActivity extends Activity {
         box.addView(perCard, UiKit.cardLp(this, 0f));
 
         // ==================== 关于 ====================
-        // v4.0.2 第三轮：「排查问题向导」并入首页状态卡
-        // （点状态卡 → 校验清单 → 「进入排查向导」），
+        // v4.0.2 第三轮：「排查问题向导」并入速览状态卡
+        // （点状态卡 → 校验清单 → 「进入诊断向导」），
         // 「反馈与支持」移到「关于」分组里。
         //
-        // 用户原话：「把设置里的『反馈与支持』内容放到『关于』里面去。
-        // 这样设置里面就可以少一个细分类，界面清爽一点。」
+        // 用户原话：「把中枢里的『反馈与支持』内容放到『关于』里面去。
+        // 这样中枢里面就可以少一个细分类，界面清爽一点。」
         //
-        // 设置页于是只剩「基础设置」+「关于」两组，入口不再分散在多处。
+        // 中枢页于是只剩「偏好」+「关于」两组，入口不再分散在多处。
         box.addView(UiKit.groupLabel(this, P, "关于"));
         LinearLayout aboutCard = UiKit.card(this, P);
-        aboutCard.addView(toolRow(R.drawable.ic_info, "关于模块",
+        aboutCard.addView(toolRow(R.drawable.ic_info, "关于 HyperPickup",
                 appVersionLabel() + " · 作者 帅气欧巴", v -> showAboutDialog()));
         aboutCard.addView(UiKit.divider(this, P));
-        aboutCard.addView(toolRow(R.drawable.ic_github, "项目主页",
-                "GitHub · 仓库、更新日志与 Issue", v -> openUrl(REPO_URL)));
+        aboutCard.addView(toolRow(R.drawable.ic_github, "源码仓库",
+                "GitHub · 仓库、版本轨迹与 Issue", v -> openUrl(REPO_URL)));
         // v4.0.3 第二轮：原来这里是一个「反馈与支持」入口，点开再套一层弹窗，
         // 弹窗里还有「复制 JSON 诊断报告」和「GitHub Issues」。用户的要求是：
-        // 那两项都去掉，剩下的三项直接平铺——设置页里不必再套一层。
+        // 那两项都去掉，剩下的三项直接平铺——中枢页里不必再套一层。
         aboutCard.addView(UiKit.divider(this, P));
         aboutCard.addView(buildMissedRow());
         aboutCard.addView(UiKit.divider(this, P));
-        aboutCard.addView(toolRow(R.drawable.ic_globe, "作者 GitHub 主页",
+        aboutCard.addView(toolRow(R.drawable.ic_globe, "作者主页",
                 "github.com/785327156", v -> openUrl(AUTHOR_URL)));
         aboutCard.addView(UiKit.divider(this, P));
         // v4.8.0：反馈 / 打赏从页首移入「关于」组（界面精简）。
-        aboutCard.addView(toolRow(R.drawable.ic_github, "反馈与建议",
+        aboutCard.addView(toolRow(R.drawable.ic_github, "反馈",
                 "GitHub Issues · 附上诊断信息最快定位", v -> openFeedbackIssues()));
         aboutCard.addView(UiKit.divider(this, P));
-        aboutCard.addView(toolRow(R.drawable.ic_heart, "打赏作者",
+        aboutCard.addView(toolRow(R.drawable.ic_heart, "请喝一杯",
                 "纯自愿，不影响任何功能",
                 v -> startActivity(new Intent(this, DonateActivity.class))));
         aboutCard.addView(UiKit.divider(this, P));
@@ -2016,8 +2016,8 @@ public class LauncherActivity extends Activity {
         // 但旧版本把它们放在 /data/local/tmp（应用数据之外），
         // 升级上来的用户那里还留着约 1.5MB。这里手动清一次。
         // v4.0.3：原来这条只叫「清理旧版本残留」，现在把「卸载前清理」也收进来，
-        // 但不新增分组/按钮——设置页仍然只有两组，这条也只是一行。
-        aboutCard.addView(toolRow(R.drawable.ic_refresh, "清理与卸载",
+        // 但不新增分组/按钮——中枢页仍然只有两组，这条也只是一行。
+        aboutCard.addView(toolRow(R.drawable.ic_refresh, "清理",
                 "旧版本残留 · 卸载后会在手机上留下什么",
                 v -> showCleanupDialog()));
         box.addView(aboutCard, UiKit.cardLp(this, 0f));
@@ -2026,7 +2026,7 @@ public class LauncherActivity extends Activity {
     }
 
     /**
-     * 更新日志的数据与展示规则统一放在 {@link ReleaseNotes}（v4.2.0 起）。
+     * 版本轨迹的数据与展示规则统一放在 {@link ReleaseNotes}（v4.2.0 起）。
      *
      * <p>只在「新安装」和「更新后第一次打开」弹一次：按 versionCode 记，
      * 同版本不再打扰；装回旧版本也不会重复弹（码不一样就会弹一次，
@@ -2045,18 +2045,18 @@ public class LauncherActivity extends Activity {
     }
 
     /**
-     * 更新说明 / 更新日志（v4.2.1）。
+     * 更新说明 / 版本轨迹（v4.2.1）。
      *
      * @param auto true = 版本变化后自动弹的那次（标题「本次更新」）；
-     *             false = 点首页版本号打开（标题「更新日志」，含历史版本概览）。
-     *             两种都：点任意处关闭，点「反馈与建议」那一行打开 GitHub Issues。
+     *             false = 点速览版本号打开（标题「版本轨迹」，含历史版本概览）。
+     *             两种都：点任意处关闭，点「反馈」那一行打开 GitHub Issues。
      */
     private void showWhatsNew(boolean auto) {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
 
         // 反馈入口放在第一眼就能看见的位置 —— 不再埋在历史版本下面。
-        LinearLayout qq = UiKit.row(this, P, R.drawable.ic_github, "反馈与建议",
+        LinearLayout qq = UiKit.row(this, P, R.drawable.ic_github, "反馈",
                 "GitHub Issues · 附上诊断信息最快定位", copyPill());
         qq.setOnClickListener(v2 -> openFeedbackIssues());
         wrap.addView(qq);
@@ -2095,7 +2095,7 @@ public class LauncherActivity extends Activity {
 
         final android.app.Dialog[] holder = new android.app.Dialog[1];
         holder[0] = UiKit.dialog(this, P, R.drawable.ic_sparkle,
-                auto ? "本次更新" : "更新日志",
+                auto ? "本次更新" : "版本轨迹",
                 ReleaseNotes.CURRENT_VERSION + " · 点首屏版本号可随时回看",
                 wrap, 0);
         final android.app.Dialog dlg = holder[0];
@@ -2127,7 +2127,7 @@ public class LauncherActivity extends Activity {
                 }
             }
 
-            // 从首页版本号那里展开；关闭时收回到版本号。
+            // 从速览版本号那里展开；关闭时收回到版本号。
             // 注意：必须缩放【整张白色卡片】，不能只缩放内容 ——
             // 只缩内容的话卡片不动，看着就不像从版本号长出来。
             final android.view.View[] card = { null };
@@ -2208,9 +2208,9 @@ public class LauncherActivity extends Activity {
     }
 
     /**
-     * 「界面模式」用的两段开关（v4.2.1）。
+     * 「视图模式」用的两段开关（v4.2.1）。
      *
-     * <p>设置页和简洁模式的「更多选项」共用同一个控件——两处长得一样、行为一样，
+     * <p>中枢页和简洁模式的「更多选项」共用同一个控件——两处长得一样、行为一样，
      * 用户在哪边看到的都是「简洁 | 进阶」两个选项，点一下就能换。
      * 点当前那个不切换，改成弹说明（否则点了没反应像坏了）。
      */
@@ -2256,15 +2256,15 @@ public class LauncherActivity extends Activity {
 
     /** 「外观」行的副标题：主题 + 当前配色 */
     private String appearanceLabel() {
-        // v4.2.1：底栏效果搬进外观后，副标题也带上它，一眼看全三项视觉设置
+        // v4.2.1：底栏效果搬进外观后，副标题也带上它，一眼看全三项视觉中枢
         return UiKit.themeModeLabel(this) + " · " + P.name
                 + " · " + (UiKit.navBlur(this) ? "半透明底栏" : "实底栏");
     }
 
-    /** 「检查更新」行的副标题：说明自动检查状态，点行立即检查 */
+    /** 「版本中心」行的副标题：说明自动检查状态，点行立即检查 */
     private String updateLabel() {
         return NetPolicy.autoNetAllowed(this)
-                ? "自动检查已开启（3 天一次）· 点此检查"
+                ? "每 3 天自动巡检 · 点此立即检查"
                 : "自动检查已关闭 · 点此手动检查一次";
     }
 
@@ -2280,13 +2280,13 @@ public class LauncherActivity extends Activity {
      * 「记录保留期」行的副标题。
      *
      * <p>v4.0.1：唯一来源在 {@link RecordManager#retentionSubText()}——
-     * 设置页与「管理本地记录」弹窗都要显示这句话，各写一份迟早漂移。
+     * 中枢页与「管理本地记录」弹窗都要显示这句话，各写一份迟早漂移。
      */
     private String retentionLabel() {
         return recordManager.retentionSubText();
     }
 
-    /** v4.3：使用说明弹窗（原先是页面底部一大段裸露文字） */
+    /** v4.3：快速上手弹窗（原先是页面底部一大段裸露文字） */
     private void showUsageDialog() {
         String text =
                 "1. 在 LSPosed 里启用本模块，作用域必勾「系统框架」\n"
@@ -2294,11 +2294,11 @@ public class LauncherActivity extends Activity {
                         + "   再加：电话、短信、电话和短信存储\n"
                         + "   「笔记」和「Android 系统」可勾可不勾（后者与「系统框架」重复）\n\n"
                         + "2. 收到取件短信后自动保存：系统待办里一码一条、新码置顶，\n"
-                        + "   App 内「待取件」同步出现，桌面小组件跟着刷新\n\n"
-                        + "3. 点通知可直接打开待办；通知上「已取件」可一键勾选\n\n"
+                        + "   App 内「行动清单」同步出现，玻璃组件跟着刷新\n\n"
+                        + "3. 点通知可直接打开待办；通知上「完成」可一键勾选\n\n"
                         + "4. 需要 root（Magisk / KernelSU）授权一次；\n"
-                        + "   sqlite3 缺失时首页会出现「一键部署」按钮\n\n"
-                        + "5. 首次使用可点首页的「一键链路测试」验证整条链路\n\n"
+                        + "   sqlite3 缺失时速览会出现「一键部署」按钮\n\n"
+                        + "5. 首次使用可点速览的「全链路脉冲」验证整条链路\n\n"
                         + "6. 交流反馈：GitHub Issues（我的项目）";
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
@@ -2306,7 +2306,7 @@ public class LauncherActivity extends Activity {
         tv.setLineSpacing(dp(4), 1.15f);
         tv.setPadding(dp(4), dp(4), dp(4), dp(4));
         sv.addView(tv);
-        UiKit.dialog(this, P, R.drawable.ic_book, "使用说明", null, sv, 70,
+        UiKit.dialog(this, P, R.drawable.ic_book, "快速上手", null, sv, 70,
                 UiKit.primary("知道了", null)).show();
     }
 
@@ -2596,7 +2596,7 @@ public class LauncherActivity extends Activity {
     /**
      * 外观面板：主题（跟随系统 / 浅色 / 深色）与配色（四套）合并到一个弹窗。
      *
-     * <p>v4.0 收口：原先这是设置里两个独立入口（「外观」「主题」），
+     * <p>v4.0 收口：原先这是中枢里两个独立入口（「外观」「主题」），
      * 两者都是"改界面长什么样"，分开摆会让人以为是两件事。
      */
     private void showAppearanceDialog() {
@@ -2625,7 +2625,7 @@ public class LauncherActivity extends Activity {
             rebuildUi();
         }));
 
-        // v4.2.1：底栏效果从设置页独立行搬进来——同为视觉样式，跟主题/配色放一起。
+        // v4.2.1：底栏效果从中枢页独立行搬进来——同为视觉样式，跟主题/配色放一起。
         wrap.addView(UiKit.spacer(this, 16));
         wrap.addView(UiKit.text(this, "底栏效果", 12.5f, UiKit.INK3));
         String[] navStyles = {"半透明", "纯实底"};
@@ -2669,7 +2669,7 @@ public class LauncherActivity extends Activity {
     }
 
     /**
-     * 「疑似漏抓错题本」这一行（v4.0.3 第二轮：从弹窗里搬出来，直接平铺）。
+     * 「漏抓盲区档案」这一行（v4.0.3 第二轮：从弹窗里搬出来，直接平铺）。
      *
      * <p>副标题里的条数会随清空变化，所以这里把「清空后刷新自己」的回调
      * 直接绑在行上——外层页面<strong>不能</strong>靠 {@link #rebuildUi()}
@@ -2677,7 +2677,7 @@ public class LauncherActivity extends Activity {
      * 用户点完「确认清空」会莫名其妙回到上一页。
      */
     private LinearLayout buildMissedRow() {
-        final LinearLayout row = toolRow(R.drawable.ic_notebook, "疑似漏抓错题本",
+        final LinearLayout row = toolRow(R.drawable.ic_notebook, "漏抓盲区档案",
                 missedSub(missedCount()), null);
         // 点击事件单独设：toolRow 的参数里不能再引用 row 自己（「可能尚未初始化」）
         row.setOnClickListener(v -> showMissedSmsDialog(
@@ -2685,7 +2685,7 @@ public class LauncherActivity extends Activity {
         return row;
     }
 
-    /** 错题本当前条数（读失败时按 0，不让一行副标题把页面拖崩） */
+    /** 盲区档案当前条数（读失败时按 0，不让一行副标题把页面拖崩） */
     private int missedCount() {
         try {
             return MissedSmsStore.getAll(this).size();
@@ -2711,11 +2711,11 @@ public class LauncherActivity extends Activity {
     /**
      * 简洁模式的「更多选项」。
      *
-     * <p>v4.0.3 第二轮：这些原本摊在首页最下面——5 行卡片，用户得滚过整张
+     * <p>v4.0.3 第二轮：这些原本摊在速览最下面——5 行卡片，用户得滚过整张
      * 写入格式卡才看得到，等于「藏起来了」；而它们全是低频操作。
-     * 收进一个弹窗后，首页只留一个和「一键链路测试」同样分量的入口。
+     * 收进一个弹窗后，速览只留一个和「全链路脉冲」同样分量的入口。
      *
-     * <p>顺序：打赏在最前（用户要求，与进阶设置页把打赏提到最上方一致），
+     * <p>顺序：打赏在最前（用户要求，与进阶中枢页把打赏提到最上方一致），
      * 之后是反馈 / 联系作者 / 关于，最后是「进阶模式」——
      * 它是切换形态的动作，放最末符合导航直觉。
      */
@@ -2723,27 +2723,27 @@ public class LauncherActivity extends Activity {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
 
-        wrap.addView(toolRow(R.drawable.ic_heart, "打赏作者",
+        wrap.addView(toolRow(R.drawable.ic_heart, "请喝一杯",
                 "纯自愿，不影响任何功能",
                 v -> startActivity(new Intent(this, DonateActivity.class))));
         wrap.addView(UiKit.divider(this, P));
         wrap.addView(buildMissedRow());
         wrap.addView(UiKit.divider(this, P));
-        LinearLayout qqRow2 = UiKit.row(this, P, R.drawable.ic_github, "反馈与建议",
+        LinearLayout qqRow2 = UiKit.row(this, P, R.drawable.ic_github, "反馈",
                 "GitHub Issues · 附上诊断信息最快定位", copyPill());
         qqRow2.setOnClickListener(v -> openFeedbackIssues());
         wrap.addView(qqRow2);
         wrap.addView(UiKit.divider(this, P));
-        wrap.addView(toolRow(R.drawable.ic_globe, "作者 GitHub 主页",
+        wrap.addView(toolRow(R.drawable.ic_globe, "作者主页",
                 "github.com/785327156", v -> openUrl(AUTHOR_URL)));
         wrap.addView(UiKit.divider(this, P));
-        wrap.addView(toolRow(R.drawable.ic_info, "关于模块",
+        wrap.addView(toolRow(R.drawable.ic_info, "关于 HyperPickup",
                 appVersionLabel() + " · 作者 帅气欧巴", v -> showAboutDialog()));
         wrap.addView(UiKit.divider(this, P));
-        // v4.2.1：和设置页的「界面模式」完全对称——标题、副标题、右侧两段开关都一样，
+        // v4.2.1：和中枢页的「视图模式」完全对称——标题、副标题、右侧两段开关都一样，
         // 点这一行仍然弹切换说明。
-        LinearLayout modeRow2 = UiKit.row(this, P, R.drawable.ic_grid, "界面模式",
-                "简洁一页看完，进阶分四页", buildModeSegments());
+        LinearLayout modeRow2 = UiKit.row(this, P, R.drawable.ic_grid, "视图模式",
+                "速览一页 · 进阶分四区", buildModeSegments());
         modeRow2.setOnClickListener(v -> showModeSwitchDialog());
         wrap.addView(modeRow2);
 
@@ -2755,7 +2755,7 @@ public class LauncherActivity extends Activity {
     // ================================================================
 
     private void checkUpdateNow() {
-        Toast.makeText(this, "正在检查更新…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "正在版本中心…", Toast.LENGTH_SHORT).show();
         UpdateCenter.checkNow(this, this::refreshHealth);
     }
 
@@ -2832,8 +2832,8 @@ public class LauncherActivity extends Activity {
                 "· 本项目以 MIT License 开源，仅供学习交流；使用即表示你自行承担相应风险。\n\n"
                         + "· 隐私：模块不申请短信权限，不收集、不上传任何个人信息；短信内容仅在本机内存中解析，"
                         + "写入的是你自己的待办。\n\n"
-                        + "· 联网：仅在「自动检查更新」开启时访问 GitHub Releases 与规则热更新，"
-                        + "可在设置里关闭，关闭后完全离线。\n\n"
+                        + "· 联网：仅在「自动版本中心」开启时访问 GitHub Releases 与规则热更新，"
+                        + "可在中枢里关闭，关闭后完全离线。\n\n"
                         + "· 风险提示：需要 root 与 LSPosed 环境；「冻结免疫直写」会给系统进程授权 root，"
                         + "请自行评估后再开启。", null,
                 UiKit.primary("我知道了", null),
@@ -2896,16 +2896,16 @@ public class LauncherActivity extends Activity {
                 "四 Tab 结构、UiKit 设计系统、矢量图标体系");
         addCredit(list, 4, "ByteJuno", "ColorOS 适配与体检修正",
                 "通知通道参数校验、冻结后 Provider 唤醒放行、短信 Hook 类名；"
-                        + "4.0.4 起：唤醒体检改读 DEX 类定义、设置开关的触摸与无障碍交互");
+                        + "4.0.4 起：唤醒体检改读 DEX 类定义、中枢开关的触摸与无障碍交互");
         addCredit(list, 5, "GXR-SX", "荣耀 MagicOS 适配",
                 "日历待办走 CalendarProvider 写入（给日历权限即可，无需 root）、"
                         + "表结构运行时自适应、短信包名 com.hihonor.mms");
-        addCredit(list, 6, "wangzhen9331", "桌面小组件方案参考",
+        addCredit(list, 6, "wangzhen9331", "玻璃组件方案参考",
                 "小组件的行数自适应与「立即刷 + 补刷」时序参考其改版；"
                         + "实现与数据口径仍为本项目自有");
 
         TextView tail = UiKit.text(this,
-                "本项目基于上游开源项目派生，源码与更新日志都在我的 GitHub 仓库\n遇到问题欢迎到仓库 Issue 里反馈",
+                "本项目基于上游开源项目派生，源码与版本轨迹都在我的 GitHub 仓库\n遇到问题欢迎到仓库 Issue 里反馈",
                 12f, UiKit.INK3);
         tail.setLineSpacing(dp(3), 1.05f);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
@@ -2913,11 +2913,11 @@ public class LauncherActivity extends Activity {
         tlp.setMargins(0, dp(12), 0, 0);
         list.addView(tail, tlp);
 
-        UiKit.dialog(this, P, R.drawable.ic_info, "关于模块",
+        UiKit.dialog(this, P, R.drawable.ic_info, "关于 HyperPickup",
                 null, head, list, 46,
                 UiKit.primary("知道了", null),
                 UiKit.ghost("用户协议", this::showAgreementDialog),
-                UiKit.ghost("更新日志", () -> openUrl(CHANGELOG_URL)));
+                UiKit.ghost("版本轨迹", () -> openUrl(CHANGELOG_URL)));
     }
 
     /**
@@ -3024,16 +3024,16 @@ public class LauncherActivity extends Activity {
     }
 
     /**
-     * 取件码写入目标（v4.0.3 第二轮：待办 + 软件内部记录）。
+     * 落点配置（v4.0.3 第二轮：待办 + 软件内部记录）。
      *
      * <p>模型只有两处落点，默认都开：
      * <ul>
      *   <li><b>系统待办</b>——小米笔记待办；ColorOS 是日历待办与便签（两个独立的库）</li>
-     *   <li><b>软件内部记录</b>——取件码落进本地库，首页顶部出现「待取件」，
-     *       桌面小组件读的也是它</li>
+     *   <li><b>软件内部记录</b>——取件码落进本地库，速览顶部出现「行动清单」，
+     *       玻璃组件读的也是它</li>
      * </ul>
      *
-     * <p>桌面小组件不在这张清单里。它不是一个写入目标：它没有自己的库，
+     * <p>玻璃组件不在这张清单里。它不是一个写入目标：它没有自己的库，
      * 只是内部记录的展示投影——内部记录关掉，它自然没有内容可显示。
      */
     private void showBackendPicker() {
@@ -3050,19 +3050,19 @@ public class LauncherActivity extends Activity {
         boolean onDesk = WidgetPresence.has(this);
         addTargetRow(wrap, "软件内部记录",
                 onDesk
-                        ? "首页「待取件」和桌面小组件都读它"
-                        : "首页显示「待取件」 · 可在桌面添加小组件",
+                        ? "速览「行动清单」和玻璃组件都读它"
+                        : "速览显示「行动清单」 · 可在桌面部署到桌面",
                 NotesBackend.TARGET_LOCAL, sel);
 
-        UiKit.dialog(this, P, R.drawable.ic_target, "取件码写入目标",
+        UiKit.dialog(this, P, R.drawable.ic_target, "落点配置",
                 "取件码最多可以同时存到两处，默认都开。\n\n"
                         + "· 系统待办：写进笔记 / 日历，跟着" + NotesBackend.cloudAccountName()
                         + "云同步——同账号的平板、另一台手机也能收到。\n"
-                        + "· 软件内部记录：只在这台手机上。App 顶部显示「待取件」，"
-                        + "桌面小组件读的也是它。\n\n"
+                        + "· 软件内部记录：只在这台手机上。App 顶部显示「行动清单」，"
+                        + "玻璃组件读的也是它。\n\n"
                         + "想跨设备看就选系统待办，只想本机留一份选内部记录——"
                         + "所以默认两处都开。\n"
-                        + "两处至少保留一个；关掉内部记录会清空 App 内的记录并移除桌面小组件，"
+                        + "两处至少保留一个；关掉内部记录会清空 App 内的记录并移除玻璃组件，"
                         + "系统待办里的记录不受影响。",
                 wrap, 0, UiKit.primary("完成", null));
     }
@@ -3148,7 +3148,7 @@ public class LauncherActivity extends Activity {
         headerSub.setText(headerSubtitle(currentTab));
         refreshHealth();
 
-        // 首页最上面那块「待取件」是 build 时就定死的结构：内部记录关着时
+        // 速览最上面那块「行动清单」是 build 时就定死的结构：内部记录关着时
         // 根本没创建这张卡。开关一变，结构就变了，只能整页重建；
         // 只切换「待办目标」时结构没变，不重建（否则会打断用户连续调整）。
         boolean localOn = LocalRecord.isOn(this);
@@ -3171,10 +3171,10 @@ public class LauncherActivity extends Activity {
         PickupRepository.get(this).countAllAsync(n -> {
             if (isFinishing() || isDestroyed()) return;
             String msg = (n > 0
-                    ? "App 内的 " + n + " 条取件记录会被立即删除，不可恢复。\n\n"
-                    : "App 内当前没有取件记录。\n\n")
+                    ? "App 内的 " + n + " 条包裹档案会被立即删除，不可恢复。\n\n"
+                    : "App 内当前没有包裹档案。\n\n")
                     + "桌面上的小组件也会一起移除。系统待办里的记录不受影响。\n\n"
-                    + "重新打开后可以从头开始记录；想在桌面再看，到「设置 → 桌面小组件」"
+                    + "重新打开后可以从头开始记录；想在桌面再看，到「中枢 → 玻璃组件」"
                     + "重新添加即可。";
             android.app.Dialog confirmation = UiKit.dialog(this, P, R.drawable.ic_target, "关闭「软件内部记录」", msg, null,
                     UiKit.primary("关闭并清空", () -> {
@@ -3190,7 +3190,7 @@ public class LauncherActivity extends Activity {
                             Toast.makeText(this,
                                     cleared > 0 ? "已删除 " + cleared + " 条记录" : "已关闭软件内部记录",
                                     Toast.LENGTH_SHORT).show();
-                            // 首页整块要消失，直接重建最省事（与模式切换同一套做法）
+                            // 速览整块要消失，直接重建最省事（与模式切换同一套做法）
                             recreate();
                         });
                     }),
@@ -3229,7 +3229,7 @@ public class LauncherActivity extends Activity {
     }
 
     /**
-     * v4.6：就地重建「取件码写入目标」右侧的值视图。
+     * v4.6：就地重建「落点配置」右侧的值视图。
      *
      * 该行右侧不是单个 TextView，而是「自动/手动 · 目标名」的组合 View，
      * 无法靠 setText 更新，只能把它从父容器里换掉。
@@ -3292,7 +3292,7 @@ public class LauncherActivity extends Activity {
     }
 
     /**
-     * 「取件码写入目标」右侧的值。
+     * 「落点配置」右侧的值。
      *
      * <p>v4.0.3 第二轮去掉了「自动 / 手动」前缀：新模型下这两处是并列的落点，
      * 「自动识别一个后端」这个概念已经不存在了。再挂一个「自动」，
@@ -3309,7 +3309,7 @@ public class LauncherActivity extends Activity {
         return wrap;
     }
 
-    /** v4.5：首页官方规则集右侧的徽标（点击可手动拉取最新规则） */
+    /** v4.5：速览识别内核右侧的徽标（点击可手动拉取最新规则） */
     private TextView ruleBadgeView;
     /** v4.5：手动拉取规则的节流时间戳（毫秒） */
     private long lastRuleCheckMs = 0L;
@@ -3317,7 +3317,7 @@ public class LauncherActivity extends Activity {
     private static final long RULE_CHECK_INTERVAL_MS = 8_000L;
 
     /**
-     * v4.5：点「官方规则集」手动拉取最新规则。
+     * v4.5：点「识别内核」手动拉取最新规则。
      *
      * 设计要点：
      *  1. 节流：8 秒内只允许触发一次，连点无效（用户要求 5–10 秒）
@@ -3401,7 +3401,7 @@ public class LauncherActivity extends Activity {
     /**
      * 有常驻 root 通道时，顺手把标志文件的真实值读回来校对（不额外唤 su）。
      *
-     * <p>为什么不在页面渲染时直接跑 su：那会让用户每次打开设置都看到一次
+     * <p>为什么不在页面渲染时直接跑 su：那会让用户每次打开中枢都看到一次
      * Magisk 的「已授予超级用户权限」提示——正是上一轮刚清掉的东西。
      * 这里只在「本进程已经有 root 通道」时读，属于搭便车。
      */
@@ -3482,8 +3482,8 @@ public class LauncherActivity extends Activity {
      * 都会触发一次 Magisk 的「已授予超级用户权限」提示。
      * 用户反馈这个提示「没有价值、没有意义」。
      *
-     * <p>改法：默认<b>不自动检查</b>。它要回答的是「通知提取能不能用」，
-     * 而这个问题的答案在用户打开「通知提取」页时才有意义——
+     * <p>改法：默认<b>不自动检查</b>。它要回答的是「捕获能不能用」，
+     * 而这个问题的答案在用户打开「捕获」页时才有意义——
      * 所以改成：进入那一页时才查一次（并缓存结果），
      * 以及用户主动打开通知开关时才查。
      */
@@ -3521,7 +3521,7 @@ public class LauncherActivity extends Activity {
     }
 
     // ================================================================
-    //  体检（首页状态卡 + 清单）
+    //  体检（速览状态卡 + 清单）
     // ================================================================
 
     private void refreshHealth() {
@@ -3697,7 +3697,7 @@ public class LauncherActivity extends Activity {
         // 用户刚点的按钮，结果应该留在眼前，而不是又缩回去。
         checklistCard.setVisibility(allOk && !healthManual ? View.GONE : View.VISIBLE);
         deployBtn.setVisibility(needDeploy ? View.VISIBLE : View.GONE);
-        // 「进入排查向导」始终保留：状态正常时用户也可能想主动做一次深度排查。
+        // 「进入诊断向导」始终保留：状态正常时用户也可能想主动做一次深度排查。
         troubleshootBtn.setVisibility(View.VISIBLE);
         if (healthBtn != null) {
             healthBtn.setEnabled(true);
@@ -3742,9 +3742,9 @@ public class LauncherActivity extends Activity {
                 "在 LSPosed 里启用本模块，并勾选作用域「Android 系统」",
                 "给 Magisk / KernelSU 授权 root（本模块需要读写待办库）",
                 "LSPosed 作用域里勾选：电话、短信、com.android.providers.telephony",
-                "点首页「一键部署 sqlite3」（若已存在则跳过这步）",
-                "确认「取件码写入目标」是你想写入的 App",
-                "点首页「一键链路测试」，验证「识别 → 写入」整条链路",
+                "点速览「一键部署 sqlite3」（若已存在则跳过这步）",
+                "确认「落点配置」是你想写入的 App",
+                "点速览「全链路脉冲」，验证「识别 → 写入」整条链路",
         };
 
         int passed = 0;
@@ -3769,7 +3769,7 @@ public class LauncherActivity extends Activity {
         sv.addView(tv);
 
         UiKit.dialog(this, P, R.drawable.ic_rocket, "开始配置", null, sv, 72,
-                UiKit.primary("去排查向导", () -> runTroubleshoot()),
+                UiKit.primary("去诊断向导", () -> runTroubleshoot()),
                 UiKit.ghost("关闭", null)).show();
     }
 
@@ -3856,7 +3856,7 @@ public class LauncherActivity extends Activity {
         // 首启模式选择 / 简洁模式跳转时没有建界面，此时不能碰任何视图
         if (!uiReady) return;
         // v4.0.2：启动时自动清理过期记录。
-        // 用户原话：「如果设置的过期时间是 90 天，那么过了日期应该立马就被清理掉，
+        // 用户原话：「如果中枢的过期时间是 90 天，那么过了日期应该立马就被清理掉，
         // 不需要我再点击管理并选择『立刻清理已过期的记录』」。
         // 所以保留期必须真的自动生效——用户不点按钮，记录也会按期消失。
         PickupRepository.get(this).autoPurgeAsync(this);
@@ -3874,7 +3874,7 @@ public class LauncherActivity extends Activity {
         renderNotiSwitchUi();
         // v4.0.1：不再在这里自动查 LSPosed 作用域——那一步要走 su，
         // 会触发 Magisk 的「已授予超级用户权限」提示，用户明确表示这提示没有意义。
-        // 改为进入「通知提取」页时才查一次（那时这个信息才有价值）。
+        // 改为进入「捕获」页时才查一次（那时这个信息才有价值）。
         if (currentTab == 1) {
             checkNotiHookScopeAsync(false);
         }
@@ -3882,9 +3882,9 @@ public class LauncherActivity extends Activity {
         refreshUserRuleCard();
     }
 
-    /** v2.8.0：疑似漏抓错题本（菜单入口 → 现在挂在「规则 → 工具」） */
+    /** v2.8.0：漏抓盲区档案（菜单入口 → 现在挂在「规则 → 工具」） */
     /**
-     * 疑似漏抓错题本详情。
+     * 漏抓盲区档案详情。
      *
      * @param onCleared 清空成功后的回调。外层那一行显示的「当前 N 条」是
      *                  构建时算好的静态文字，清空后必须靠这个回调就地更新——
@@ -3898,7 +3898,7 @@ public class LauncherActivity extends Activity {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
 
-        // v4.0 收口：错题本默认关闭（P0-10「错题本默认关闭」）。
+        // v4.0 收口：盲区档案默认关闭（P0-10「盲区档案默认关闭」）。
         // 这里给出显式开关，用户想用再打开。
         UiKit.Switch sw = new UiKit.Switch(this, P, enabled);
         sw.setOnToggle(on -> {
@@ -3916,12 +3916,12 @@ public class LauncherActivity extends Activity {
         if (list.isEmpty()) {
             TextView empty = UiKit.text(this,
                     enabled
-                            ? "当前错题本为空。\n系统收到含快递特征词但没能提取出取件码的短信时，会记在这里供一键脱敏上报。"
-                            : "错题本未启用，且当前为空。\n打开上面的开关后，系统收到「有快递特征词但没识别出取件码」的短信会记在这里。",
+                            ? "当前盲区档案为空。\n系统收到含快递特征词但没能提取出取件码的短信时，会记在这里供一键脱敏上报。"
+                            : "盲区档案未启用，且当前为空。\n打开上面的开关后，系统收到「有快递特征词但没识别出取件码」的短信会记在这里。",
                     12.5f, UiKit.INK3);
             empty.setLineSpacing(dp(3), 1.15f);
             wrap.addView(empty);
-            UiKit.dialog(this, P, R.drawable.ic_notebook, "疑似漏抓错题本", null, wrap, 0,
+            UiKit.dialog(this, P, R.drawable.ic_notebook, "漏抓盲区档案", null, wrap, 0,
                     UiKit.primary("知道了", null),
                     UiKit.ghost("手动上报", this::openGithubIssueManual));
             return;
@@ -3944,7 +3944,7 @@ public class LauncherActivity extends Activity {
         final android.app.Dialog[] outer = new android.app.Dialog[1];
         // v4.1.0：正文限高。20 条样本时内容比屏幕还高，按钮会被顶出去——
         // 表现就是「手动上报 / 清空」凭空消失。给个 45% 的高度让它自己滚。
-        outer[0] = UiKit.dialog(this, P, R.drawable.ic_notebook, "疑似漏抓错题本（" + list.size() + " 条）",
+        outer[0] = UiKit.dialog(this, P, R.drawable.ic_notebook, "漏抓盲区档案（" + list.size() + " 条）",
                 null, wrap, bodyWrap, 45,
                 UiKit.primary("复制上报文本", () -> {
                     String report = MissedSmsStore.formatReport(list);
@@ -3957,12 +3957,12 @@ public class LauncherActivity extends Activity {
                     }
                 }),
                 UiKit.ghost("手动上报", this::openGithubIssueManual),
-                UiKit.ghost("清空", () -> UiKit.dialog(this, P, R.drawable.ic_ban, "清空错题本",
+                UiKit.ghost("清空", () -> UiKit.dialog(this, P, R.drawable.ic_ban, "清空盲区档案",
                         "将删除本机保存的全部 " + list.size() + " 条疑似漏抓样本。\n\n"
                                 + "如果还没上报，建议先「复制上报文本」。", null,
                         UiKit.primary("确认清空", () -> {
                             MissedSmsStore.clear(this);
-                            Toast.makeText(this, "错题本已清空 ✓", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(this, "盲区档案已清空 ✓", Toast.LENGTH_SHORT).show();
                             // 顺序不能反：先刷新外层那行的条数，再关掉详情页。
                             // 反过来的话用户先看到「当前 0 条」的旧数字，才看到它变，
                             // 正是这个 bug 最初的样子。
@@ -4003,7 +4003,7 @@ public class LauncherActivity extends Activity {
     }
 
     /**
-     * 反馈渠道（排查向导失败时的出口）。
+     * 反馈渠道（诊断向导失败时的出口）。
      *
      * <p>派生版：统一走本仓库的 GitHub Issues，不再维护第三方群组/社区入口。
      */
@@ -4051,9 +4051,9 @@ public class LauncherActivity extends Activity {
         return base + extra;
     }
 
-    /** 取件码通知开关的副标题：一行说清当前状态，与其他开关行等高 */
+    /** 到件提醒开关的副标题：一行说清当前状态，与其他开关行等高 */
     private String pickupNotifySub() {
-        return Notifier.isEnabled(this) ? "通知栏显示识别到的取件码" : "通知栏不显示识别到的取件码";
+        return Notifier.isEnabled(this) ? "识别到新码时弹一条提醒" : "通知栏不显示识别到的取件码";
     }
 
     /** 开关切换后就地更新副标题（不重建整页，避免闪一下） */
@@ -4069,7 +4069,7 @@ public class LauncherActivity extends Activity {
     }
 
     /**
-     * 「清理与卸载」主弹窗（v4.0.3）。
+     * 「清理」主弹窗（v4.0.3）。
      *
      * <p>把两件相关但不同的事放在同一个入口下：
      * <ul>
@@ -4078,16 +4078,16 @@ public class LauncherActivity extends Activity {
      * </ul>
      *
      * <p>为什么不拆成两行：这两件事都属于「低频、点一次就完」的操作，
-     * 拆开会让设置页多一个看起来很有内容的入口，反而诱导用户去点。
+     * 拆开会让中枢页多一个看起来很有内容的入口，反而诱导用户去点。
      * 现在只占一行，点开才展开说明。
      */
     private void showCleanupDialog() {
-        UiKit.dialog(this, P, R.drawable.ic_refresh, "清理与卸载",
+        UiKit.dialog(this, P, R.drawable.ic_refresh, "清理",
                 "旧版本把 sqlite3 与依赖库放在系统临时目录"
                         + "（/data/local/tmp/pickup_sqlite），卸载 App 时系统不会清理，"
                         + "会一直占着约 1.5MB。\n\n"
                         + "新版本已经改到应用私有目录，卸载时会随应用数据一起删除。"
-                        + "\n\n下面两个操作都只影响这个旧目录，不动你的取件记录。",
+                        + "\n\n下面两个操作都只影响这个旧目录，不动你的包裹档案。",
                 null, 0,
                 UiKit.primary("清理旧版本残留", this::runCleanupLegacy),
                 UiKit.ghost("卸载前说明", this::showUninstallInfo));
@@ -4113,7 +4113,7 @@ public class LauncherActivity extends Activity {
         UiKit.dialog(this, P, R.drawable.ic_refresh, "卸载会留下什么",
                 "卸载 App 时，系统会自动删除：\n"
                         + "· 应用私有目录里的全部内容——sqlite3、依赖库、"
-                        + "本地取件记录、所有设置\n"
+                        + "本地包裹档案、所有中枢\n"
                         + "· 桌面上的小组件\n\n"
                         + "卸载后仍会留下（约 5KB，3 个文本文件，都在 "
                         + RuntimePaths.SYNC_DIR + "）：\n"
@@ -4123,7 +4123,7 @@ public class LauncherActivity extends Activity {
                         + "为什么不能一起删：抓取时是系统进程去读这些配置，"
                         + "而它进不去应用私有目录，只能放在这个公共位置。\n\n"
                         + "想彻底不留，就在卸载之前点下面的按钮。"
-                        + "清掉之后通知抓取会先失效——做一次体检、或标记一次已取，"
+                        + "清掉之后通知抓取会先失效——做一次体检、或标记一次完成，"
                         + "配置就会自动重建。",
                 null, 0,
                 UiKit.primary("彻底清理（含配置）", () -> {
@@ -4145,7 +4145,7 @@ public class LauncherActivity extends Activity {
     }
 
     // ================================================================
-    //  排查向导（决策树原样保留）
+    //  诊断向导（决策树原样保留）
     // ================================================================
 
     private void runTroubleshoot() {
@@ -4226,7 +4226,7 @@ public class LauncherActivity extends Activity {
             if (notes != null && !notes.ok) {
                 String target = NotesBackend.targetAppName(this);
                 showTroubleshootDialog("【第 5 步：待办库访问异常（" + target + "）】\n\n" + nz(notes.detail)
-                        + "\n\n先点「规则 → 一键链路测试」触发一次自动修复；仍失败 → "
+                        + "\n\n先点「规则 → 全链路脉冲」触发一次自动修复；仍失败 → "
                         + "导出诊断报告 + 到 GitHub Issues 反馈", null, null);
                 return;
             }
@@ -4234,8 +4234,8 @@ public class LauncherActivity extends Activity {
                     "一切 OK！六项检查全部通过。\n\n"
                             + "当前规则集：v" + PickupExtractor.getActiveRulesVersion() + "\n\n"
                             + "如果还是收不到取件码：\n"
-                            + "1. 点「规则 → 一键链路测试」验证写入链路\n"
-                            + "2. 到「规则 → 疑似漏抓错题本」一键上报未识别短信\n"
+                            + "1. 点「规则 → 全链路脉冲」验证写入链路\n"
+                            + "2. 到「规则 → 漏抓盲区档案」一键上报未识别短信\n"
                             + "3. 仍异常 → 导出诊断报告 + GitHub Issues（我的项目）", null,
                     UiKit.primary("导出诊断报告", this::exportDiag),
                     UiKit.ghost("反馈给作者", this::showFeedbackChannels),

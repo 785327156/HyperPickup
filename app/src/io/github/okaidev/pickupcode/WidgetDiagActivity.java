@@ -15,9 +15,9 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
- * 桌面小组件自检。
+ * 桌面组件体检。
  *
- * <p>为什么要有这个功能：真机上遇到过「添加小组件时提示『载入窗口小部件时出现问题』」，
+ * <p>为什么要有这个功能：真机上遇到过「部署到桌面时提示『载入窗口小部件时出现问题』」，
  * 而系统日志里<b>没有任何</b>报错——失败发生在桌面进程 inflate RemoteViews 的阶段，
  * 桌面侧不会把异常回传给 App，光看 logcat 完全无从下手。
  *
@@ -101,7 +101,7 @@ public class WidgetDiagActivity extends Activity {
         back.setOnClickListener(v -> finish());
         header.addView(back);
 
-        TextView title = UiKit.text(this, "小组件自检", 21f, P.navInk);
+        TextView title = UiKit.text(this, "组件体检", 21f, P.navInk);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         header.addView(title, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -238,7 +238,7 @@ public class WidgetDiagActivity extends Activity {
 
     /** 把三项结论 + 环境信息拼成一段可直接发群里的文本 */
     private void copyDiag(UiKit.Palette P) {
-        String txt = "HyperPickup " + AppVersion.label(this) + " · 小组件自检\n"
+        String txt = "HyperPickup " + AppVersion.label(this) + " · 组件体检\n"
                 + "设备：" + android.os.Build.BRAND + " " + android.os.Build.MODEL
                 + " / Android " + android.os.Build.VERSION.RELEASE + "\n"
                 + "结果：" + (diagOk ? "自检正常" : "发现问题") + "\n"
@@ -249,7 +249,7 @@ public class WidgetDiagActivity extends Activity {
             android.content.ClipboardManager cm = (android.content.ClipboardManager)
                     getSystemService(android.content.Context.CLIPBOARD_SERVICE);
             if (cm != null) cm.setPrimaryClip(
-                    android.content.ClipData.newPlainText("小组件自检", txt));
+                    android.content.ClipData.newPlainText("组件体检", txt));
             Toast.makeText(this, "已复制，直接粘贴到 GitHub Issue 即可", Toast.LENGTH_LONG).show();
         } catch (Throwable t) {
             Toast.makeText(this, "复制失败：" + t, Toast.LENGTH_SHORT).show();

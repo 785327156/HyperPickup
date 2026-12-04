@@ -24,7 +24,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * 4.0 桌面小组件。
+ * 4.0 玻璃组件。
  *
  * 设计要点：
  *  - 不做滚动列表：RemoteViewsService + ListView 在部分桌面/系统版本上刷新不可靠，
@@ -43,8 +43,8 @@ import java.util.List;
  *  - <b>补位动画</b>（v4.0.1）：取完一条后，下面的内容要「顶上来」。
  *    RemoteViews 没有真正的列表 item 动画，这里用 setFloat 驱动
  *    alpha + translationY 做位移淡入——效果接近，且不依赖 ListView。
- *  - <b>显示内容可选</b>（v4.0.2）：只显示待取件（默认）或显示全部信息
- *    （待取在上、已取在下，已取的划掉）。
+ *  - <b>显示内容可选</b>（v4.0.2）：只显示行动清单（默认）或显示含已完成
+ *    （在途在上、完成在下，完成的划掉）。
  *  - 数据只来自本地取件库，不读短信库、不存正文。
  */
 public class PickupWidgetProvider extends AppWidgetProvider {
@@ -110,7 +110,7 @@ public class PickupWidgetProvider extends AppWidgetProvider {
     /**
      * 最后一个组件被移除时什么都不用做（v4.0.3 第二轮）。
      *
-     * <p>旧模型里「仅桌面小组件」是一个写入目标，组件被删就得回落到待办；
+     * <p>旧模型里「仅玻璃组件」是一个写入目标，组件被删就得回落到待办；
      * 新模型下写入目标只有「待办」和「软件内部记录」，小组件只是本地记录的
      * 展示投影——它被删掉不影响任何写入行为，App 内的一切照旧。
      */
@@ -170,7 +170,7 @@ public class PickupWidgetProvider extends AppWidgetProvider {
     private static void doRefresh(final Context app, final boolean animate, final boolean negative) {
         try {
             final boolean showAll = WidgetPrefs.showAll(app);
-            // 行数上限不再由设置决定，取布局允许的最大值；
+            // 行数上限不再由中枢决定，取布局允许的最大值；
             // 实际显示几行由组件高度算出来（见 rowsFor）。
             PickupRepository.get(app).pendingSnapshotAsync(MAX_ROWS, showAll, snap -> {
                 lastSnapshot = snap;
@@ -261,7 +261,7 @@ public class PickupWidgetProvider extends AppWidgetProvider {
      * 诊断用：构造一份「带全部 action」的 RemoteViews。
      *
      * <p>供 {@link WidgetDiagActivity} 在本进程内 {@code RemoteViews.apply()}——
-     * 桌面添加小组件报「载入窗口小部件时出现问题」时，用它能当场看到
+     * 桌面部署到桌面报「载入窗口小部件时出现问题」时，用它能当场看到
      * 到底是哪个 action 不被系统接受。
      *
      * <p>snap 传 null 时会用【示例数据】填充，这样自检页能看到真实的行布局
@@ -273,11 +273,11 @@ public class PickupWidgetProvider extends AppWidgetProvider {
     }
 
     /**
-     * 「取件记录已关闭」的极简态。
+     * 「包裹档案已关闭」的极简态。
      *
      * <p>正常情况下面临的是「停用 Provider 后系统摘除实例」，这一版只在
      * 「组件被停用前的最后一次同步渲染」和「某些 ROM 停用后不摘实例」时可见。
-     * 点击会打开 App，用户可以在「取件码写入目标」里重新打开——文案必须
+     * 点击会打开 App，用户可以在「落点配置」里重新打开——文案必须
      * 直说这一点，否则他只会看到一个不知道该怎么办的方块。
      */
     /**
@@ -417,7 +417,7 @@ public class PickupWidgetProvider extends AppWidgetProvider {
     /**
      * 按配色名取色板（不看全局配置）。
      *
-     * <p>设置页挑颜色时要「先看效果、确定才保存」，那一步不能读配置，
+     * <p>中枢页挑颜色时要「先看效果、确定才保存」，那一步不能读配置，
      * 否则每点一下都得写一次盘、组件也跟着变一下。
      */
     static int[] rampOf(String key, int customColor) {
@@ -515,7 +515,7 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         applyGlass(rv, context, negative);
         rv.setTextColor(R.id.widget_title, rowColor(context, 0, 0xFF, negative));
         rv.setTextColor(R.id.widget_count, rowColor(context, 0, 0xB3, negative));
-        rv.setTextViewText(R.id.widget_title, "取件记录已关闭");
+        rv.setTextViewText(R.id.widget_title, "包裹档案已关闭");
         float closedScale = negative ? NegativeScreenPrefs.fontScale(context) : DesktopWidgetPrefs.fontScale(context);
         rv.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 18f * closedScale);
         rv.setTextViewText(R.id.widget_count, "");
@@ -531,7 +531,7 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         return rv;
     }
 
-    /** 自检用的示例快照（2 条待取 + 1 条已取，故意少于行数，好看出空行的效果） */
+    /** 自检用的示例快照（2 条在途 + 1 条完成，故意少于行数，好看出空行的效果） */
     private static PickupRepository.PendingSnapshot sampleSnapshot() {
         long now = System.currentTimeMillis();
         java.util.List<PickupRecord> items = new java.util.ArrayList<>();
@@ -579,7 +579,7 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         // v4.0.3 第二轮：「软件内部记录」关掉之后，小组件没有任何数据来源。
         // 正常情况下 Provider 已经被停用、实例也随系统摘掉了；这里兜的是
         // 「停用还没生效」或「个别 ROM 没摘」的极短窗口——此时必须给出准确说明，
-        // 显示「暂无待取件」会让人以为功能还在正常工作。
+        // 显示「暂无行动清单」会让人以为功能还在正常工作。
         if (!forceNormal && !NotesBackend.localSelected(context)) {
             return buildClosed(context, negative);
         }
@@ -606,20 +606,20 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         List<PickupRecord> items = snap == null ? null : snap.items;
 
         // 标题与件数：
-        //  - 只显示待取件：标题「待取件」，件数是待取总数
-        //  - 显示全部信息：标题「取件记录」，件数是「N 待取 · M 已取」
-        // v4.0.2 第四轮：件数文案改成直白表述（「N 个待取」而不是「N 个」），
-        // 用户原话：「直接在展示区展示取件码的位置直白显示有几个待取、几个已取」。
+        //  - 只显示行动清单：标题「行动清单」，件数是在途总数
+        //  - 显示含已完成：标题「包裹档案」，件数是「N 在途 · M 完成」
+        // v4.0.2 第四轮：件数文案改成直白表述（「N 件在途」而不是「N 个」），
+        // 用户原话：「直接在展示区展示取件码的位置直白显示有几件在途、几件完成」。
         int totalCount = snap == null ? 0 : snap.total;
         int pickedTotal = Math.max(0, totalCount - pendingTotal);
         if (showAll) {
-            rv.setTextViewText(R.id.widget_title, "取件记录");
+            rv.setTextViewText(R.id.widget_title, "包裹档案");
             int shownPending = pendingShown(items, items == null ? 0 : items.size());
             int shownPicked = (items == null ? 0 : items.size()) - shownPending;
-            rv.setTextViewText(R.id.widget_count, pendingTotal + " 待取 · " + shownPicked + " 已取");
+            rv.setTextViewText(R.id.widget_count, pendingTotal + " 在途 · " + shownPicked + " 完成");
         } else {
-            rv.setTextViewText(R.id.widget_title, "待取件");
-            rv.setTextViewText(R.id.widget_count, pendingTotal + " 个待取");
+            rv.setTextViewText(R.id.widget_title, "行动清单");
+            rv.setTextViewText(R.id.widget_count, pendingTotal + " 件在途");
         }
         rv.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 18f * scale);
         rv.setTextViewTextSize(R.id.widget_count, TypedValue.COMPLEX_UNIT_SP, 12f * scale);
@@ -631,9 +631,9 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         // 用户原话：「当开启『隐藏取件码』时，目前桌面上仍会保留取件码后面的
         // 『勾勾』，这个勾勾已经没有意义了，建议将其拿掉。也就是说，
         // 当隐藏取件码时，下面这些内容都取消掉。」
-        // 以及「直接在展示区展示取件码的位置直白显示有几个待取、几个已取。
-        // 当然，这个信息也跟显示内容的选项关联，如果是只看待取件的话，
-        // 就显示有几个待取。」
+        // 以及「直接在展示区展示取件码的位置直白显示有几件在途、几件完成。
+        // 当然，这个信息也跟显示内容的选项关联，如果是只看在途的话，
+        // 就显示有几件在途。」
         //
         // 所以：所有数据行整行隐藏（码、地点、✓ 一并消失），
         // 展示区（原本逐条列码的位置）改成直白的汇总数字。
@@ -642,8 +642,8 @@ public class PickupWidgetProvider extends AppWidgetProvider {
                 rv.setViewVisibility(ROW_IDS[i], View.GONE);
             }
             String summary = showAll
-                    ? (pendingTotal + " 个待取 · " + pickedTotal + " 个已取")
-                    : (pendingTotal + " 个待取");
+                    ? (pendingTotal + " 件在途 · " + pickedTotal + " 件完成")
+                    : (pendingTotal + " 件在途");
             rv.setViewVisibility(R.id.widget_empty, View.VISIBLE);
             rv.setTextViewText(R.id.widget_empty, summary);
             rv.setTextViewTextSize(R.id.widget_empty, TypedValue.COMPLEX_UNIT_SP, 16f * scale);
@@ -682,10 +682,10 @@ public class PickupWidgetProvider extends AppWidgetProvider {
             // 隐私模式：不显示取件码，也不显示地点——组件上只剩件数，
             // 想看码得点进 App。
             //
-            // v4.0.2：「显示全部信息」模式下，已取的取件码加删除线。
+            // v4.0.2：「显示含已完成」模式下，完成的取件码加删除线。
             // RemoteViews 没有设 PaintFlags 的接口，但 setTextViewText 接受
             // Spanned——用 Html.fromHtml("<s>…</s>") 就能拿到带删除线的文本。
-            // v4.1.0：已取的整行都要划掉，而且是**双横线**、长度跟着文字走。
+            // v4.1.0：完成的整行都要划掉，而且是**双横线**、长度跟着文字走。
             // RemoteViews 里能用 Html 的 <s>（单横线、只作用在传入的那段文字），
             // 但做不到「双线」也做不到「跨两个 TextView」。
             // 这里用组合字符 U+0336（长删除线叠加）逐字叠加：
@@ -713,7 +713,7 @@ public class PickupWidgetProvider extends AppWidgetProvider {
             String placeText = !showPlace
                     ? ""
                     : (record.place == null || record.place.trim().isEmpty() ? "—" : record.place);
-            // 已取的地址也要划掉，跟取件码保持一致
+            // 完成的地址也要划掉，跟取件码保持一致
             rv.setTextViewText(PLACE_IDS[i], strike ? strikeText(placeText) : placeText);
             rv.setTextViewTextSize(PLACE_IDS[i], TypedValue.COMPLEX_UNIT_SP, 11f * scale);
             if (showAll && !pending) {
@@ -732,10 +732,10 @@ public class PickupWidgetProvider extends AppWidgetProvider {
                 rv.setFloat(ROW_IDS[i], "setTranslationY", 0f);
             }
 
-            // 打勾：标记已取件，【不跳转 App】——在小组件上操作就不该把 App 拉到前台。
+            // 打勾：标记完成，【不跳转 App】——在小组件上操作就不该把 App 拉到前台。
             // 走广播而不是 Activity：Activity 一定会带起界面（哪怕是透明主题，
             // 用户仍会看到任务切换一闪）。
-            // 已取的记录不再显示 ✓（没什么可点的了）。
+            // 完成的记录不再显示 ✓（没什么可点的了）。
             if (pending) {
                 rv.setViewVisibility(DONE_IDS[i], View.VISIBLE);
                 rv.setOnClickPendingIntent(DONE_IDS[i], doneAction(context, record.id));
@@ -754,10 +754,10 @@ public class PickupWidgetProvider extends AppWidgetProvider {
 
         // v4.0.2 第三轮：底部「查看全部」已去掉。
         // 用户原话：「最右下角的『查看全部』我觉得完全可以拿掉。
-        // 因为点击上方『取件记录』最顶上的标题时，就可以直接跳转过去，
+        // 因为点击上方『包裹档案』最顶上的标题时，就可以直接跳转过去，
         // 这已经足够完成跳转功能。这种重复的工作没有必要在两边同时展开。」
         //
-        // 现在点标题（标题行 / 件数 / 空状态）都能跳到取件记录页，
+        // 现在点标题（标题行 / 件数 / 空状态）都能跳到包裹档案页，
         // 组件里只剩一个跳转入口，不再让人犹豫该点哪个。
 
         // 其余位置（标题、件数、空白）点击才打开 App——这才是「正常点击小组件」。
@@ -768,7 +768,7 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         return rv;
     }
 
-    /** items 里待取件的条数 */
+    /** items 里行动清单的条数 */
     private static int pendingShown(List<PickupRecord> items, int limit) {
         if (items == null) return 0;
         int n = 0;
@@ -848,7 +848,7 @@ public class PickupWidgetProvider extends AppWidgetProvider {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /** 打勾：标记已取件。广播（不启动界面）。 */
+    /** 打勾：标记完成。广播（不启动界面）。 */
     private static PendingIntent doneAction(Context context, long recordId) {
         return broadcast(context, ACTION_DONE, recordId, 2);
     }

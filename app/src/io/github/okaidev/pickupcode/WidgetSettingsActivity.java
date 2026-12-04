@@ -14,7 +14,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * 桌面小组件设置：字号档位、是否显示地点、最多条数。
+ * 玻璃组件中枢：字号档位、是否显示地点、最多条数。
  *
  * 改动即时生效（写 WidgetPrefs 后立刻刷小组件），不需要「保存」按钮。
  */
@@ -23,7 +23,7 @@ public class WidgetSettingsActivity extends Activity {
     private UiKit.Palette P;
     private LinearLayout fontSeg;
     private LinearLayout rowsSeg;
-    /** v4.0.2：预览改成动态行列表（支持「全部信息」模式下多画一行已取的） */
+    /** v4.0.2：预览改成动态行列表（支持「含已完成」模式下多画一行完成的） */
     private LinearLayout previewRows;
     /** 预览的外框：主题/透明度变化时要换背景 */
     private LinearLayout previewBox;
@@ -83,18 +83,18 @@ public class WidgetSettingsActivity extends Activity {
     /**
      * 预览里「行」的缩放（v4.2.1）。
      *
-     * <p>预览固定画三条示例（2 待取 + 1 已取），但组件高度只够两行时，
+     * <p>预览固定画三条示例（2 在途 + 1 完成），但组件高度只够两行时，
      * 三条会顶出卡片底边（真机上第三条被裁掉一半）。所以按「可用高度 ÷ 3 行」
      * 反推一个行高比例，行高和字号一起缩，三条稳稳塞进去。
      */
     private float previewRowScale = 1f;
     /** 「重新对齐」进行中：连点会连开抓取页，用标志位挡住 */
     private boolean realigning = false;
-    /** 桌面上到底有没有组件。示例预览要覆盖待取 + 已取，和真实组件分开算。 */
+    /** 桌面上到底有没有组件。示例预览要覆盖在途 + 完成，和真实组件分开算。 */
     private boolean previewOnDesktop = false;
     /** 本次进页面是否已经做过「位置有没有被拖动」的静默检查 */
     private boolean resumeChecked = false;
-    /** 从「无障碍设置」回来、服务已开启 → 自动补一次重新校准 */
+    /** 从「无障碍中枢」回来、服务已开启 → 自动补一次重新校准 */
     private boolean recalibrateOnResume = false;
     private static final int REQ_BACKDROP = 1001;
 
@@ -197,12 +197,12 @@ public class WidgetSettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         appearanceLp.setMargins(dp(16), dp(10), dp(16), 0);
         LinearLayout appearanceLink = UiKit.row(this, P, R.drawable.ic_palette,
-                "桌面与负一屏外观", "独立调节字号、文字色与液态玻璃背景",
+                "玻璃工坊", "独立调节字号、文字色与液态玻璃背景",
                 UiKit.chevron(this, P));
         appearanceLink.setOnClickListener(v -> startActivity(
                 new Intent(this, WidgetAppearanceActivity.class)));
         box.addView(appearanceLink, appearanceLp);
-        TextView resetStyle = UiKit.text(this, "恢复桌面小组件默认样式", 12, P.muteInk);
+        TextView resetStyle = UiKit.text(this, "重置组件样式", 12, P.muteInk);
         resetStyle.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         resetStyle.setPadding(0, dp(8), dp(8), dp(8));
         resetStyle.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
@@ -230,7 +230,7 @@ public class WidgetSettingsActivity extends Activity {
         // 之后的 updateAppWidget 只是往那棵旧树上套数据。布局或逻辑一变，
         // 桌面上那个组件就停在旧版本（连按钮行为也是旧的）。
         // 系统没有让 App 主动重建的 API，只能移除后重新添加。
-        TextView readd = UiKit.text(this, "添加小组件", 13.5f, P.accentInk);
+        TextView readd = UiKit.text(this, "部署到桌面", 13.5f, P.accentInk);
         readd.setGravity(Gravity.CENTER);
         readd.setTypeface(null, Typeface.BOLD);
         readd.setPadding(0, dp(12), 0, dp(12));
@@ -242,9 +242,9 @@ public class WidgetSettingsActivity extends Activity {
         box.addView(readd, rlp2);
 
         TextView note = UiKit.text(this,
-                "桌面还没有组件：点上面的「添加小组件」。\n"
+                "桌面还没有组件：点上面的「部署到桌面」。\n"
                         + "桌面上已经有了：更新 App 不会重建旧组件的界面和功能，"
-                        + "显示错乱或按钮失灵时，先长按组件「移除」，再点「添加小组件」加一个新的。",
+                        + "显示错乱或按钮失灵时，先长按组件「移除」，再点「部署到桌面」加一个新的。",
                 12f, P.muteInk);
         note.setLineSpacing(dp(3), 1f);
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
@@ -257,7 +257,7 @@ public class WidgetSettingsActivity extends Activity {
         // NegativeScreenWidgetProvider 注入负一屏组件库。未装智能助手时不展示。
         if (WidgetPin.paVersionName(this) != null) {
             TextView negativeScreen = UiKit.text(this,
-                    "添加到负一屏  ·  智能助手通用适配", 13.5f, P.accentInk);
+                    "部署到负一屏", 13.5f, P.accentInk);
             negativeScreen.setGravity(Gravity.CENTER);
             negativeScreen.setTypeface(null, Typeface.BOLD);
             negativeScreen.setPadding(0, dp(12), 0, dp(12));
@@ -281,11 +281,11 @@ public class WidgetSettingsActivity extends Activity {
             paNoteLp.setMargins(dp(4), dp(8), dp(4), 0);
             box.addView(paNote, paNoteLp);
 
-            // v4.7.0：一键打包负一屏适配日志——其它版本智能助手失效时，
+            // v4.7.0：一键适配日志导出——其它版本智能助手失效时，
             // 用户点这里就能把 PickupNegative / PICKUPDEBUG 日志 + 智能助手版本信息
             // 打成 txt 分享出去，开发者凭日志补 Hook 候选即可。
             TextView logPack = UiKit.text(this,
-                    "打包负一屏适配日志", 13.5f, P.accentInk);
+                    "适配日志导出", 13.5f, P.accentInk);
             logPack.setGravity(Gravity.CENTER);
             logPack.setTypeface(null, Typeface.BOLD);
             logPack.setPadding(0, dp(12), 0, dp(12));
@@ -309,7 +309,7 @@ public class WidgetSettingsActivity extends Activity {
         // v4.2.1：自检入口（用户要求加回）。
         // 页面本身已经精简成「跑一遍 → 复制结果 → 发群」，
         // 这里只放一个不打扰的次级按钮。
-        TextView diag = UiKit.text(this, "小组件自检", 13.5f, P.accentInk);
+        TextView diag = UiKit.text(this, "组件体检", 13.5f, P.accentInk);
         diag.setGravity(Gravity.CENTER);
         diag.setTypeface(null, Typeface.BOLD);
         diag.setPadding(0, dp(12), 0, dp(12));
@@ -334,7 +334,7 @@ public class WidgetSettingsActivity extends Activity {
         if (WidgetPin.consumePermissionRetry()) {
             rootView.postDelayed(() -> WidgetPin.quickPin(this), 400);
         }
-        // 刚从「无障碍设置」回来、服务已经开了：自动补一次重新校准，
+        // 刚从「无障碍中枢」回来、服务已经开了：自动补一次重新校准，
         // 用户不用再自己找「重新校准」按钮。
         if (recalibrateOnResume && a11yEnabled()) {
             recalibrateOnResume = false;
@@ -703,7 +703,7 @@ public class WidgetSettingsActivity extends Activity {
         back.setOnClickListener(v -> finish());
         header.addView(back);
 
-        TextView title = UiKit.text(this, "桌面小组件", 21f, P.navInk);
+        TextView title = UiKit.text(this, "玻璃组件", 21f, P.navInk);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         header.addView(title, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -791,11 +791,11 @@ public class WidgetSettingsActivity extends Activity {
     }
 
     /**
-     * 设置卡片（v4.2）：所有「组件长什么样」的选项合并成一张。
+     * 中枢卡片（v4.2）：所有「组件长什么样」的选项合并成一张。
      *
      * <p>之前是「外观 / 字号 / 显示 / 显示内容」四张卡片，每张都带自己的标题、
      * 内边距和卡片间距，一屏里四个块把页面撑得很长；而它们本质上都在调同一件事。
-     * 现在用细分割线分段，一张卡片到底，页面上只留「设置」和「预览」两个区域。
+     * 现在用细分割线分段，一张卡片到底，页面上只留「中枢」和「预览」两个区域。
      */
     private View buildSettingsCard() {
         LinearLayout card = UiKit.card(this, P);
@@ -1104,7 +1104,7 @@ public class WidgetSettingsActivity extends Activity {
      * <p>不参与滚动：调上面的字号、配色、显示项时它始终露着，改一下就能看到结果。
      *
      * <p><b>桌面上有没有组件，这里都画预览。</b>没有组件时用一块中性渐变当背景，
-     * 用户照样能先把样式调好，等他添加了组件，同一套设置直接生效——不让「还没添加」
+     * 用户照样能先把样式调好，等他添加了组件，同一套中枢直接生效——不让「还没添加」
      * 变成「什么都不能试」。
      *
      * <p>右上角只有一个动作：有组件是「重新对齐」（重测位置 + 重抓背景），
@@ -1276,7 +1276,7 @@ public class WidgetSettingsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        previewTitle = UiKit.text(this, "取件记录", 18f * k, 0xFFFFFFFF);
+        previewTitle = UiKit.text(this, "包裹档案", 18f * k, 0xFFFFFFFF);
         previewTitle.setTypeface(null, Typeface.BOLD);
         row.addView(previewTitle, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1405,7 +1405,7 @@ public class WidgetSettingsActivity extends Activity {
             startActivity(new android.content.Intent(
                     android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
         } catch (Throwable t) {
-            Toast.makeText(this, "打不开系统设置，请到「设置 → 无障碍」里手动开启",
+            Toast.makeText(this, "打不开系统中枢，请到「中枢 → 无障碍」里手动开启",
                     Toast.LENGTH_LONG).show();
         }
     }
@@ -1462,7 +1462,7 @@ public class WidgetSettingsActivity extends Activity {
      * 只重画底部预览区（v4.2.1）。
      *
      * <p>抓完背景回来要换图、可能还要换宽高比，以前是整页 {@code recreate()}：
-     * 设置卡片会重新构建、滚动位置也回到顶上。其实上面那块完全没变，
+     * 中枢卡片会重新构建、滚动位置也回到顶上。其实上面那块完全没变，
      * 换掉 dock 一块就够。
      */
     private void rebuildPreviewDock() {
@@ -1491,10 +1491,10 @@ public class WidgetSettingsActivity extends Activity {
         return dp(28);
     }
 
-    /** 预览里加一行（picked = true 表示已取件那一行：划掉 + 变灰 + 无 ✓） */
+    /** 预览里加一行（picked = true 表示完成那一行：划掉 + 变灰 + 无 ✓） */
     private void addPreviewRow(int index, boolean picked) {
         addPreviewRow(index, picked, picked ? "09-8-7654" : "12-3-4567",
-                picked ? "中通快递 · 已取" : "菜鸟驿站 · 1 号柜");
+                picked ? "中通快递 · 完成" : "菜鸟驿站 · 1 号柜");
     }
 
     /** 预览里加一行（可指定码与地点） */
@@ -1514,7 +1514,7 @@ public class WidgetSettingsActivity extends Activity {
         boolean showCode = WidgetPrefs.showCode(this);
         boolean showPlace = showCode && WidgetPrefs.showPlace(this);
 
-        // 已取的用与组件同一套「双横线」实现，避免预览和实际长得不一样
+        // 完成的用与组件同一套「双横线」实现，避免预览和实际长得不一样
         CharSequence codeLabel = picked
                 ? PickupWidgetProvider.strikeText(codeText) : codeText;
         TextView code = UiKit.text(this, "", 17f * k,
@@ -1525,7 +1525,7 @@ public class WidgetSettingsActivity extends Activity {
         row.addView(code);
 
         // 以前这里写死白色：浅色主题下地点直接看不见（真机上发现）
-        // v4.2.1：已取件的地点也要划掉——真实组件里就是「码 + 地址」整段划掉
+        // v4.2.1：完成的地点也要划掉——真实组件里就是「码 + 地址」整段划掉
         // （PickupWidgetProvider 那边早就这么做了），预览只划了码，两边对不上。
         TextView place = UiKit.text(this, "", 11f * k,
                 previewRowColor(index, picked ? 0x80 : 0xB3));
@@ -1541,7 +1541,7 @@ public class WidgetSettingsActivity extends Activity {
         check.setGravity(Gravity.CENTER);
         check.setBackgroundResource(R.drawable.widget_done_bg);
         if (picked) {
-            // 已取的不再显示 ✓（小组件里也是这样）
+            // 完成的不再显示 ✓（小组件里也是这样）
             check.setVisibility(View.INVISIBLE);
         }
         int box = Math.max(dp(16), (int) (dp(28) * k));
@@ -1593,15 +1593,15 @@ public class WidgetSettingsActivity extends Activity {
         }
         if (rowsSeg != null) {
             rowsSeg.removeAllViews();
-            // v4.0.2：「显示内容」——待取件（默认）/ 全部信息（含已取件）
+            // v4.0.2：「显示内容」——行动清单（默认）/ 含已完成（含完成）
             int current = WidgetPrefs.showMode(this);
-            addSeg(rowsSeg, "只看待取件", current == WidgetPrefs.SHOW_PENDING, () -> {
+            addSeg(rowsSeg, "只看在途", current == WidgetPrefs.SHOW_PENDING, () -> {
                 WidgetPrefs.setShowMode(this, WidgetPrefs.SHOW_PENDING);
                 rebuildSegments();
                 refreshPreview();
                 applyToWidget();
             });
-            addSeg(rowsSeg, "全部信息", current == WidgetPrefs.SHOW_ALL, () -> {
+            addSeg(rowsSeg, "含已完成", current == WidgetPrefs.SHOW_ALL, () -> {
                 WidgetPrefs.setShowMode(this, WidgetPrefs.SHOW_ALL);
                 rebuildSegments();
                 refreshPreview();
@@ -1651,8 +1651,8 @@ public class WidgetSettingsActivity extends Activity {
     private void refreshPreview() {
         if (previewRows == null) return;
         float scale = WidgetPrefs.fontScale(this);
-        // 没有组件时按「全部信息」画：示例要把待取、已取、划掉三种状态都覆盖到，
-        // 否则用户看不到「已取件」长什么样就没法调它的样式。
+        // 没有组件时按「含已完成」画：示例要把在途、完成、划掉三种状态都覆盖到，
+        // 否则用户看不到「完成」长什么样就没法调它的样式。
         boolean showAll = WidgetPrefs.showAll(this) || !previewOnDesktop;
         boolean showCode = WidgetPrefs.showCode(this);
 
@@ -1660,7 +1660,7 @@ public class WidgetSettingsActivity extends Activity {
         // 否则会把图片盖掉。文字色仍然按深浅主题走。
         previewTitle.setTextColor(previewRowColor(0, 0xFF));
         previewCount.setTextColor(previewRowColor(0, 0xB3));
-        previewTitle.setText(showAll ? "取件记录" : "待取件");
+        previewTitle.setText(showAll ? "包裹档案" : "行动清单");
 
         previewRows.removeAllViews();
         // v4.0.2 第四轮：隐私模式（关掉「显示取件码」）与真实组件保持一致——
@@ -1668,7 +1668,7 @@ public class WidgetSettingsActivity extends Activity {
         if (!showCode) {
             previewCount.setText("");
             TextView sum = UiKit.text(this,
-                    showAll ? "2 个待取 · 1 个已取" : "2 个待取",
+                    showAll ? "2 件在途 · 1 件完成" : "2 件在途",
                     16f * previewScale, previewRowColor(0, 0xFF));
             sum.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
@@ -1677,18 +1677,18 @@ public class WidgetSettingsActivity extends Activity {
             previewRows.addView(sum, slp);
             return;
         }
-        // 固定三条示例：两个待取 + 一个已取（用户 2026-11-19 明确要求）。
+        // 固定三条示例：两件在途 + 一件完成（用户 2026-11-19 明确要求）。
         // 预览的作用是让人看清三种状态长什么样，不是 1:1 复刻当前组件高度——
         // 到底能放几行，说明文字里已经讲了「把组件拉大就能看到更多」。
-        // 所以这里不再按 spanY 砍行数（砍过之后「已取」被挤掉，看着像数据丢了）。
+        // 所以这里不再按 spanY 砍行数（砍过之后「完成」被挤掉，看着像数据丢了）。
         int shown = 0;
         addPreviewRow(shown++, false, "12-3-4567", "菜鸟驿站 · 1 号柜");
         addPreviewRow(shown++, false, "58-2-9041", "顺丰速运 · 望江路驿站");
         if (showAll) {
-            // 全部信息模式：已取的也画出来（划掉 + 变灰 + 无 ✓）
-            addPreviewRow(shown++, true, "09-8-7654", "中通快递 · 已取");
+            // 含已完成模式：完成的也画出来（划掉 + 变灰 + 无 ✓）
+            addPreviewRow(shown++, true, "09-8-7654", "中通快递 · 完成");
         }
-        previewCount.setText(showAll ? "2 待取 · 1 已取" : "2 个待取");
+        previewCount.setText(showAll ? "2 在途 · 1 完成" : "2 件在途");
         // 字号缩放（预览里的行是新建的，所以要在这里统一设）
         for (int i = 0; i < previewRows.getChildCount(); i++) {
             View row = previewRows.getChildAt(i);

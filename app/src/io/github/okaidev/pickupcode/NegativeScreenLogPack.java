@@ -5,7 +5,7 @@ import android.os.Build;
 import android.os.SystemClock;
 
 /**
- * 负一屏适配日志打包：一键收集跨版本适配排查所需的全部信息，生成 txt 并拉起分享。
+ * 负一屏适配日志打包：一键收集跨版本适配排查所需的含已完成，生成 txt 并拉起分享。
  *
  * <p>用途：负一屏 Hook 依赖小米智能助手（com.miui.personalassistant）的内部实现，
  * v4.6.0 起按「方法签名特征」做通用适配；换一个版本若失效，用户在这里一键打包

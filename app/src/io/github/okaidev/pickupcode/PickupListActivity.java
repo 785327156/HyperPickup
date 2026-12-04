@@ -32,10 +32,10 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * 4.0 本地取件记录页：待取件 + 历史，支持筛选、搜索与数据管理。
+ * 4.0 本地包裹档案页：行动清单 + 历史，支持筛选、搜索与数据管理。
  *
- * <p>这一页是「本地库」的入口页：简洁模式没有设置页，记录的保留期、
- * 导出导入、清空都在这里的「管理」面板里（与进阶模式设置页共用实现）。
+ * <p>这一页是「本地库」的入口页：简洁模式没有中枢页，记录的保留期、
+ * 导出导入、清空都在这里的「管理」面板里（与进阶模式中枢页共用实现）。
  *
  * <p>配色全部走 UiKit.palette，跟随浅色/深色主题；此前这一页是写死浅色的，
  * 深色模式下会出现白底浅字、根本看不清。
@@ -48,7 +48,7 @@ public class PickupListActivity extends Activity {
             PickupRecord.STATUS_PENDING,
             PickupRecord.STATUS_PICKED_UP,
     };
-    private static final String[] FILTER_LABELS = { "全部", "待取", "已取" };
+    private static final String[] FILTER_LABELS = { "全部", "在途", "完成" };
 
     private UiKit.Palette p;
     private LinearLayout listBox;
@@ -58,7 +58,7 @@ public class PickupListActivity extends Activity {
 
     private static final String PREFS_LIST = "pickup_list_prefs";
     private static final String KEY_SORT = "sort_mode";
-    /** 0 = 时间倒序；1 = 地址聚合 */
+    /** 0 = 按时间；1 = 按地址 */
     private static final int SORT_TIME = 0, SORT_PLACE = 1;
 
     private int filterIndex = 0;
@@ -102,7 +102,7 @@ public class PickupListActivity extends Activity {
         searchBox.setTextColor(UiKit.INK);
         searchBox.setHintTextColor(UiKit.INK3);
         searchBox.setSingleLine(true);
-        searchBox.setHint("搜索取件码 / 来源 / 地点");
+        searchBox.setHint("搜码 · 来源 · 地点");
         searchBox.setBackground(UiKit.bg(p.cardSoft, this, 12, p.line, 1f));
         searchBox.setPadding(dp(12), dp(9), dp(12), dp(9));
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
@@ -159,7 +159,7 @@ public class PickupListActivity extends Activity {
         back.setOnClickListener(v -> finish());
         header.addView(back);
 
-        TextView title = UiKit.text(this, "取件记录", 22, UiKit.INK);
+        TextView title = UiKit.text(this, "包裹档案", 22, UiKit.INK);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         header.addView(title, new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -178,7 +178,7 @@ public class PickupListActivity extends Activity {
         return header;
     }
 
-    /** 重建筛选分段（全部 / 待取 / 已取） */
+    /** 重建筛选分段（全部 / 在途 / 完成） */
     private void rebuildFilters() {
         filterRow.removeAllViews();
         for (int i = 0; i < FILTER_LABELS.length; i++) {
@@ -205,11 +205,11 @@ public class PickupListActivity extends Activity {
         }
     }
 
-    /** 排序方式分段：时间倒序 / 地址聚合 */
+    /** 排序方式分段：按时间 / 按地址 */
     private void rebuildSort() {
         if (sortRow == null) return;
         sortRow.removeAllViews();
-        String[] labels = { "时间倒序", "地址聚合" };
+        String[] labels = { "按时间", "按地址" };
         for (int i = 0; i < 2; i++) {
             final int mode = i;
             boolean on = mode == sortMode;
@@ -329,11 +329,11 @@ public class PickupListActivity extends Activity {
      *
      * <p>规则（用户 2026-11-19 确认）：
      * <ul>
-     *   <li>时间倒序：一条线，按 received_at 倒排；</li>
-     *   <li>地址聚合：按完整地点分组，组内倒排，组间按各组最新一条倒排
+     *   <li>按时间：一条线，按 received_at 倒排；</li>
+     *   <li>按地址：按完整地点分组，组内倒排，组间按各组最新一条倒排
      *       —— 新消息来，整组压栈顶；</li>
-     *   <li>「全部」页：未取段可切两种，已取段固定时间倒序、不参与分组；</li>
-     *   <li>「待取」「已取」页：整页都可切两种；</li>
+     *   <li>「全部」页：未取段可切两种，完成段固定按时间、不参与分组；</li>
+     *   <li>「在途」「完成」页：整页都可切两种；</li>
      *   <li>未识别地点也是一个正常分组，按自己的时间参与压栈，不固定沉底。</li>
      * </ul>
      */
@@ -350,7 +350,7 @@ public class PickupListActivity extends Activity {
             }
             appendSorted(out, pending, sortMode == 1);
             if (!picked.isEmpty()) {
-                out.add("已取件 · " + picked.size() + " 条 · 时间倒序");
+                out.add("完成 · " + picked.size() + " 条 · 按时间");
                 appendSorted(out, picked, false);
             }
         } else {
@@ -441,7 +441,7 @@ public class PickupListActivity extends Activity {
      * 由调用方添加。（v4.0.2 第四轮修掉的闪退：
      * 这里原本既自己 addView 又被调用方 addView，同一个 View 被挂两次，
      * 抛 IllegalStateException: The specified child already has a parent，
-     * 表现就是「点首页的查看全部 → 闪退」。）
+     * 表现就是「点速览的查看全部 → 闪退」。）
      */
     private View staleHint(int count) {
         TextView v = UiKit.text(this,
@@ -455,7 +455,7 @@ public class PickupListActivity extends Activity {
 
     private View emptyView() {
         TextView v = UiKit.text(this,
-                keyword.isEmpty() ? "暂无取件记录\n收到短信后会自动出现" : "没有匹配的记录",
+                keyword.isEmpty() ? "暂无包裹档案\n收到短信后会自动出现" : "没有匹配的记录",
                 14, UiKit.INK3);
         v.setGravity(Gravity.CENTER);
         v.setPadding(0, dp(80), 0, 0);
@@ -471,8 +471,8 @@ public class PickupListActivity extends Activity {
         lp.setMargins(0, 0, 0, dp(10));
         card.setLayoutParams(lp);
 
-        // v4.0.1：视觉区分——待取的卡片左侧有一条强调色竖条，
-        // 已取的整张卡片灰掉（半透明 + 无竖条 + 取件码加删除线）。
+        // v4.0.1：视觉区分——在途的卡片左侧有一条强调色竖条，
+        // 完成的整张卡片灰掉（半透明 + 无竖条 + 取件码加删除线）。
         // 之前两者的差别只在右上角一个 12sp 的小标签，扫一眼根本分不出来。
         //
         // 注意：card 本身是竖向布局，竖条与内容列必须放进一个横向容器里，
@@ -507,7 +507,7 @@ public class PickupListActivity extends Activity {
         TextView code = UiKit.text(this, record.code, 21,
                 pending ? UiKit.INK : UiKit.INK3);
         code.setTypeface(Typeface.create("monospace", Typeface.BOLD));
-        // 已取的加删除线：一眼能看出「这条已经处理完了」
+        // 完成的加删除线：一眼能看出「这条已经处理完了」
         if (!pending) {
             code.setPaintFlags(code.getPaintFlags()
                     | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
@@ -532,7 +532,7 @@ public class PickupListActivity extends Activity {
             }
         }
 
-        TextView state = UiKit.text(this, pending ? "待取" : "已取", 12,
+        TextView state = UiKit.text(this, pending ? "在途" : "完成", 12,
                 pending ? p.accentInk : UiKit.INK3);
         LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -547,7 +547,7 @@ public class PickupListActivity extends Activity {
         metaView.setPadding(0, dp(4), 0, dp(10));
         col.addView(metaView);
 
-        // v4.2.1：来源原文详情（默认收起，点「完整信息」就地展开）
+        // v4.2.1：来源原文详情（默认收起，点「详情」就地展开）
         final LinearLayout detail = new LinearLayout(this);
         detail.setOrientation(LinearLayout.VERTICAL);
         detail.setVisibility(View.GONE);
@@ -558,7 +558,7 @@ public class PickupListActivity extends Activity {
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(Gravity.END);
 
-        TextView full = action("完整信息");
+        TextView full = action("详情");
         full.setOnClickListener(v -> toggleExpanded(record, detail));
         actions.addView(full);
 
@@ -567,13 +567,13 @@ public class PickupListActivity extends Activity {
         actions.addView(copy);
 
         if (pending) {
-            TextView done = action("已取件");
+            TextView done = action("完成");
             done.setOnClickListener(v -> markDone(record));
             actions.addView(done);
         } else {
-            // v4.0.1：已取的可以「恢复为待取」——点错了能反悔，形成闭环
-            // 已取记录按需求标记时已经从助手删除；旧库/手动保留的历史记录仍支持恢复。
-            TextView back = action("恢复待取");
+            // v4.0.1：完成的可以「恢复为在途」——点错了能反悔，形成闭环
+            // 完成记录按需求标记时已经从助手删除；旧库/手动保留的历史记录仍支持恢复。
+            TextView back = action("重新入列");
             back.setOnClickListener(v -> restorePending(record));
             actions.addView(back);
         }
@@ -594,7 +594,7 @@ public class PickupListActivity extends Activity {
         return card;
     }
 
-    // ==================== 完整信息：展开 / 收起 / 全文复制 ====================
+    // ==================== 详情：展开 / 收起 / 全文复制 ====================
 
     /** 切页签、切排序、改搜索词时调用：一次只允许一条展开 */
     private void collapseExpanded() {
@@ -676,11 +676,11 @@ public class PickupListActivity extends Activity {
         }
     }
 
-    /** 恢复为待取（v4.0.1）：点错了「已取件」能反悔。 */
+    /** 恢复为在途（v4.0.1）：点错了「完成」能反悔。 */
     private void restorePending(PickupRecord record) {
         PickupRepository.get(this).restorePendingAsync(record.id, ok -> {
             if (isFinishing() || isDestroyed()) return;
-            Toast.makeText(this, ok > 0 ? "已恢复为待取" : "恢复失败",
+            Toast.makeText(this, ok > 0 ? "已恢复为在途" : "恢复失败",
                     Toast.LENGTH_SHORT).show();
             refresh();
         });
@@ -734,7 +734,7 @@ public class PickupListActivity extends Activity {
             } else if (localChanged == 0) {
                 msg = "已标记取件，但助手内记录未能移除";
             } else if (backendRc == 0) {
-                msg = "已取件，取件码已从助手移除";
+                msg = "完成，取件码已从助手移除";
             } else {
                 msg = "取件码已从助手移除，系统待办同步失败";
             }
