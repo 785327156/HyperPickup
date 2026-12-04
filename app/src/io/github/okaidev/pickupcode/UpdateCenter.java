@@ -192,9 +192,46 @@ public class UpdateCenter {
      *
      * @return 0=未查 1=已更新 2=已是最新 3=网络失败 4=完整性校验未通过（已拒绝）
      */
+    /**
+     * 0.3.1：两个镜像首次不一致时，隔 2 秒重拉一次再判定。
+     *
+     * <p>jsDelivr 在刚推送后会短暂缓存旧文件（实测 4059B vs raw 4761B），
+     * 首轮不一致并不一定是内容被劫持。重拉仍不一致才按 MIRROR_MISMATCH 拒绝；
+     * 防劫持标准没有放宽——最终应用的仍是两份字节完全一致的内容。
+     *
+     * @return {镜像A内容, 镜像B内容}
+     */
+    private static String[] fetchMirrorsWithRetry() {
+        String a = fetchFrom(MIRROR_A);
+        String b = fetchFrom(MIRROR_B);
+        if (a != null && b != null
+                && !RuleIntegrity.sha256(a).equals(RuleIntegrity.sha256(b))) {
+            Log.w(TAG, "RULES MIRRORS: first fetch disagrees, retrying in 2s");
+            try {
+                Thread.sleep(2000L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            String a2 = fetchFrom(MIRROR_A);
+            String b2 = fetchFrom(MIRROR_B);
+            if (a2 != null && b2 != null) {
+                a = a2;
+                b = b2;
+            }
+            if (a != null && b != null
+                    && RuleIntegrity.sha256(a).equals(RuleIntegrity.sha256(b))) {
+                Log.i(TAG, "RULES MIRRORS: consistent after retry, cache lag only");
+            } else {
+                Log.w(TAG, "RULES MIRRORS: still disagree after retry, update refused");
+            }
+        }
+        return new String[]{a, b};
+    }
+
     public static int fetchRules(Context ctx) {
-        String fromA = fetchFrom(MIRROR_A);
-        String fromB = fetchFrom(MIRROR_B);
+        String[] mirrors = fetchMirrorsWithRetry();
+        String fromA = mirrors[0];
+        String fromB = mirrors[1];
 
         int fetchedVersion = -1;
         String probe = fromA != null ? fromA : fromB;
@@ -273,8 +310,9 @@ public class UpdateCenter {
      * @return 0=未查 1=已更新 2=已是最新（内容相同） 3=网络失败 4=完整性未通过
      */
     public static int fetchRulesForced(Context ctx) {
-        String a = fetchFrom(MIRROR_A);
-        String b = fetchFrom(MIRROR_B);
+        String[] mirrors = fetchMirrorsWithRetry();
+        String a = mirrors[0];
+        String b = mirrors[1];
         String fetched = a != null ? a : b;
         if (fetched == null) return 3;
         // 双镜像不一致仍拒绝（防 CDN 劫持）

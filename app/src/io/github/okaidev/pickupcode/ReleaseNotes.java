@@ -30,9 +30,9 @@ package io.github.okaidev.pickupcode;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 513;
+    static final int CURRENT_CODE = 514;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V0.3.0";
+    static final String CURRENT_VERSION = "V0.3.1";
 
     static final String REPO_URL = "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber";
 
@@ -72,6 +72,7 @@ final class ReleaseNotes {
      * 「版本轨迹」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
+            { "规则校验重试", "两镜像首次不一致时隔 2 秒重拉一次再判定，避免 CDN 缓存滞后误报「校验未过」" },
             { "三状态", "待取 / 超时未取 / 已取件：超时自动标记（天数可调）或手动标记，误标可恢复待取" },
             { "货架排序", "默认按驿站 → 货架 → 层 → 号排列，同站点同层聚在一起；长按驿站头可自定义货架顺序" },
             { "功能名直白化", "首页 · 短信 · 规则 · 设置；记录 / 写入目标 / 链路测试 / 小组件 / 漏抓记录，一眼看懂" },
