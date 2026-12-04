@@ -52,7 +52,7 @@
             android:value="true" />
         <meta-data
             android:name="xposeddescription"
-            android:value="自动提取快递取件码，写入待办（小米笔记 / ColorOS 日历·便签 / 荣耀日历待办，自动识别）" />
+            android:value="自动提取快递取件码，写入待办（小米笔记待办，自动识别）" />
         <meta-data
             android:name="xposedminversion"
             android:value="82" />

@@ -30,9 +30,9 @@ package io.github.okaidev.pickupcode;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 515;
+    static final int CURRENT_CODE = 516;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V0.4.0";
+    static final String CURRENT_VERSION = "V0.4.1";
 
     static final String REPO_URL = "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber";
 
@@ -72,6 +72,7 @@ final class ReleaseNotes {
      * 「版本轨迹」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
+            { "模块描述", "LSPosed 模块说明括号改为「小米笔记待办，自动识别」，与实际默认行为一致" },
             { "极简首页", "首页只放包裹记录；规则、写入目标、链路测试、体检统一收进设置 → 工具，检查不再弹窗" },
             { "MIUIX 主题", "外观新增 MIUIX 原生主题：浅灰底、白卡、小米蓝强调色" },
             { "自动适配机型", "内置 Xiaomi 17 Ultra / 14 Ultra / 12 Pro 基线，自动识别 ROM 与智能助手版本；日志提取多路径兜底" },
