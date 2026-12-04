@@ -65,7 +65,7 @@ public class LauncherActivity extends Activity {
     private static final String NOTI_SCOPE_TOAST =
             "开关虽已打开，但 LSPosed 作用域没勾「系统框架」，\n"
             + "这种状态下通知取件【不会生效】。\n"
-            + "请到：LSPosed → 模块 → 取件码助手 → 作用域勾选「系统框架」\n"
+            + "请到：LSPosed → 模块 → Hyperpickup → 作用域勾选「系统框架」\n"
             + "（置顶、带推荐标记那一项；旧版叫「Android 系统」），再重启手机。";
     /** 作用域校验节流窗口：同一次打开里 onResume 可能连着触发多次，不必每次都 su+sqlite3 */
     private static final long NOTI_SCOPE_CHECK_INTERVAL = 60_000L;
@@ -280,7 +280,7 @@ public class LauncherActivity extends Activity {
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        headerTitle = UiKit.text(this, "取件码助手", 26f, UiKit.INK);
+        headerTitle = UiKit.text(this, "Hyperpickup", 26f, UiKit.INK);
         headerTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         titleRow.addView(headerTitle, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -401,7 +401,7 @@ public class LauncherActivity extends Activity {
         root.setPadding(dp(24), dp(28), dp(24), dp(28));
 
         // 品牌区
-        TextView brand = UiKit.text(this, "取件码助手", 26f, P.navInk);
+        TextView brand = UiKit.text(this, "Hyperpickup", 26f, P.navInk);
         brand.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         root.addView(brand);
 
@@ -574,8 +574,8 @@ public class LauncherActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         // 4.1：Tab 名「应用」→「来源」（页面内容是"哪些 App 的通知会被读取"，
         // 叫「应用」容易与「写入目标 App」混淆）
-        String[] titles = { "取件码助手", "通知提取", "高级规则", "设置" };
-        headerTitle.setText(simpleMode ? "取件码助手" : titles[index]);
+        String[] titles = { "Hyperpickup", "通知提取", "高级规则", "设置" };
+        headerTitle.setText(simpleMode ? "Hyperpickup" : titles[index]);
         headerSub.setText(headerSubtitle(simpleMode ? 0 : index));
 
         if (simpleMode) return;
@@ -843,7 +843,7 @@ public class LauncherActivity extends Activity {
         }
         Toast.makeText(this,
                 "没找到 LSPosed 管理器入口——从 LSPosed 的通知或快捷方式打开，"
-                        + "再进「模块 → 取件码助手 → 作用域」",
+                        + "再进「模块 → Hyperpickup → 作用域」",
                 Toast.LENGTH_LONG).show();
     }
 
@@ -1913,21 +1913,8 @@ public class LauncherActivity extends Activity {
         //                       → 一个「反馈与支持」入口（弹窗里列全部渠道）
         //   · 项目仓库 + GitHub 反馈 + 更新日志 → 一个「项目主页」
         // 设置页行数从 21 降到 13，功能一项没少。
-        // v4.0.3：打赏从「关于」提到设置页最上方（用户要求）。
-        // 单独一张单行卡，不并进「基础设置」——它不是设置项，混进去反而更难找。
-        LinearLayout donateCard = UiKit.card(this, P);
-        donateCard.addView(toolRow(R.drawable.ic_heart, "打赏作者", "纯自愿，不影响任何功能",
-                v -> startActivity(new Intent(this, DonateActivity.class))));
-        // v4.2.1：反馈入口提到最上方（用户要求：放在「打赏作者」下面）；4.4.0 改为 GitHub Issues。
-        // 右侧不再是箭头，而是一个写着「复制」的按钮——箭头只暗示「点进去看看」，
-        // 按钮才明确告诉人「点了会复制」。
-        donateCard.addView(UiKit.divider(this, P));
-        LinearLayout qqRow = UiKit.row(this, P, R.drawable.ic_github, "反馈与建议",
-                "GitHub Issues · 附上诊断信息最快定位", copyPill());
-        qqRow.setOnClickListener(v -> openFeedbackIssues());
-        donateCard.addView(qqRow);
-        box.addView(donateCard, UiKit.cardLp(this, 12));
-
+        // v4.8.0（界面精简）：打赏 / 反馈两张卡从页首移入「关于」组——
+        // 设置页打开即见「基础设置」，低频入口不再占首屏。
         box.addView(UiKit.groupLabel(this, P, "基础设置"));
         LinearLayout perCard = UiKit.card(this, P);
 
@@ -2014,6 +2001,14 @@ public class LauncherActivity extends Activity {
         aboutCard.addView(UiKit.divider(this, P));
         aboutCard.addView(toolRow(R.drawable.ic_globe, "作者 GitHub 主页",
                 "github.com/785327156", v -> openUrl(AUTHOR_URL)));
+        aboutCard.addView(UiKit.divider(this, P));
+        // v4.8.0：反馈 / 打赏从页首移入「关于」组（界面精简）。
+        aboutCard.addView(toolRow(R.drawable.ic_github, "反馈与建议",
+                "GitHub Issues · 附上诊断信息最快定位", v -> openFeedbackIssues()));
+        aboutCard.addView(UiKit.divider(this, P));
+        aboutCard.addView(toolRow(R.drawable.ic_heart, "打赏作者",
+                "纯自愿，不影响任何功能",
+                v -> startActivity(new Intent(this, DonateActivity.class))));
         aboutCard.addView(UiKit.divider(this, P));
         // v4.0.2 第八轮：卸载残留清理。
         //
@@ -2852,7 +2847,7 @@ public class LauncherActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.VERTICAL);
 
-        TextView ver = UiKit.text(this, "取件码助手 " + appVersionLabel(), 15.5f, UiKit.INK);
+        TextView ver = UiKit.text(this, "Hyperpickup " + appVersionLabel(), 15.5f, UiKit.INK);
         ver.setTypeface(null, Typeface.BOLD);
         head.addView(ver);
 
@@ -4001,7 +3996,7 @@ public class LauncherActivity extends Activity {
     /** 打开本仓库的 Issue 新建页（派生版统一反馈入口）。 */
     private void openFeedbackIssues() {
         try {
-            openUrl(ISSUES_URL + "/new?title=" + Uri.encode("【反馈】取件码助手 " + appVersionLabel()));
+            openUrl(ISSUES_URL + "/new?title=" + Uri.encode("【反馈】Hyperpickup " + appVersionLabel()));
         } catch (Throwable t) {
             openUrl(ISSUES_URL);
         }
@@ -4178,7 +4173,7 @@ public class LauncherActivity extends Activity {
                         : "（勾 3 项即可；写入目标 App 无需勾选）";
                 showTroubleshootDialog(
                         "【第 1 步：让模块生效】\n\n"
-                        + "1. 打开 LSPosed 管理器 → 模块 → 取件码助手\n"
+                        + "1. 打开 LSPosed 管理器 → 模块 → Hyperpickup\n"
                         + "2. 打开「启用模块」开关\n"
                         + "3. 勾选作用域：必须包含「Android 系统」，再加 电话、短信" + backendHint + "\n"
                         + "4. 重启手机（必须）\n"
@@ -4189,7 +4184,7 @@ public class LauncherActivity extends Activity {
                 showTroubleshootDialog(
                         "【第 2 步：把 root 授权给本模块】\n\n"
                         + "注入已成功 ✓，但 root 授权还没通过（体检红色叉的原因）。\n\n"
-                        + "1. 打开 Magisk → 超级用户 → 找到「取件码助手」→ 打开开关\n"
+                        + "1. 打开 Magisk → 超级用户 → 找到「Hyperpickup」→ 打开开关\n"
                         + "   （列表里没有的话：点一次本页任意按钮触发授权弹窗，弹窗选【允许】并勾选\"不再询问\"）\n"
                         + "2. 授权后关掉本弹窗，页面会自动重新核查 → 再点「排查问题」继续",
                         "打开 Magisk", "com.topjohnwu.magisk");

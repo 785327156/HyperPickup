@@ -90,7 +90,7 @@ public class NotificationActionActivity extends Activity {
             if (localChanged == -2) {
                 new AlertDialog.Builder(this)
                         .setTitle("有多个同码记录")
-                        .setMessage("请打开取件码助手，在列表中选择要标记的具体记录。")
+                        .setMessage("请打开Hyperpickup，在列表中选择要标记的具体记录。")
                         .setPositiveButton("打开助手", (d, w) -> openTarget())
                         .setNegativeButton("稍后", null)
                         .setOnDismissListener(d -> finish())

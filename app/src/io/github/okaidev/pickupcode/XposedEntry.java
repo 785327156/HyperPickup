@@ -9,7 +9,7 @@ import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /**
- * 取件码助手 v2 - 模块入口（P1：捕获验证版）
+ * Hyperpickup v2 - 模块入口（P1：捕获验证版）
  *
  * 职责：按进程分流注册 Hook 点，捕获短信并输出日志（双通道：XposedBridge.log + Log.i）。
  * P1 只做捕获验证；提取/通知/待办写入在 P2+ 接入。

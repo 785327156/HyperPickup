@@ -43,7 +43,7 @@ final class NegativeScreenLogPack {
         StringBuilder sb = new StringBuilder();
         long start = SystemClock.elapsedRealtime();
 
-        sb.append("===== 取件码助手 · 负一屏适配日志包 =====\n");
+        sb.append("===== Hyperpickup · 负一屏适配日志包 =====\n");
         sb.append("生成时间：").append(Formatter.now()).append("\n\n");
 
         sb.append("---- 版本与适配基线 ----\n");
@@ -52,7 +52,12 @@ final class NegativeScreenLogPack {
                 .append(" / versionCode ").append(AppVersion.code(ctx)).append("）\n");
         sb.append("负一屏实测基线：").append(WidgetPin.PA_TESTED_VERSION_NAME)
                 .append("（versionCode ").append(WidgetPin.PA_TESTED_VERSION_CODE)
-                .append("，").append(WidgetPin.PA_TESTED_ROM).append("）\n");
+                .append("，实测机型 ROM：").append(WidgetPin.PA_TESTED_ROM).append("）\n");
+        String romNow = sysProp("ro.build.version.incremental");
+        sb.append("当前机型 ROM：").append(romNow == null || romNow.trim().isEmpty()
+                        ? "未知" : romNow.trim())
+                .append(romNow != null && WidgetPin.PA_TESTED_ROM.equals(romNow.trim())
+                        ? "（与基线一致）" : "（与基线不同 · 通用适配范围）").append("\n");
         String paName = WidgetPin.paVersionName(ctx);
         long paCode = WidgetPin.paVersionCode(ctx);
         sb.append("当前智能助手：").append(paName == null ? "未安装 / 不可读" : paName)
@@ -85,30 +90,81 @@ final class NegativeScreenLogPack {
         sb.append("---- 反馈方式 ----\n");
         sb.append("1. 把整份文件发到 GitHub Issue：")
                 .append("https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber/issues\n");
-        sb.append("2. 若 PickupNegative 段为空：请执行 adb logcat -d -s PickupNegative:* 后把输出附上\n");
+        sb.append("2. 若 PickupNegative 段为空：先打开一次负一屏/组件库再重新打包；")
+                .append("或在电脑执行 adb logcat -d -b all -s PickupNegative:* 后把输出附上\n");
         sb.append("3. 生成耗时 ").append(SystemClock.elapsedRealtime() - start).append(" ms\n");
         sb.append("===== 报告结束（内容已脱敏：手机号 / 身份证 / 取件码）=====\n");
         return Diagnostics.sanitize(sb.toString());
     }
 
-    /** root 提取指定 tag 的 logcat（多路径尝试，与 Diagnostics 的 PICKUPDEBUG 提取同一套路）。 */
+    /**
+     * 采集指定 tag 的日志（多数据源按优先级）。
+     *
+     * <p>v4.8.0 修复（Xiaomi 17 Ultra / HyperOS 4.0.4 实测复现的三个叠加缺陷）：
+     * <ol>
+     *   <li>原第 ③ 候选 {@code /system/xbin/logcat} 在 Android 8+ 已不存在；</li>
+     *   <li>命令用 {@code 2>&1 | tail} 把 shell 报错并进 stdout，而「stdout 非空」被当成
+     *       有效日志判定——报错文本 {@code /system/bin/sh: ... inaccessible or not found}
+     *       被原样当成日志内容返回；</li>
+     *   <li>{@code logcat -d -s} 只读 main 缓冲（2 MiB，PA 业务日志多、轮转快），
+     *       负一屏进程启动时的 PaCompat 扫描 / Hook 安装日志早已被冲掉——
+     *       即使一切正常段内容也常为空，随即又触发上一条。</li>
+     * </ol>
+     * 现在的取数顺序：
+     * <ol>
+     *   <li>Hook 进程落盘文件（负一屏进程写自己私有目录，不受 logcat 缓冲限制）；</li>
+     *   <li>{@code logcat -b all -d -s}（全缓冲；stderr 分离，报错不再混进输出）；</li>
+     *   <li>老 ROM 的 xbin 路径兜底（报错文本被 {@link #isUsableLog} 过滤）。</li>
+     * </ol>
+     * 保留 Diagnostics 约定的「2>&1 + 哨兵」形态（报错信息不丢），只在判定层过滤。
+     */
     private static String section(String tagSpec, int lines) {
-        String[] tries = {
-                "/system/bin/logcat -d -s " + tagSpec,
-                "PATH=$PATH:/system/bin logcat -d -s " + tagSpec,
-                "/system/xbin/logcat -d -s " + tagSpec,
+        // ① Hook 进程落盘的持久日志（NegativeScreenHook.log 双写于此，不受轮转影响）
+        String[] r0 = Diagnostics.suExecPublic(
+                "cat /data/data/" + WidgetPin.PA_PACKAGE + "/files/pickup_pa.log 2>/dev/null | tail -n "
+                        + lines + "; echo " + Diagnostics.PROBE_MARK, 25);
+        if (Diagnostics.suRan(r0) && isUsableLog(Diagnostics.suStdout(r0))) {
+            return Diagnostics.suStdout(r0);
+        }
+
+        // ② logcat 全缓冲（main + system + crash）
+        String[] cmds = {
+                "/system/bin/logcat -b all -d -s " + tagSpec,
+                "PATH=$PATH:/system/bin:/system/xbin logcat -b all -d -s " + tagSpec,
         };
-        String[] ok = null;
-        for (String t : tries) {
-            String[] r = Diagnostics.suExecPublic(t + " 2>&1 | tail -n " + lines
-                    + "; echo " + Diagnostics.PROBE_MARK, 25);
-            if (Diagnostics.suRan(r) && !Diagnostics.suStdout(r).isEmpty()) return Diagnostics.suStdout(r);
-            if (ok == null) ok = r;
+        String[] first = null;
+        for (String cmd : cmds) {
+            String[] r = Diagnostics.suExecPublic(
+                    cmd + " 2>/dev/null | tail -n " + lines + "; echo " + Diagnostics.PROBE_MARK, 25);
+            if (Diagnostics.suRan(r) && isUsableLog(Diagnostics.suStdout(r))) {
+                return Diagnostics.suStdout(r);
+            }
+            if (first == null) first = r;
         }
-        if (ok == null || !Diagnostics.suRan(ok)) {
-            return "(提取失败：root 命令没跑起来 —— " + tail(Diagnostics.suErr(ok), 160) + ")";
+
+        // ③ 老 ROM 兜底：xbin 路径（新系统上的报错文本会被 isUsableLog 过滤）
+        String[] r3 = Diagnostics.suExecPublic(
+                "/system/xbin/logcat -d -s " + tagSpec + " 2>&1 | tail -n " + lines
+                        + "; echo " + Diagnostics.PROBE_MARK, 25);
+        if (Diagnostics.suRan(r3) && isUsableLog(Diagnostics.suStdout(r3))) {
+            return Diagnostics.suStdout(r3);
         }
-        return "(无 " + tagSpec + " 日志——负一屏进程可能还没启动过；先打开一次负一屏/组件库再重新打包)";
+
+        if (first != null && Diagnostics.suRan(first)) {
+            return "(无 " + tagSpec + " 日志——负一屏进程可能还没启动过或日志已轮转；"
+                    + "先打开一次负一屏/组件库再重新打包)";
+        }
+        return "(提取失败：root 命令没跑起来 —— " + tail(Diagnostics.suErr(first), 160) + ")";
+    }
+
+    /** 判定一段输出是不是「有效日志」：非空、像 logcat 行，且不是 shell 报错文本。 */
+    private static boolean isUsableLog(String out) {
+        if (out == null || out.trim().isEmpty()) return false;
+        if (out.contains("inaccessible or not found")
+                || out.contains("No such file or directory")
+                || out.contains("Permission denied")) return false;
+        return out.contains("beginning of") || out.contains(": I/") || out.contains(": W/")
+                || out.contains(": D/") || out.contains(": E/") || out.contains(": V/");
     }
 
     /** SystemProperties 是 SDK 隐藏类，反射读取（同 WidgetPin 的写法）。 */

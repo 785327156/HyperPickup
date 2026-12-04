@@ -176,11 +176,32 @@ public final class UiKit {
     private static final String KEY_PALETTE = "ui_palette";
     private static final String KEY_BLUR = "ui_nav_blur";
 
+    /** 玻璃变体缓存（每套配色 × 深浅算一次）。 */
+    private static final java.util.Map<String, Palette> GLASS_CACHE = new java.util.HashMap<>();
+
+    /** v4.8.0：页面底色半透明化——窗口渐变透出，玻璃卡叠上去有层次。 */
+    static Palette glassify(Palette p, boolean dark) {
+        String key = p.id + (dark ? "#dark" : "#light");
+        Palette g = GLASS_CACHE.get(key);
+        if (g == null) {
+            g = new Palette(p.id, p.name,
+                    alpha(p.bg, dark ? 0.86f : 0.80f),
+                    alpha(p.card, 0.60f), p.cardSoft, p.track,
+                    p.hero, p.heroWarn, p.heroInk, p.heroSubInk,
+                    p.heroWarnInk, p.heroWarnSubInk,
+                    p.accent, p.accentDeep, p.accentInk, p.accentSoft, p.accentTint,
+                    p.label, p.muteBg, p.muteInk, p.navInk, p.chipBg, p.line);
+            GLASS_CACHE.put(key, g);
+        }
+        return g;
+    }
+
     public static Palette palette(Context ctx) {
         String id = prefs(ctx).getString(KEY_PALETTE, MIST.id);
         Palette base = MIST;
         for (Palette p : ALL) if (p.id.equals(id)) { base = p; break; }
-        return isDark(ctx) ? darkOf(base) : base;
+        Palette picked = isDark(ctx) ? darkOf(base) : base;
+        return GLASS ? glassify(picked, isDark(ctx)) : picked;
     }
 
     /** 深色变体缓存（每套配色算一次即可） */
@@ -269,6 +290,20 @@ public final class UiKit {
             OK = 0xFF3E8E5E; OK_SOFT = 0xFFEAF3EC;
             WARN = 0xFFC97F2E; WARN_SOFT = 0xFFFBEEDC;
             DANGER = 0xFFC2543C; DANGER_SOFT = 0xFFFBE7E1;
+        }
+        // v4.8.0：液态玻璃的「透出层」——窗口底改为上下渐变，
+        // 半透明玻璃卡叠在上面才有层次（纯平底色会把玻璃感吃掉）。
+        if (!wallpaper && GLASS) {
+            try {
+                Palette p = palette(a);
+                int top = p.bg;
+                int bot = shade(p.bg, dark ? 1.22f : 0.93f);
+                android.graphics.drawable.GradientDrawable wbg =
+                        new android.graphics.drawable.GradientDrawable(
+                                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                                new int[]{top, bot});
+                a.getWindow().setBackgroundDrawable(wbg);
+            } catch (Throwable ignored) { }
         }
         applySystemBars(a);
     }
@@ -407,6 +442,50 @@ public final class UiKit {
     }
 
     // ================================================================
+    //  iOS 液态玻璃（v4.8.0）
+    // ================================================================
+
+    /**
+     * v4.8.0：全局启用 iOS 液态玻璃视觉——半透明玻璃卡 + 顶部高光渐变 +
+     * 细描边 + 窗口渐变底。与小组件 v4.4.0 的玻璃近似同源，保持内外一致。
+     * 关掉即回退纯色平面卡。
+     */
+    public static final boolean GLASS = true;
+
+    /** 玻璃底色（半透明）：深色下偏冷黑，浅色下偏雾白。 */
+    static int glassFill(Palette p, boolean dark) {
+        return dark ? alpha(p.card, 0.62f) : alpha(0xFFFFFFFF, 0.58f);
+    }
+
+    /** 玻璃高光：顶部的斜向提亮。 */
+    static int glassHi(boolean dark) {
+        return dark ? 0x2EFFFFFF : 0xA6FFFFFF;
+    }
+
+    /** 玻璃描边：一圈极细的亮边。 */
+    static int glassStroke(boolean dark) {
+        return dark ? 0x2EFFFFFF : 0x59FFFFFF;
+    }
+
+    /** 液态玻璃面板：斜向高光渐变 + 半透明底 + 细亮描边。 */
+    public static GradientDrawable glassBg(Context ctx, Palette p, float radiusDp) {
+        boolean dark = isDark(ctx);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{glassHi(dark), glassFill(p, dark)});
+        g.setCornerRadius(dp(ctx, radiusDp));
+        g.setStroke(Math.max(1, dp(ctx, 1f)), glassStroke(dark));
+        return g;
+    }
+
+    /** 颜色明暗缩放（窗口渐变的底部用）。 */
+    static int shade(int color, float f) {
+        int r = Math.min(255, Math.max(0, (int) (Color.red(color) * f)));
+        int g = Math.min(255, Math.max(0, (int) (Color.green(color) * f)));
+        int b = Math.min(255, Math.max(0, (int) (Color.blue(color) * f)));
+        return Color.argb(Color.alpha(color), r, g, b);
+    }
+
+    // ================================================================
     //  组件
     // ================================================================
 
@@ -417,14 +496,20 @@ public final class UiKit {
         return t;
     }
 
-    /** 白卡：圆角 18dp + 轻微高度阴影 + 上下 3dp 内边距（行自带间距） */
+    /** 白卡：圆角 18dp + 上下 3dp 内边距（行自带间距）。
+     *  v4.8.0：GLASS 开启时渲染为 iOS 液态玻璃面板（半透明 + 高光 + 细描边）。 */
     public static LinearLayout card(Context ctx, Palette p) {
         LinearLayout c = new LinearLayout(ctx);
         c.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable g = bg(p.card, ctx, 18);
-        c.setBackground(g);
+        if (GLASS) {
+            c.setBackground(glassBg(ctx, p, 22));
+            c.setElevation(dp(ctx, 0f));
+        } else {
+            GradientDrawable g = bg(p.card, ctx, 18);
+            c.setBackground(g);
+            c.setElevation(dp(ctx, 1.5f));
+        }
         c.setPadding(dp(ctx, 16), dp(ctx, 3), dp(ctx, 16), dp(ctx, 3));
-        c.setElevation(dp(ctx, 1.5f));
         c.setClipToOutline(true);
         return c;
     }
@@ -868,8 +953,13 @@ public final class UiKit {
 
         LinearLayout card = new LinearLayout(a);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(bg(p.card, a, 22));
-        card.setElevation(dp(a, 6));
+        if (GLASS) {
+            card.setBackground(glassBg(a, p, 26));
+            card.setElevation(dp(a, 0f));
+        } else {
+            card.setBackground(bg(p.card, a, 22));
+            card.setElevation(dp(a, 6));
+        }
         card.setPadding(dp(a, 20), dp(a, 18), dp(a, 20), dp(a, 16));
 
         // 标题行（图标 + 标题）

@@ -33,6 +33,31 @@ import java.io.OutputStream;
  */
 public class DonateActivity extends Activity {
 
+    // ==================== 打赏内容在这里改（v4.8.0 集中到一处） ====================
+
+    /** 页面标题 */
+    private static final String DONATE_TITLE = "打赏作者";
+    /** 说明文案（\n 换行） */
+    private static final String DONATE_DESC =
+            "如果这个模块帮你省去了到处找取件码的麻烦，可以考虑请作者喝杯奶茶～\n"
+                    + "支付宝 / 微信扫码皆可，金额随意，心意最重要。\n"
+                    + "打赏纯属自愿，不影响任何功能。";
+    /** 微信收款码：assets 内文件名（把你的收款码图换成这个文件名即可生效） */
+    private static final String QR_WECHAT_ASSET = "donate_wechat.png";
+    /** 支付宝收款码：assets 内文件名 */
+    private static final String QR_ALIPAY_ASSET = "donate_alipay.jpg";
+    private static final String QR_WECHAT_LABEL = "微信";
+    private static final String QR_ALIPAY_LABEL = "支付宝";
+    /** 资产缺失时的占位文案 */
+    private static final String QR_PLACEHOLDER =
+            "收款码待配置\n把你的收款码图放进 app/assets/\n"
+                    + QR_WECHAT_ASSET + "\n" + QR_ALIPAY_ASSET;
+    /** 保存到 Download 的文件名 */
+    private static final String SAVE_NAME_WECHAT = "Hyperpickup_微信收款码.png";
+    private static final String SAVE_NAME_ALIPAY = "Hyperpickup_支付宝收款码.png";
+
+    // ==================== 以上为可编辑内容 ====================
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // v4.0：先定主题再 setContentView，否则会先按浅色建界面
@@ -44,16 +69,14 @@ public class DonateActivity extends Activity {
         root.setBackgroundColor(UiKit.palette(this).bg);
 
         TextView title = new TextView(this);
-        title.setText("打赏作者");
+        title.setText(DONATE_TITLE);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
         title.setTextColor(UiKit.INK);
         title.setTypeface(null, Typeface.BOLD);
         root.addView(title);
 
         TextView desc = new TextView(this);
-        desc.setText("如果这个模块帮你省去了到处找取件码的麻烦，可以考虑请作者喝杯奶茶～\n"
-                + "支付宝 / 微信扫码皆可，金额随意，心意最重要。\n"
-                + "打赏纯属自愿，不影响任何功能。");
+        desc.setText(DONATE_DESC);
         desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         desc.setTextColor(UiKit.INK2);
         desc.setLineSpacing(dp(3), 1.0f);
@@ -65,8 +88,8 @@ public class DonateActivity extends Activity {
         LinearLayout qrRow = new LinearLayout(this);
         qrRow.setOrientation(LinearLayout.HORIZONTAL);
         qrRow.setPadding(0, dp(4), 0, 0);
-        qrRow.addView(qrCard("微信", "donate_wechat.png"), qCardLp());
-        qrRow.addView(qrCard("支付宝", "donate_alipay.jpg"), qCardLp());
+        qrRow.addView(qrCard(QR_WECHAT_LABEL, QR_WECHAT_ASSET), qCardLp());
+        qrRow.addView(qrCard(QR_ALIPAY_LABEL, QR_ALIPAY_ASSET), qCardLp());
         root.addView(qrRow);
 
         TextView hint = new TextView(this);
@@ -122,24 +145,38 @@ public class DonateActivity extends Activity {
         tag.setPadding(0, 0, 0, dp(8));
         card.addView(tag);
 
+        int w = Math.max(dp(120), (getResources().getDisplayMetrics().widthPixels - dp(96)) / 2);
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        box.setLayoutParams(new LinearLayout.LayoutParams(w, w));
+
         ImageView img = new ImageView(this);
         img.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        // 按卡片宽度等比缩放，避免大图撑破布局 / 小图糊掉
-        int w = Math.max(dp(120), (getResources().getDisplayMetrics().widthPixels - dp(96)) / 2);
-        img.setLayoutParams(new LinearLayout.LayoutParams(w, w));
+        img.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        Bitmap bmp = null;
         try {
             InputStream is = getAssets().open(asset);
-            Bitmap bmp = BitmapFactory.decodeStream(is);
+            bmp = BitmapFactory.decodeStream(is);
             is.close();
-            if (bmp != null) {
-                img.setImageBitmap(bmp);
-            } else {
-                img.setBackgroundColor(UiKit.palette(this).cardSoft);
-            }
-        } catch (Throwable t) {
-            img.setBackgroundColor(UiKit.palette(this).cardSoft);
+        } catch (Throwable missing) {
+            bmp = null; // v4.8.0：资产缺失 → 占位卡（上游作者收款码已移至 assets/donate_upstream/ 存档）
         }
-        card.addView(img);
+        if (bmp != null) {
+            img.setImageBitmap(bmp);
+        } else {
+            img.setBackgroundColor(UiKit.palette(this).cardSoft);
+            TextView ph = new TextView(this);
+            ph.setText(QR_PLACEHOLDER);
+            ph.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            ph.setTextColor(UiKit.INK3);
+            ph.setGravity(Gravity.CENTER);
+            ph.setLineSpacing(dp(2), 1.0f);
+            box.addView(ph, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.MATCH_PARENT));
+        }
+        box.addView(img);
+        card.addView(box);
         return card;
     }
 
@@ -172,8 +209,8 @@ public class DonateActivity extends Activity {
 
     /** 保存两张收款码到 Download（API 29+ 走 MediaStore，无需存储权限） */
     private void saveQrToDownload() {
-        int ok = saveOne("donate_wechat.png", "取件码助手_微信收款码.png");
-        int ok2 = saveOne("donate_alipay.jpg", "取件码助手_支付宝收款码.jpg");
+        int ok = saveOne(QR_WECHAT_ASSET, SAVE_NAME_WECHAT);
+        int ok2 = saveOne(QR_ALIPAY_ASSET, SAVE_NAME_ALIPAY);
         if (ok > 0 && ok2 > 0) {
             toast("已保存到 Download 目录\n（打赏随意，心意最重要）");
         } else if (ok + ok2 > 0) {
@@ -186,7 +223,9 @@ public class DonateActivity extends Activity {
     /** 保存单张资源图到 Download，返回 1 成功 / 0 失败 */
     private int saveOne(String asset, String name) {
         try {
-            InputStream is = getAssets().open(asset);
+            InputStream is;
+            try { is = getAssets().open(asset); }
+            catch (Throwable missing) { return 0; } // v4.8.0：资产缺失 → 不写（占位状态）
             Bitmap bmp = BitmapFactory.decodeStream(is);
             is.close();
             if (bmp == null) return 0;

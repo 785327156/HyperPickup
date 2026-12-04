@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit;
  * 常驻 root 通道（v4.0.3）。
  *
  * <p><b>要解决的问题</b>：Magisk 的 {@code su} 每被调用一次，就会弹一次
- * 「取件码助手已被授予超级用户权限」。本模块抓到一个取件码就要写一次小米笔记待办
+ * 「Hyperpickup已被授予超级用户权限」。本模块抓到一个取件码就要写一次小米笔记待办
  * （{@link TodoWriter#handle} → {@code runSqlForOutput} → {@code su}），
  * 于是用户看到的就是「时不时弹一次」——因为取件短信本身就不常有。
  *
@@ -52,7 +52,9 @@ public final class RootShell {
      * 而一次性 su 的老路径一直带着 -M，所以两者行为必须一致。
      */
     private static final String[] SU_BINS = {
-            "su", "/product/bin/su", "/system/bin/su", "/sbin/su", "/su/bin/su"
+            "su", "/product/bin/su", "/system/bin/su", "/sbin/su", "/su/bin/su",
+            // v4.8.0：补 KernelSU / APatch（跨机型、跨 root 方案适配）
+            "/data/adb/ksu/bin/su", "/data/adb/ap/bin/su", "/data/adb/magisk/su"
     };
 
     private static final long READ_POLL_MS = 30;

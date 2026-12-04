@@ -269,14 +269,11 @@ public class WidgetSettingsActivity extends Activity {
             box.addView(negativeScreen, paLp);
 
             TextView paNote = UiKit.text(this,
-                    "打开负一屏组件库后，选择“取件码助手”，再点“添加到负一屏”。\n"
-                            + "小米智能助手（负一屏）实测基线：" + WidgetPin.PA_TESTED_VERSION_NAME
-                            + "（" + WidgetPin.PA_TESTED_ROM + "）；"
-                            + "v4.6.0 起按运行时特征做跨版本通用适配。\n"
-                            + "当前安装：" + (WidgetPin.paVersionName(this) == null
-                            ? "未安装/不可读"
-                            : WidgetPin.paVersionName(this)
-                            + (WidgetPin.paVersionTested(this) ? "（已实测）" : "（未实测 · 通用适配已启用）")),
+                    "打开负一屏组件库 → 选「Hyperpickup」→ 添加。\n"
+                            + "实测基线 " + WidgetPin.PA_TESTED_VERSION_NAME
+                            + " · 当前 " + (WidgetPin.paVersionName(this) == null
+                            ? "未安装" : WidgetPin.paVersionName(this)
+                            + (WidgetPin.paVersionTested(this) ? "（已实测）" : "（未实测 · 通用适配）")),
                     12f, P.muteInk);
             paNote.setLineSpacing(dp(3), 1f);
             LinearLayout.LayoutParams paNoteLp = new LinearLayout.LayoutParams(
@@ -300,8 +297,7 @@ public class WidgetSettingsActivity extends Activity {
             box.addView(logPack, lpLp);
 
             TextView logPackNote = UiKit.text(this,
-                    "适配不上其它版本的智能助手时点这里：会打包 PickupNegative / PICKUPDEBUG 日志、"
-                            + "智能助手版本与机型信息，生成 txt 并拉起分享，发到 GitHub Issue 即可。",
+                    "其它版本适配不上时点这里：一键打包适配日志发到 Issue。",
                     12f, P.muteInk);
             logPackNote.setLineSpacing(dp(3), 1f);
             LinearLayout.LayoutParams lpnLp = new LinearLayout.LayoutParams(
@@ -1379,7 +1375,7 @@ public class WidgetSettingsActivity extends Activity {
         if (a11yEnabled()) {
             // 已经开了、只是服务还没读到桌面：这时候再引导去开权限只会让人困惑
             UiKit.dialog(this, P, R.drawable.ic_pin, "已经开启，还差一步",
-                    "「取件码助手 - 桌面位置读取」是开着的，但刚才桌面被这个页面盖住，"
+                    "「Hyperpickup - 桌面位置读取」是开着的，但刚才桌面被这个页面盖住，"
                             + "服务读不到它。\n\n"
                             + "回桌面看一眼再回来（或点右上角「重新校准」前先回一次桌面），"
                             + "预览就会按实际位置对齐。",
@@ -1390,7 +1386,7 @@ public class WidgetSettingsActivity extends Activity {
 
         UiKit.dialog(this, P, R.drawable.ic_pin, "让预览和桌面完全对齐",
                 "现在的位置是按桌面网格估算的，可能偏几十像素。\n\n"
-                        + "「取件码助手 - 桌面位置读取」是系统的无障碍服务，只读桌面窗口里"
+                        + "「Hyperpickup - 桌面位置读取」是系统的无障碍服务，只读桌面窗口里"
                         + "我们自己这个组件的位置和尺寸，不读其它应用的内容，也不替你执行任何操作。\n\n"
                         + "开启后按桌面实际位置对齐；不开启也能用 —— 已经存下的网格参数仍然有效，"
                         + "但换主题、改桌面网格之后会失准。",

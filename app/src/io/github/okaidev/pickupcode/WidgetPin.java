@@ -47,7 +47,7 @@ public final class WidgetPin {
      * MIUI 的「应用权限」页。
      *
      * <p>真机实测：`am start -a miui.intent.action.APP_PERM_EDITOR --es extra_pkgname <pkg>`
-     * 直达「取件码助手」的权限列表 →「其他权限」→「设置相关」里就有「桌面快捷方式」。
+     * 直达「Hyperpickup」的权限列表 →「其他权限」→「设置相关」里就有「桌面快捷方式」。
      * 比让用户自己从设置里翻快得多。
      */
     private static final String ACTION_MIUI_PERM_EDITOR = "miui.intent.action.APP_PERM_EDITOR";
@@ -179,30 +179,60 @@ public final class WidgetPin {
                             + "如添加失败或显示异常，请到 GitHub Issue 反馈并附 logcat 过滤 PickupNegative 的日志。",
                     Toast.LENGTH_LONG).show();
         }
+        // v4.8.0 机型适配：不同机型/PA 版本的 Picker 入口 Activity 与路由可能不同，
+        // 按成功率依次尝试三级回退，任何一级成功即止：
+        //   ① 显式 Activity + widget://picker/detail 路由（实测机型验证过）
+        //   ② 同路由但不指定 Activity（交给系统解析，适配 PA 内部 Activity 改名）
+        //   ③ 打开智能助手主界面，引导用户从负一屏右上角「+」手动添加
+        Intent base = new Intent(Intent.ACTION_VIEW, new Uri.Builder()
+                .scheme("widget")
+                .authority("picker")
+                .path("/detail")
+                .appendQueryParameter("type", "3")
+                .appendQueryParameter("packageName", "io.github.okaidev.pickupcode")
+                .appendQueryParameter("appName", "Hyperpickup")
+                .appendQueryParameter("widgetName", "io.github.okaidev.pickupcode.PickupWidgetProvider")
+                .appendQueryParameter("implUniqueCode", "pickup_widget")
+                .appendQueryParameter("openSource", "3")
+                .build());
+        base.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+
+        // ① 显式 Activity（实测机型路径）
         try {
-            // 直接走 PA 自己已使用的 widget://picker/detail 路由，避免只打开 Picker 首页
-            // 时落到空白推荐页；type=3 表示标准 AppWidget 详情。
-            Uri detailUri = new Uri.Builder()
-                    .scheme("widget")
-                    .authority("picker")
-                    .path("/detail")
-                    .appendQueryParameter("type", "3")
-                    .appendQueryParameter("packageName", "io.github.okaidev.pickupcode")
-                    .appendQueryParameter("appName", "取件码助手")
-                    .appendQueryParameter("widgetName", "io.github.okaidev.pickupcode.PickupWidgetProvider")
-                    .appendQueryParameter("implUniqueCode", "pickup_widget")
-                    .appendQueryParameter("openSource", "3")
-                    .build();
-            Intent intent = new Intent(Intent.ACTION_VIEW, detailUri);
-            intent.setClassName(PA_PACKAGE,
+            Intent i1 = new Intent(base);
+            i1.setClassName(PA_PACKAGE,
                     PA_PACKAGE + ".picker.business.home.pages.PickerHomeActivity");
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            activity.startActivity(intent);
-            Toast.makeText(activity, "正在打开取件码助手负一屏组件详情…", Toast.LENGTH_LONG).show();
-        } catch (Throwable t) {
-            Log.w(TAG, "open negative-screen picker failed", t);
-            Toast.makeText(activity, "未能打开负一屏组件库，请从负一屏右上角“+”添加", Toast.LENGTH_LONG).show();
+            activity.startActivity(i1);
+            Toast.makeText(activity, "正在打开Hyperpickup负一屏组件详情…", Toast.LENGTH_LONG).show();
+            return;
+        } catch (Throwable t1) {
+            Log.w(TAG, "picker explicit activity failed", t1);
         }
+
+        // ② 隐式路由（不指定 Activity，交给 PA 自行解析）
+        try {
+            activity.startActivity(new Intent(base));
+            Toast.makeText(activity, "正在打开负一屏组件库…", Toast.LENGTH_LONG).show();
+            return;
+        } catch (Throwable t2) {
+            Log.w(TAG, "picker implicit route failed", t2);
+        }
+
+        // ③ 打开智能助手主界面 + 手动引导
+        try {
+            Intent pa = activity.getPackageManager().getLaunchIntentForPackage(PA_PACKAGE);
+            if (pa != null) {
+                pa.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                activity.startActivity(pa);
+                Toast.makeText(activity,
+                        "已打开小米智能助手\n请进负一屏 → 右上角「+」→ 全部应用 → Hyperpickup 手动添加",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+        } catch (Throwable t3) {
+            Log.w(TAG, "picker launch pa failed", t3);
+        }
+        Toast.makeText(activity, "未能打开负一屏组件库，请从负一屏右上角“+”添加", Toast.LENGTH_LONG).show();
     }
 
     /**
@@ -389,7 +419,7 @@ public final class WidgetPin {
                 + "　　　　（HyperOS 默认关闭；关着时系统会静默丢弃添加请求）\n"
                 + "第 2 步：回到桌面，双指捏合 → 点「添加小部件」\n"
                 + "第 3 步：点右上角搜索，输入「安卓小部件」；或下拉到列表底部点它 →\n"
-                + "　　　　找到「取件码助手」，长按拖到桌面\n\n"
+                + "　　　　找到「Hyperpickup」，长按拖到桌面\n\n"
                 + "负一屏只接受小米官方小部件，安卓小部件放不进去（系统限制）；\n"
                 + "放到桌面第 1 页最接近。";
 

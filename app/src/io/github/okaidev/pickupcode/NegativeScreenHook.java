@@ -34,7 +34,7 @@ final class NegativeScreenHook {
     /** PA 详情卡预览图 URL（Glide 走 PA 进程加载，authority 需指向本应用资源）。 */
     private static final String PREVIEW_URL =
             "android.resource://" + SELF + "/drawable/widget_preview";
-    private static final String APP_NAME = "取件码助手";
+    private static final String APP_NAME = "Hyperpickup";
 
     /** PA 稳定类：详情页宿主（版本间同名）。 */
     private static final String CLS_PICKER_HOME = PA + ".picker.business.home.pages.PickerHomeActivity";
@@ -559,5 +559,37 @@ final class NegativeScreenHook {
         catch (Throwable t) { return null; }
     }
 
-    private static void log(String msg) { Log.i(TAG, msg); }
+    /** Hook 日志双写：logcat（tag=PickupNegative）+ 智能助手私有目录落盘（跨版本反馈用）。 */
+    private static void log(String msg) {
+        Log.i(TAG, msg);
+        appendFile(msg);
+    }
+
+    /**
+     * 落盘到 PA 私有目录 files/pickup_pa.log（v4.8.0）。
+     *
+     * <p>logcat 的 main 缓冲只有 2 MiB，PA 业务日志极多，适配排查所需的
+     * PaCompat 扫描 / Hook 安装日志很容易被轮转冲掉——App 端「打包负一屏适配日志」
+     * 改为优先 root 读取这份落盘文件，不再受 logcat 缓冲限制。
+     * 单文件封顶 256 KiB：超限滚动为 pickup_pa.log.old（只保留一代）。
+     * 调用早于 Application 创建时（install start）静默跳过。
+     */
+    private static void appendFile(String msg) {
+        try {
+            Context ctx = android.app.AndroidAppHelper.currentApplication();
+            if (ctx == null) return;
+            java.io.File f = new java.io.File(ctx.getFilesDir(), "pickup_pa.log");
+            if (f.exists() && f.length() > 256 * 1024) {
+                java.io.File old = new java.io.File(ctx.getFilesDir(), "pickup_pa.log.old");
+                if (old.exists()) old.delete();
+                f.renameTo(old);
+            }
+            java.text.SimpleDateFormat fmt =
+                    new java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.CHINA);
+            try (java.io.FileWriter w = new java.io.FileWriter(f, true)) {
+                w.append(fmt.format(new java.util.Date())).append(' ')
+                        .append(msg).append('\n');
+            }
+        } catch (Throwable ignored) { }
+    }
 }
