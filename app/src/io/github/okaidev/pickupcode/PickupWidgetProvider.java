@@ -35,9 +35,11 @@ import java.util.List;
  *  - <b>行数由组件高度决定</b>（v4.0.2）：组件可以被用户拉到很大，
  *    所以不再设固定条数上限——用户原话「最多可显示条数不应该有太明显的限制框架，
  *    我们只需要根据小组件的实际大小来展示就可以了」。
- *  - <b>动作不跳转</b>（v4.0.1）：打勾 / 复制走广播（BroadcastReceiver），
+ *  - <b>动作不跳转</b>（v4.0.1）：打勾走广播（BroadcastReceiver），
  *    不再启动 Activity——在小组件上操作就不该把 App 拉到前台。
- *    点击其它区域（标题、件数、查看全部、空白）才打开 App。
+ *    点击其它区域（标题、件数、空白）才打开 App。
+ *  - <b>点码不复制</b>（v4.5.0）：点击取件码 / 地点不再写剪贴板，
+ *    避免在桌面上误触就改掉剪贴板内容；复制请到 App 内用「复制」按钮。
  *  - <b>补位动画</b>（v4.0.1）：取完一条后，下面的内容要「顶上来」。
  *    RemoteViews 没有真正的列表 item 动画，这里用 setFloat 驱动
  *    alpha + translationY 做位移淡入——效果接近，且不依赖 ListView。
@@ -47,7 +49,6 @@ import java.util.List;
  */
 public class PickupWidgetProvider extends AppWidgetProvider {
 
-    static final String ACTION_COPY = "io.github.okaidev.pickupcode.widget.COPY";
     static final String ACTION_DONE = "io.github.okaidev.pickupcode.widget.DONE";
     static final String EXTRA_ID = "record_id";
 
@@ -742,9 +743,13 @@ public class PickupWidgetProvider extends AppWidgetProvider {
                 rv.setViewVisibility(DONE_IDS[i], View.INVISIBLE);
                 rv.setOnClickPendingIntent(DONE_IDS[i], null);
             }
-            // 点击取件码 / 地点：复制到剪贴板，同样不跳转。
-            rv.setOnClickPendingIntent(CODE_IDS[i], copyAction(context, record.id));
-            rv.setOnClickPendingIntent(PLACE_IDS[i], copyAction(context, record.id));
+            // v4.5.0：点击取件码 / 地点不再复制到剪贴板。
+            // 用户原话：「去除点击取件码后复制取件码的功能」——
+            // 桌面上点一下就静默改剪贴板，很容易打断手头正在输的内容。
+            // 这里把点击清空（setOnClickPendingIntent(id, null)），
+            // 取件码仍完整显示，需要复制时去 App 里用显式的「复制」按钮。
+            rv.setOnClickPendingIntent(CODE_IDS[i], null);
+            rv.setOnClickPendingIntent(PLACE_IDS[i], null);
         }
 
         // v4.0.2 第三轮：底部「查看全部」已去掉。
@@ -848,11 +853,6 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         return broadcast(context, ACTION_DONE, recordId, 2);
     }
 
-    /** 点击取件码：复制。广播（不启动界面）。 */
-    private static PendingIntent copyAction(Context context, long recordId) {
-        return broadcast(context, ACTION_COPY, recordId, 1);
-    }
-
     private static PendingIntent broadcast(Context context, String action, long recordId, int kind) {
         Intent intent = new Intent(context, WidgetActionReceiver.class);
         intent.setAction(action);
@@ -882,31 +882,10 @@ public class PickupWidgetProvider extends AppWidgetProvider {
 
             PickupRepository.get(app).getByIdAsync(id, record -> {
                 if (record == null) return;
-                if (ACTION_COPY.equals(action)) {
-                    copy(app, record.code);
-                    return;
-                }
                 if (ACTION_DONE.equals(action)) {
                     markDone(app, record);
                 }
             });
-        }
-
-        private void copy(Context app, String code) {
-            try {
-                android.content.ClipboardManager cm =
-                        (android.content.ClipboardManager)
-                                app.getSystemService(Context.CLIPBOARD_SERVICE);
-                if (cm != null) {
-                    cm.setPrimaryClip(android.content.ClipData.newPlainText("pickupcode", code));
-                }
-                // 后台广播里弹 Toast 需要主线程 Handler
-                MAIN.post(() -> android.widget.Toast.makeText(app,
-                        "已复制取件码：" + code,
-                        android.widget.Toast.LENGTH_SHORT).show());
-            } catch (Throwable t) {
-                Log.w(TAG, "widget copy failed: " + t);
-            }
         }
 
         private void markDone(Context app, PickupRecord record) {

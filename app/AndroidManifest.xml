@@ -188,7 +188,6 @@
             android:name=".PickupWidgetProvider$WidgetActionReceiver"
             android:exported="false">
             <intent-filter>
-                <action android:name="io.github.okaidev.pickupcode.widget.COPY" />
                 <action android:name="io.github.okaidev.pickupcode.widget.DONE" />
             </intent-filter>
         </receiver>

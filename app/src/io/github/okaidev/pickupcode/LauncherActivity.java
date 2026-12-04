@@ -1343,18 +1343,10 @@ public class LauncherActivity extends Activity {
         }));
         row.addView(done);
 
-        row.setOnClickListener(v -> copyPickupCode(record.code));
+        // v4.5.0：点整行不再复制取件码（用户要求去掉隐式复制）。
+        // 首页这行只有「✓ 取件」一个动作，其余区域点了不做事，避免误触改剪贴板。
+        // 需要复制时进「取件记录」列表，用显式的「复制」按钮。
         return row;
-    }
-
-    private void copyPickupCode(String code) {
-        try {
-            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(ClipData.newPlainText("pickupcode", code));
-            Toast.makeText(this, "已复制：" + code, Toast.LENGTH_SHORT).show();
-        } catch (Throwable t) {
-            Toast.makeText(this, "复制失败", Toast.LENGTH_SHORT).show();
-        }
     }
 
     private void openPickupList() {
@@ -2308,7 +2300,7 @@ public class LauncherActivity extends Activity {
                         + "   「笔记」和「Android 系统」可勾可不勾（后者与「系统框架」重复）\n\n"
                         + "2. 收到取件短信后自动保存：系统待办里一码一条、新码置顶，\n"
                         + "   App 内「待取件」同步出现，桌面小组件跟着刷新\n\n"
-                        + "3. 通知可点击复制取件码；通知上「已取件」可一键勾选\n\n"
+                        + "3. 点通知可直接打开待办；通知上「已取件」可一键勾选\n\n"
                         + "4. 需要 root（Magisk / KernelSU）授权一次；\n"
                         + "   sqlite3 缺失时首页会出现「一键部署」按钮\n\n"
                         + "5. 首次使用可点首页的「一键链路测试」验证整条链路\n\n"

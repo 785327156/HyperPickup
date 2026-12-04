@@ -14,7 +14,7 @@ import java.util.List;
 
 /**
  * 通知（平台 API，无 androidx 依赖）：
- * 写入待办后弹通知；点击 = 复制取件码到剪贴板 + 打开目标待办 App
+ * 写入待办后弹通知；点击 = 打开目标待办 App（v4.5.0 起不再复制到剪贴板）
  * （v2.7.0：小米笔记 / ColorOS 日历 / ColorOS 便签，由 NotesBackend 当前后端决定）。
  */
 public class Notifier {
@@ -84,7 +84,7 @@ public class Notifier {
                 if (code == null || code.trim().isEmpty()) continue;
 
                 String text = titleExtra == null || titleExtra.isEmpty()
-                        ? "点击复制并查看待办" : titleExtra + " · 点击复制";
+                        ? "点击查看待办" : titleExtra + " · 点击查看待办";
                 String channel = i == 0 ? CHANNEL_ID : CHANNEL_QUIET;
 
                 Intent open = new Intent(ctx, NotificationActionActivity.class);

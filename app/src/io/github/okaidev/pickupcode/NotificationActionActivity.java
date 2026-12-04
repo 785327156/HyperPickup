@@ -2,9 +2,6 @@ package io.github.okaidev.pickupcode;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Toast;
@@ -17,7 +14,7 @@ import android.widget.Toast;
  *
  * 现在：
  *  - 本 Activity exported=false，只能由本 App 的 PendingIntent 启动；
- *  - copy：前台剪贴板 + 打开目标待办 App；
+ *  - copy（v4.5.0 起只打开，不再写剪贴板）：点通知只是打开目标待办 App 看码；
  *  - done：校验码形 → 后台执行标记 → 提示结果 → 打开目标 App；
  *  - LauncherActivity 不再读取这两个 extra。
  */
@@ -44,14 +41,14 @@ public class NotificationActionActivity extends Activity {
         finish();
     }
 
+    /**
+     * 点通知本体：只打开目标待办 App，**不再复制到剪贴板**。
+     *
+     * <p>v4.5.0（用户要求「去除点击取件码后复制取件码的功能」）：
+     * 通知弹出来就改剪贴板，很容易把用户正在输入的内容冲掉；
+     * 需要复制时，到 App 的取件记录里用「复制」按钮。
+     */
     private void handleCopy(String codes) {
-        try {
-            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(ClipData.newPlainText("pickupcode", codes));
-            Toast.makeText(this, "已复制取件码：" + codes, Toast.LENGTH_LONG).show();
-        } catch (Throwable t) {
-            Toast.makeText(this, "复制失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
-        }
         openTarget();
         finish();
     }

@@ -551,7 +551,7 @@ public class PickupListActivity extends Activity {
         final LinearLayout detail = new LinearLayout(this);
         detail.setOrientation(LinearLayout.VERTICAL);
         detail.setVisibility(View.GONE);
-        // 吞掉详情区里的点击，别冒泡到卡片的「复制取件码」
+        // 吞掉详情区里的点击，别冒泡到卡片
         detail.setOnClickListener(v -> { });
 
         LinearLayout actions = new LinearLayout(this);
@@ -588,7 +588,9 @@ public class PickupListActivity extends Activity {
         col.addView(actions);
         col.addView(detail);
 
-        card.setOnClickListener(v -> copy(record.code));
+        // v4.5.0：点整张卡片不再复制取件码（用户要求去掉隐式复制）。
+        // 显式的「复制」按钮仍在，复制要走那个明确的入口。
+        card.setOnClickListener(v -> { });
         return card;
     }
 
