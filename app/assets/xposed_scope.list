@@ -1,0 +1,9 @@
+# LSPosed 推荐作用域（模块安装后「推荐应用」标签读取此文件）
+# system = 系统框架；其它一行一个包名
+system
+com.android.phone
+com.miui.home
+com.miui.personalassistant
+com.android.mms
+com.hihonor.mms
+com.android.providers.telephony

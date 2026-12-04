@@ -7,7 +7,9 @@
 > 规则兼容性闸门，如 `403`）。**不做推导**：改一处忘另一处的坑已经踩过，别再加规则。
 > 详见 [docs/VERSION-MAP.md](docs/VERSION-MAP.md)。
 
-**版本索引**：[0.4.1](#041---2026-12-04--模块描述) ·
+**版本索引**：[0.4.3](#043---2026-12-05--智能助手推荐作用域修复) ·
+[0.4.2](#042---2026-12-04--lsposed-推荐作用域) ·
+[0.4.1](#041---2026-12-04--模块描述) ·
 [0.4.0](#040---2026-12-04--极简首页--miuix-主题--自动适配机型) ·
 [0.3.1](#031---2026-12-04--规则校验重试) ·
 [0.3.0](#030---2026-12-04--三状态--货架排序--功能名直白化) ·
@@ -30,6 +32,19 @@
 4.0.4 ·
 4.0.3 ·
 4.0.2（2026-10-31）· 4.0.1（2026-10-31）· 4.0.0（2026-10-30）· 3.1.1（2026-10-17）· 3.1.0（2026-10-04）
+
+## [0.4.3] - 2026-12-05 · 智能助手推荐作用域修复
+
+- 根因：本模块是 legacy 模块（`assets/xposed_init` + `xposedminversion`，无 `META-INF/xposed/java_init.list`），LSPosed `InstalledModule.getScopeList()` 对 legacy 模块读 Manifest `xposedscope` → `@array/xposed_scope`；`META-INF/xposed/scope.list` 只在 modern 分支生效。
+- 修复：`app/res/values/arrays.xml` 的 `xposed_scope` 数组补入 `com.miui.personalassistant`。
+- 0.4.2 新增的 `assets/xposed_scope.list` 对推荐判定不生效，保留为说明性副本。
+- 版本 0.4.3 / 518。
+
+## [0.4.2] - 2026-12-04 · LSPosed 推荐作用域
+
+- 核实智能助手（`com.miui.personalassistant`）已在 `META-INF/xposed/scope.list`（LSPosed 实际读取的声明文件）中，无需改动即可进入推荐作用域。
+- `assets/xposed_scope.list` 为兼容性冗余副本，内容与标准声明一致；反编译 LSPosed manager 确认 `ModuleUtil.InstalledModule.getScopeList()` 只读 `META-INF/xposed/scope.list`，该副本不参与推荐判定。
+- 结论：本版本不新增功能，仅校正文档描述；若界面仍未显示「推荐应用」标签，原因是 LSPosed 管理器进程缓存未刷新，重启管理器或设备后生效。
 
 ## [0.4.1] - 2026-12-04 · 模块描述
 

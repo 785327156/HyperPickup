@@ -16,6 +16,8 @@
         <item>com.android.mms</item>
         <!-- v4.1.0：桌面进程里读小组件真实像素矩形，用于预览 1:1 对齐 -->
         <item>com.miui.home</item>
+        <!-- v0.4.3：智能助手（负一屏）组件库注入与 Provider 校验放行 -->
+        <item>com.miui.personalassistant</item>
         <item>com.hihonor.mms</item>
         <item>com.android.providers.telephony</item>
     </string-array>
