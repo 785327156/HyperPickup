@@ -41,7 +41,7 @@
     </queries>
 
     <application
-        android:label="取件码助手"
+        android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:supportsRtl="true">
