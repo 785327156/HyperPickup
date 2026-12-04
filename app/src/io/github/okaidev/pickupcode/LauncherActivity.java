@@ -65,7 +65,7 @@ public class LauncherActivity extends Activity {
     private static final String NOTI_SCOPE_TOAST =
             "开关虽已打开，但 LSPosed 作用域没勾「系统框架」，\n"
             + "这种状态下通知取件【不会生效】。\n"
-            + "请到：LSPosed → 模块 → Hyperpickup → 作用域勾选「系统框架」\n"
+            + "请到：LSPosed → 模块 → HyperPickup → 作用域勾选「系统框架」\n"
             + "（置顶、带推荐标记那一项；旧版叫「Android 系统」），再重启手机。";
     /** 作用域校验节流窗口：同一次打开里 onResume 可能连着触发多次，不必每次都 su+sqlite3 */
     private static final long NOTI_SCOPE_CHECK_INTERVAL = 60_000L;
@@ -280,7 +280,7 @@ public class LauncherActivity extends Activity {
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        headerTitle = UiKit.text(this, "Hyperpickup", 26f, UiKit.INK);
+        headerTitle = UiKit.text(this, "HyperPickup", 26f, UiKit.INK);
         headerTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         titleRow.addView(headerTitle, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -401,7 +401,7 @@ public class LauncherActivity extends Activity {
         root.setPadding(dp(24), dp(28), dp(24), dp(28));
 
         // 品牌区
-        TextView brand = UiKit.text(this, "Hyperpickup", 26f, P.navInk);
+        TextView brand = UiKit.text(this, "HyperPickup", 26f, P.navInk);
         brand.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         root.addView(brand);
 
@@ -574,8 +574,8 @@ public class LauncherActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         // 4.1：Tab 名「应用」→「来源」（页面内容是"哪些 App 的通知会被读取"，
         // 叫「应用」容易与「写入目标 App」混淆）
-        String[] titles = { "Hyperpickup", "通知提取", "高级规则", "设置" };
-        headerTitle.setText(simpleMode ? "Hyperpickup" : titles[index]);
+        String[] titles = { "HyperPickup", "通知提取", "高级规则", "设置" };
+        headerTitle.setText(simpleMode ? "HyperPickup" : titles[index]);
         headerSub.setText(headerSubtitle(simpleMode ? 0 : index));
 
         if (simpleMode) return;
@@ -843,7 +843,7 @@ public class LauncherActivity extends Activity {
         }
         Toast.makeText(this,
                 "没找到 LSPosed 管理器入口——从 LSPosed 的通知或快捷方式打开，"
-                        + "再进「模块 → Hyperpickup → 作用域」",
+                        + "再进「模块 → HyperPickup → 作用域」",
                 Toast.LENGTH_LONG).show();
     }
 
@@ -2847,7 +2847,7 @@ public class LauncherActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.VERTICAL);
 
-        TextView ver = UiKit.text(this, "Hyperpickup " + appVersionLabel(), 15.5f, UiKit.INK);
+        TextView ver = UiKit.text(this, "HyperPickup " + appVersionLabel(), 15.5f, UiKit.INK);
         ver.setTypeface(null, Typeface.BOLD);
         head.addView(ver);
 
@@ -3996,7 +3996,7 @@ public class LauncherActivity extends Activity {
     /** 打开本仓库的 Issue 新建页（派生版统一反馈入口）。 */
     private void openFeedbackIssues() {
         try {
-            openUrl(ISSUES_URL + "/new?title=" + Uri.encode("【反馈】Hyperpickup " + appVersionLabel()));
+            openUrl(ISSUES_URL + "/new?title=" + Uri.encode("【反馈】HyperPickup " + appVersionLabel()));
         } catch (Throwable t) {
             openUrl(ISSUES_URL);
         }
@@ -4173,7 +4173,7 @@ public class LauncherActivity extends Activity {
                         : "（勾 3 项即可；写入目标 App 无需勾选）";
                 showTroubleshootDialog(
                         "【第 1 步：让模块生效】\n\n"
-                        + "1. 打开 LSPosed 管理器 → 模块 → Hyperpickup\n"
+                        + "1. 打开 LSPosed 管理器 → 模块 → HyperPickup\n"
                         + "2. 打开「启用模块」开关\n"
                         + "3. 勾选作用域：必须包含「Android 系统」，再加 电话、短信" + backendHint + "\n"
                         + "4. 重启手机（必须）\n"
@@ -4184,7 +4184,7 @@ public class LauncherActivity extends Activity {
                 showTroubleshootDialog(
                         "【第 2 步：把 root 授权给本模块】\n\n"
                         + "注入已成功 ✓，但 root 授权还没通过（体检红色叉的原因）。\n\n"
-                        + "1. 打开 Magisk → 超级用户 → 找到「Hyperpickup」→ 打开开关\n"
+                        + "1. 打开 Magisk → 超级用户 → 找到「HyperPickup」→ 打开开关\n"
                         + "   （列表里没有的话：点一次本页任意按钮触发授权弹窗，弹窗选【允许】并勾选\"不再询问\"）\n"
                         + "2. 授权后关掉本弹窗，页面会自动重新核查 → 再点「排查问题」继续",
                         "打开 Magisk", "com.topjohnwu.magisk");

@@ -30,9 +30,9 @@ package io.github.okaidev.pickupcode;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 480;
+    static final int CURRENT_CODE = 490;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V4.8.0";
+    static final String CURRENT_VERSION = "V0.0.1";
 
     static final String REPO_URL = "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber";
 
@@ -53,9 +53,9 @@ final class ReleaseNotes {
     /**
      * 每条 = { 关键标题, 说明 }。标题单独放大加粗，说明保持正文。
      *
-     * <p>当前版本 V4.8.0 的要点（随开发进度持续追加，发版前统一排版）：
+     * <p>当前版本 V0.0.1 的要点（随开发进度持续追加，发版前统一排版；HyperPickup 起用 0.x.y 版本线）：
      * <ol>
-     *   <li>更名 Hyperpickup —— App / 仓库更名，主题改 iOS 液态玻璃；</li>
+     *   <li>更名 HyperPickup —— App / 仓库更名，主题改 iOS 液态玻璃；</li>
      *   <li>界面精简 —— 设置页首屏只留基础设置；</li>
      *   <li>日志修复 + 打包 —— Hook 日志落盘，适配日志一键导出；</li>
      *   <li>机型适配 —— root 路径补全、负一屏入口三级回退；</li>
@@ -70,7 +70,7 @@ final class ReleaseNotes {
      * 「更新日志」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
-            { "更名 Hyperpickup", "App 与仓库更名为 Hyperpickup；界面全面改为 iOS 液态玻璃风格" },
+            { "更名 HyperPickup", "App 与仓库更名为 HyperPickup；界面全面改为 iOS 液态玻璃风格" },
             { "界面精简", "设置页首屏只留「基础设置」；打赏 / 反馈移入「关于」组" },
             { "日志打包修复", "负一屏适配日志不再返回 shell 报错文本；Hook 日志落盘持久化，打包信息更全" },
             { "机型适配加固", "root 方案路径补全（KernelSU / APatch / Magisk）；负一屏入口三级回退，适配不同机型的智能助手" },

@@ -226,7 +226,7 @@ public class Diagnostics {
      * 轻量体检：<b>完全不调用 su</b>。
      *
      * <p>v4.0.1 新增。起因：Magisk 的 su 每次被调用都会弹一次
-     * 「Hyperpickup已授予超级用户权限」——而原先 App 一启动就体检一次，
+     * 「HyperPickup已授予超级用户权限」——而原先 App 一启动就体检一次，
      * 于是用户每次打开 App 都要看一次那个框。用户反馈「这信息没有价值、没有意义，
      * 因为我本身都已经一切正常了」。
      *
@@ -356,14 +356,14 @@ public class Diagnostics {
             // 否则用户会以为自己没勾作用域，反复折腾（真机上已出现过这种误报）
             return new Check("LSPosed 作用域", false,
                     "无法自动核对（" + st.detail + "）。\n"
-                            + "这不代表配置有问题——请手动确认一次：LSPosed / Vector → 模块 → Hyperpickup →"
+                            + "这不代表配置有问题——请手动确认一次：LSPosed / Vector → 模块 → HyperPickup →"
                             + " 作用域已勾选「系统框架」（旧版叫「Android 系统」）+ 电话 + 短信"
                             + " + 电话和短信存储（com.android.providers.telephony）。\n"
                             + "核对无误即可忽略本项。");
         }
         if (!st.moduleEnabled) {
             return new Check("LSPosed 作用域", false,
-                    "模块在 LSPosed 中未启用 → LSPosed 管理器 → 模块 → 勾选「Hyperpickup」，然后重启手机");
+                    "模块在 LSPosed 中未启用 → LSPosed 管理器 → 模块 → 勾选「HyperPickup」，然后重启手机");
         }
         if (st.missingScope == null) {
             // v4.1.0：不再说 system 无效——LSPosed 2.x 里它就是系统框架。
@@ -382,7 +382,7 @@ public class Diagnostics {
         }
         return new Check("LSPosed 作用域", false,
                 "缺少必需作用域：" + st.missingScope
-                        + " → LSPosed 管理器 → 模块 → Hyperpickup → 作用域补勾后【重启手机】；"
+                        + " → LSPosed 管理器 → 模块 → HyperPickup → 作用域补勾后【重启手机】；"
                         + (missFramework
                             // v4.1.0：LSPosed 2.x 把框架记作 system（置顶、带推荐标记），
                             // 旧版记作 android。原先这段写反了（让人别勾系统框架），已纠正。
@@ -401,7 +401,7 @@ public class Diagnostics {
                 == android.content.pm.PackageManager.PERMISSION_GRANTED;
         if (granted) return new Check("通知权限", true, "已授权 ✓");
         return new Check("通知权限", false,
-                "未授权 → 系统设置 → 应用 → Hyperpickup → 通知，允许（否则收不到取件码弹窗）");
+                "未授权 → 系统设置 → 应用 → HyperPickup → 通知，允许（否则收不到取件码弹窗）");
     }
 
     /** 2) root：任一 su 路径可拿到 uid=0 */
@@ -411,7 +411,7 @@ public class Diagnostics {
         // 完整体检是用户主动点的（点首页状态卡），此刻正是建立 shell 的好时机：
         // 用户正看着屏幕，Magisk 的授权框能立刻被点掉。
         // 建成后，后续每一次写待办都复用它——
-        // Magisk 就不会每写一条就弹一次「Hyperpickup已被授予超级用户权限」。
+        // Magisk 就不会每写一条就弹一次「HyperPickup已被授予超级用户权限」。
         try {
             RootShell.Result r = RootShell.execResult("id", 20_000);
             if (r != null && r.ok() && r.output != null && r.output.contains("uid=0")) {
@@ -598,7 +598,7 @@ public class Diagnostics {
         String ver = AppVersion.dotted(ctx);
         int verCode = AppVersion.code(ctx);
         StringBuilder sb = new StringBuilder();
-        sb.append("===== Hyperpickup 诊断报告 V").append(ver).append(" =====\n");
+        sb.append("===== HyperPickup 诊断报告 V").append(ver).append(" =====\n");
         sb.append("生成时间: ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA).format(new Date())).append("\n\n");
 
         sb.append("---- 基本信息 ----\n");
@@ -752,7 +752,7 @@ public class Diagnostics {
         try {
             Intent i = new Intent(Intent.ACTION_SEND);
             i.setType("text/plain");
-            i.putExtra(Intent.EXTRA_SUBJECT, "Hyperpickup诊断报告");
+            i.putExtra(Intent.EXTRA_SUBJECT, "HyperPickup诊断报告");
             i.putExtra(Intent.EXTRA_TEXT, report);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(Intent.createChooser(i, "分享诊断报告").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

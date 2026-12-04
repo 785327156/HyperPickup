@@ -792,7 +792,7 @@ public class UserRules {
     /** 导出为可分享文本（社区生态入口） */
     public static String exportForShare(List<Rule> rules) {
         StringBuilder sb = new StringBuilder();
-        sb.append("# Hyperpickup · 用户自定义规则 v1\n");
+        sb.append("# HyperPickup · 用户自定义规则 v1\n");
         sb.append("# 格式：user-rules-v1 | 导入时可直接粘贴到「我的规则 → 导入」\n");
         sb.append("# 注意：请务必自行脱敏短信样本中的姓名/手机号/住址等隐私信息\n");
         for (Rule r : rules) {

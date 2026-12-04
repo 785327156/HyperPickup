@@ -43,7 +43,7 @@ final class NegativeScreenLogPack {
         StringBuilder sb = new StringBuilder();
         long start = SystemClock.elapsedRealtime();
 
-        sb.append("===== Hyperpickup · 负一屏适配日志包 =====\n");
+        sb.append("===== HyperPickup · 负一屏适配日志包 =====\n");
         sb.append("生成时间：").append(Formatter.now()).append("\n\n");
 
         sb.append("---- 版本与适配基线 ----\n");

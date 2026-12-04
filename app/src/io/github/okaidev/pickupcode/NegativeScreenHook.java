@@ -34,7 +34,7 @@ final class NegativeScreenHook {
     /** PA 详情卡预览图 URL（Glide 走 PA 进程加载，authority 需指向本应用资源）。 */
     private static final String PREVIEW_URL =
             "android.resource://" + SELF + "/drawable/widget_preview";
-    private static final String APP_NAME = "Hyperpickup";
+    private static final String APP_NAME = "HyperPickup";
 
     /** PA 稳定类：详情页宿主（版本间同名）。 */
     private static final String CLS_PICKER_HOME = PA + ".picker.business.home.pages.PickerHomeActivity";

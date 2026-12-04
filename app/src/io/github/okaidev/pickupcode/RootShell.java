@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit;
  * 常驻 root 通道（v4.0.3）。
  *
  * <p><b>要解决的问题</b>：Magisk 的 {@code su} 每被调用一次，就会弹一次
- * 「Hyperpickup已被授予超级用户权限」。本模块抓到一个取件码就要写一次小米笔记待办
+ * 「HyperPickup已被授予超级用户权限」。本模块抓到一个取件码就要写一次小米笔记待办
  * （{@link TodoWriter#handle} → {@code runSqlForOutput} → {@code su}），
  * 于是用户看到的就是「时不时弹一次」——因为取件短信本身就不常有。
  *

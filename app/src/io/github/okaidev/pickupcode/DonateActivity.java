@@ -53,8 +53,8 @@ public class DonateActivity extends Activity {
             "收款码待配置\n把你的收款码图放进 app/assets/\n"
                     + QR_WECHAT_ASSET + "\n" + QR_ALIPAY_ASSET;
     /** 保存到 Download 的文件名 */
-    private static final String SAVE_NAME_WECHAT = "Hyperpickup_微信收款码.png";
-    private static final String SAVE_NAME_ALIPAY = "Hyperpickup_支付宝收款码.png";
+    private static final String SAVE_NAME_WECHAT = "HyperPickup_微信收款码.png";
+    private static final String SAVE_NAME_ALIPAY = "HyperPickup_支付宝收款码.png";
 
     // ==================== 以上为可编辑内容 ====================
 

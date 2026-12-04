@@ -47,7 +47,7 @@ public final class WidgetPin {
      * MIUI 的「应用权限」页。
      *
      * <p>真机实测：`am start -a miui.intent.action.APP_PERM_EDITOR --es extra_pkgname <pkg>`
-     * 直达「Hyperpickup」的权限列表 →「其他权限」→「设置相关」里就有「桌面快捷方式」。
+     * 直达「HyperPickup」的权限列表 →「其他权限」→「设置相关」里就有「桌面快捷方式」。
      * 比让用户自己从设置里翻快得多。
      */
     private static final String ACTION_MIUI_PERM_EDITOR = "miui.intent.action.APP_PERM_EDITOR";
@@ -190,7 +190,7 @@ public final class WidgetPin {
                 .path("/detail")
                 .appendQueryParameter("type", "3")
                 .appendQueryParameter("packageName", "io.github.okaidev.pickupcode")
-                .appendQueryParameter("appName", "Hyperpickup")
+                .appendQueryParameter("appName", "HyperPickup")
                 .appendQueryParameter("widgetName", "io.github.okaidev.pickupcode.PickupWidgetProvider")
                 .appendQueryParameter("implUniqueCode", "pickup_widget")
                 .appendQueryParameter("openSource", "3")
@@ -203,7 +203,7 @@ public final class WidgetPin {
             i1.setClassName(PA_PACKAGE,
                     PA_PACKAGE + ".picker.business.home.pages.PickerHomeActivity");
             activity.startActivity(i1);
-            Toast.makeText(activity, "正在打开Hyperpickup负一屏组件详情…", Toast.LENGTH_LONG).show();
+            Toast.makeText(activity, "正在打开HyperPickup负一屏组件详情…", Toast.LENGTH_LONG).show();
             return;
         } catch (Throwable t1) {
             Log.w(TAG, "picker explicit activity failed", t1);
@@ -225,7 +225,7 @@ public final class WidgetPin {
                 pa.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 activity.startActivity(pa);
                 Toast.makeText(activity,
-                        "已打开小米智能助手\n请进负一屏 → 右上角「+」→ 全部应用 → Hyperpickup 手动添加",
+                        "已打开小米智能助手\n请进负一屏 → 右上角「+」→ 全部应用 → HyperPickup 手动添加",
                         Toast.LENGTH_LONG).show();
                 return;
             }
@@ -419,7 +419,7 @@ public final class WidgetPin {
                 + "　　　　（HyperOS 默认关闭；关着时系统会静默丢弃添加请求）\n"
                 + "第 2 步：回到桌面，双指捏合 → 点「添加小部件」\n"
                 + "第 3 步：点右上角搜索，输入「安卓小部件」；或下拉到列表底部点它 →\n"
-                + "　　　　找到「Hyperpickup」，长按拖到桌面\n\n"
+                + "　　　　找到「HyperPickup」，长按拖到桌面\n\n"
                 + "负一屏只接受小米官方小部件，安卓小部件放不进去（系统限制）；\n"
                 + "放到桌面第 1 页最接近。";
 

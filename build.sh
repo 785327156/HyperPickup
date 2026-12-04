@@ -1,6 +1,6 @@
 #!/bin/sh
 # ============================================================
-# 取件码助手（Hyperpickup）一键构建脚本（v4.8.0）
+# 取件码助手（HyperPickup）一键构建脚本（v4.8.0）
 #
 # 本机构建环境（ARM64 设备本地 / Debian chroot）：
 #   JDK 21 + Android SDK(/workspace/work/android-sdk) + QEMU AAPT2 wrapper
@@ -36,7 +36,7 @@ fi
 VER=$(grep '^VERSION_NAME=' version.properties | cut -d= -f2)
 CODE=$(grep '^VERSION_CODE=' version.properties | cut -d= -f2)
 TS=$(date +%m%d-%H%M)
-OUT="/sdcard/Download/Eta/Hyperpickup_${VER}_${TS}_api28.apk"
+OUT="/sdcard/Download/Eta/HyperPickup_${VER}_${TS}_api28.apk"
 mkdir -p /sdcard/Download/Eta
 cp app/build/outputs/apk/debug/app-debug.apk "$OUT"
 
@@ -46,7 +46,7 @@ if [ "$1" = "--install" ]; then
     cp "$OUT" /data/local/tmp/hyperpickup-install.apk
     if command -v pm >/dev/null 2>&1; then
         pm install -r /data/local/tmp/hyperpickup-install.apk
-        echo "== 已安装 Hyperpickup $VER (code $CODE) =="
+        echo "== 已安装 HyperPickup $VER (code $CODE) =="
     else
         echo "== 本环境无 pm（chroot）。请在设备侧（Eta/adb shell）执行："
         echo "   pm install -r /data/local/tmp/hyperpickup-install.apk"

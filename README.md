@@ -1,13 +1,13 @@
 <div align="center">
 
-# Hyperpickup
+# HyperPickup
 
 **取件码助手 · 派生版**
 
 **取件短信一到，取件码就躺在你手边。**
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/785327156/Xiaomi-HyperOs-pickup-code-grabber?style=flat-square)](https://github.com/785327156/Hyperpickup/releases)
+[![Release](https://img.shields.io/github/v/release/785327156/Xiaomi-HyperOs-pickup-code-grabber?style=flat-square)](https://github.com/785327156/HyperPickup/releases)
 [![Android](https://img.shields.io/badge/Android-9.0%2B-3ddc84?style=flat-square&logo=android)](#环境要求)
 
 一个跑在 **LSPosed** 上的取件码聚合模块：从短信和 App 通知里认出取件码，
@@ -31,7 +31,7 @@
 
 <div align="center">
 
-🐙 [派生版源码仓库](https://github.com/785327156/Hyperpickup) · 🐛 [问题反馈](https://github.com/785327156/Hyperpickup/issues) · ⬆️ [上游原版](https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber)
+🐙 [派生版源码仓库](https://github.com/785327156/HyperPickup) · 🐛 [问题反馈](https://github.com/785327156/HyperPickup/issues) · ⬆️ [上游原版](https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber)
 
 </div>
 
@@ -55,7 +55,7 @@
 本项目是 **[@O-kai](https://github.com/O-kai) 原作** 的派生版本，不是原创：
 
 - 上游仓库：[`O-kai/Xiaomi-HyperOs-pickup-code-grabber`](https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber)（MIT，作者欧锴）
-- 本派生仓库：[`785327156/Hyperpickup`](https://github.com/785327156/Hyperpickup)，在上游 `main` 最新提交（`7dcd390`，4.3.0）基础上继续开发
+- 本派生仓库：[`785327156/HyperPickup`](https://github.com/785327156/HyperPickup)，在上游 `main` 最新提交（`7dcd390`，4.3.0）基础上继续开发
 - 上游作者主页：[`github.com/O-kai`](https://github.com/O-kai)
 - 派生版作者：[`github.com/785327156`](https://github.com/785327156)（应用内署名「帅气欧巴」）
 
@@ -79,7 +79,7 @@
 
 ## 安装
 
-1. 从 [Releases](https://github.com/785327156/Hyperpickup/releases) 下载 APK 安装；
+1. 从 [Releases](https://github.com/785327156/HyperPickup/releases) 下载 APK 安装；
 2. 打开 **LSPosed** → 模块 → 启用「取件码助手」；
 3. 进「作用域」，勾上表那 4 项必勾（最常漏的是「系统框架」）；要加负一屏组件再勾上「负一屏」；
 4. **重启手机**；
@@ -229,7 +229,11 @@
 
 ## 版本与更新
 
-当前 **V4.8.0**（`versionCode 480`），提取规则集 **v14**。App 已更名 Hyperpickup，主题为 iOS 液态玻璃风。
+当前 **V0.0.1**（`versionCode 490`），提取规则集 **v14**。
+
+> 版本线说明（v4.8.0 后）：HyperPickup 起用 0.x.y 版本线——`0.0.1` 起步，
+> 小修按 `0.0.1 → 0.0.2` 递增，大改动（功能/重构/主题）进位到 `0.1.x`、`0.2.x`；
+> `versionCode` 沿用旧 4.x 线继续单调递增（490 起），只管升级判定。
 
 ```
 V<大版本>.<小版本>.<修复版本>
@@ -265,7 +269,7 @@ V<大版本>.<小版本>.<修复版本>
 
 ```bash
 # 派生版（含 4.4.0 改动）
-git clone https://github.com/785327156/Hyperpickup.git
+git clone https://github.com/785327156/HyperPickup.git
 cd Xiaomi-HyperOs-pickup-code-grabber
 # 上游原版：git clone https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber.git
 ./gradlew assembleDebug

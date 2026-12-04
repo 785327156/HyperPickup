@@ -134,7 +134,7 @@ public class MissedSmsStore {
     /** 生成标准格式的复制上报文本 */
     public static String formatReport(List<Sample> samples) {
         StringBuilder sb = new StringBuilder();
-        sb.append("=== 【Hyperpickup】疑似漏抓短信样本上报 ===\n");
+        sb.append("=== 【HyperPickup】疑似漏抓短信样本上报 ===\n");
         sb.append("规则版本: v").append(PickupExtractor.getActiveRulesVersion()).append("\n");
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA);
 

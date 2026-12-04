@@ -269,7 +269,7 @@ public class WidgetSettingsActivity extends Activity {
             box.addView(negativeScreen, paLp);
 
             TextView paNote = UiKit.text(this,
-                    "打开负一屏组件库 → 选「Hyperpickup」→ 添加。\n"
+                    "打开负一屏组件库 → 选「HyperPickup」→ 添加。\n"
                             + "实测基线 " + WidgetPin.PA_TESTED_VERSION_NAME
                             + " · 当前 " + (WidgetPin.paVersionName(this) == null
                             ? "未安装" : WidgetPin.paVersionName(this)
@@ -1375,7 +1375,7 @@ public class WidgetSettingsActivity extends Activity {
         if (a11yEnabled()) {
             // 已经开了、只是服务还没读到桌面：这时候再引导去开权限只会让人困惑
             UiKit.dialog(this, P, R.drawable.ic_pin, "已经开启，还差一步",
-                    "「Hyperpickup - 桌面位置读取」是开着的，但刚才桌面被这个页面盖住，"
+                    "「HyperPickup - 桌面位置读取」是开着的，但刚才桌面被这个页面盖住，"
                             + "服务读不到它。\n\n"
                             + "回桌面看一眼再回来（或点右上角「重新校准」前先回一次桌面），"
                             + "预览就会按实际位置对齐。",
@@ -1386,7 +1386,7 @@ public class WidgetSettingsActivity extends Activity {
 
         UiKit.dialog(this, P, R.drawable.ic_pin, "让预览和桌面完全对齐",
                 "现在的位置是按桌面网格估算的，可能偏几十像素。\n\n"
-                        + "「Hyperpickup - 桌面位置读取」是系统的无障碍服务，只读桌面窗口里"
+                        + "「HyperPickup - 桌面位置读取」是系统的无障碍服务，只读桌面窗口里"
                         + "我们自己这个组件的位置和尺寸，不读其它应用的内容，也不替你执行任何操作。\n\n"
                         + "开启后按桌面实际位置对齐；不开启也能用 —— 已经存下的网格参数仍然有效，"
                         + "但换主题、改桌面网格之后会失准。",

@@ -238,7 +238,7 @@ public class WidgetDiagActivity extends Activity {
 
     /** 把三项结论 + 环境信息拼成一段可直接发群里的文本 */
     private void copyDiag(UiKit.Palette P) {
-        String txt = "Hyperpickup " + AppVersion.label(this) + " · 小组件自检\n"
+        String txt = "HyperPickup " + AppVersion.label(this) + " · 小组件自检\n"
                 + "设备：" + android.os.Build.BRAND + " " + android.os.Build.MODEL
                 + " / Android " + android.os.Build.VERSION.RELEASE + "\n"
                 + "结果：" + (diagOk ? "自检正常" : "发现问题") + "\n"
