@@ -287,10 +287,12 @@ public class LauncherActivity extends Activity {
         // v4.0.1：移除右上角的「进阶模式 ›」入口。
         // 用户要求把它移到页面最下方——「离开简洁模式」是页尾动作，
         // 放在标题栏里既占位置，又容易让人以为是另一个功能。
-        modeSwitch = UiKit.text(this, "进阶模式 ›", 13f, P.accent);
+        modeSwitch = UiKit.text(this, "设置 ›", 13f, P.accent);
         modeSwitch.setPadding(dp(12), dp(8), 0, dp(8));
         modeSwitch.setVisibility(View.GONE);
-        modeSwitch.setOnClickListener(v -> showModeSwitchDialog());
+        modeSwitch.setOnClickListener(v -> openSettingsFromSimpleMode());
+        titleRow.addView(modeSwitch, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         header.addView(titleRow);
         headerSub = UiKit.text(this, "", 13f, UiKit.INK3);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
@@ -368,6 +370,8 @@ public class LauncherActivity extends Activity {
             tabViews[2] = buildRulesTab();
             tabViews[3] = buildSettingsTab();
         } else {
+            // 简介模式仍提供一个固定「设置」入口；点击后直达设置 Tab，
+            // 设置里的视图模式开关可切回简介模式，避免入口随模式隐藏形成死路。
             modeSwitch.setVisibility(View.VISIBLE);
             navHolder.setVisibility(View.GONE);
             if (navScrim != null) navScrim.setVisibility(View.GONE);
@@ -553,17 +557,13 @@ public class LauncherActivity extends Activity {
         outState.putInt("tab", currentTab);
     }
 
-    /** 窗口拿到焦点时再弹（这时弹窗才能稳定挂上去） */
+    /** 窗口取得焦点时不自动弹更新说明；用户可点首页版本号手动查看版本轨迹。 */
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        // v4.2.1：新安装 / 更新后第一次打开，弹一次更新说明。
-        // 必须等窗口真的有焦点再弹——在 onCreate 里 post 一个延时，
-        // 冷启动时偶尔会挂到一个还没就绪的窗口上，弹窗直接不见。
-        if (hasFocus && uiReady && !whatsNewChecked) {
-            whatsNewChecked = true;
-            maybeShowWhatsNew();
-        }
+        // 0.5.1：启动时静默，不因安装/升级弹出「本次更新」。
+        // 更新说明保留为主动入口：点首页版本号仍可 showWhatsNew(false)。
+        if (hasFocus && uiReady) whatsNewChecked = true;
     }
 
     /** 切换 Tab：换内容 + 重建底栏选中态 + 更新头部标题 */
@@ -1198,6 +1198,14 @@ public class LauncherActivity extends Activity {
         return sv;
     }
 
+    /** 简介模式固定入口：切到进阶模式并直接打开「设置」，设置中的模式开关可切回。 */
+    private void openSettingsFromSimpleMode() {
+        if (!simpleMode) return;
+        currentTab = 3;
+        UiMode.set(this, UiMode.ADVANCED);
+        recreate();
+    }
+
     /** 简洁模式 → 进阶模式：同一 Activity 重建，数据与当前 Tab 都不受影响。 */
     private void switchToFullMode() {
         UiMode.set(this, UiMode.ADVANCED);
@@ -1292,6 +1300,14 @@ public class LauncherActivity extends Activity {
         pickupCard.addView(pickupRows);
 
         parent.addView(pickupCard, UiKit.cardLp(this, 0));
+    }
+
+    /** AI 补漏入口状态；只读本地配置，不触发网络请求。 */
+    private String aiRuleAssistantSub() {
+        if (!AiRuleAssistant.isConfigured(this)) return "未配置 · 点此设置模型，分析漏抓并生成规则草稿";
+        return AiRuleAssistant.isEnabled(this)
+                ? "已启用 · 漏抓样本需逐条确认后分析"
+                : "已配置 · 当前关闭，点此可启用";
     }
 
     /** 0.4.0：设置页「写入目标」入口副标题 */
@@ -1964,6 +1980,9 @@ public class LauncherActivity extends Activity {
         toolCard.addView(UiKit.divider(this, P));
         toolCard.addView(toolRow(R.drawable.ic_flask, "链路测试",
                 "验证短信 → 识别 → 写入", v -> precheckThenOpenChainTest()));
+        toolCard.addView(UiKit.divider(this, P));
+        toolCard.addView(toolRow(R.drawable.ic_rules, "AI 补漏识别",
+                aiRuleAssistantSub(), v -> showAiSettingsDialog()));
         toolCard.addView(UiKit.divider(this, P));
         toolCard.addView(toolRow(R.drawable.ic_shield, "体检与诊断",
                 "校验清单与排查向导", v -> runTroubleshoot()));
@@ -3978,6 +3997,162 @@ public class LauncherActivity extends Activity {
      *                  外层页面不能 recreate（会把本对话框一起销毁，
      *                  用户点完「确认清空」会莫名其妙回到上一页）。
      */
+    /** 0.5.0：用户自配 OpenAI-compatible AI 设置。Key 保存在本机 Keystore 加密区。 */
+    private void showAiSettingsDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        TextView explain = UiKit.text(this,
+                "只在你手动点「AI 分析」时，把所选漏抓短信发到下方配置的服务。"
+                        + "AI 结果只生成待审核规则草稿；必须通过本地样本自测才可保存。",
+                12f, UiKit.INK3);
+        explain.setLineSpacing(dp(2), 1f);
+        box.addView(explain);
+
+        final boolean[] enableAi = { AiRuleAssistant.isEnabled(this) };
+        UiKit.Switch enabledSwitch = new UiKit.Switch(this, P, enableAi[0]);
+        enabledSwitch.setOnToggle(on -> enableAi[0] = on);
+        box.addView(UiKit.row(this, P, R.drawable.ic_check, "启用 AI 分析",
+                "关闭后保留配置，但不会发送请求", enabledSwitch));
+
+        EditText endpoint = new EditText(this);
+        endpoint.setSingleLine(true);
+        endpoint.setText(AiRuleAssistant.endpoint(this));
+        endpoint.setHint("HTTPS Chat Completions URL");
+        endpoint.setTextSize(13f);
+        endpoint.setTextColor(UiKit.INK);
+        box.addView(labelField("接口地址", endpoint));
+
+        EditText model = new EditText(this);
+        model.setSingleLine(true);
+        model.setText(AiRuleAssistant.model(this));
+        model.setHint("填写服务商支持的模型名");
+        model.setTextSize(13f);
+        model.setTextColor(UiKit.INK);
+        box.addView(labelField("模型", model));
+
+        EditText key = new EditText(this);
+        key.setSingleLine(true);
+        key.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        key.setHint(AiRuleAssistant.isConfigured(this) ? "已保存（留空保持原 Key）" : "API Key");
+        key.setTextSize(13f);
+        key.setTextColor(UiKit.INK);
+        box.addView(labelField("API Key（本机 Keystore 加密）", key));
+
+        UiKit.dialog(this, P, R.drawable.ic_rules, "AI 补漏识别", null, box, 0,
+                UiKit.primary("保存设置", () -> {
+                    try {
+                        AiRuleAssistant.save(this, enableAi[0],
+                                endpoint.getText().toString(), model.getText().toString(),
+                                key.getText().toString());
+                        Toast.makeText(this, enableAi[0] ? "AI 补漏识别已启用；分析前会先让你确认发送样本"
+                                        : "AI 已关闭，配置保留在本机",
+                                Toast.LENGTH_LONG).show();
+                    } catch (Throwable t) {
+                        Toast.makeText(this, "保存失败：" + t.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                }),
+                UiKit.ghost("清除配置", () -> {
+                    AiRuleAssistant.clear(this);
+                    Toast.makeText(this, "AI 配置与本机加密 Key 已清除", Toast.LENGTH_SHORT).show();
+                }),
+                UiKit.ghost("取消", null));
+    }
+
+    private View labelField(String label, EditText field) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        TextView title = UiKit.text(this, label, 12f, UiKit.INK2);
+        title.setPadding(0, dp(10), 0, dp(2));
+        col.addView(title);
+        col.addView(field);
+        return col;
+    }
+
+    /** 让用户选定单条样本，明确确认后才把正文发给其配置的模型服务。 */
+    private void chooseAiSample(List<MissedSmsStore.Sample> samples) {
+        if (!AiRuleAssistant.isEnabled(this) || !AiRuleAssistant.isConfigured(this)) {
+            UiKit.dialog(this, P, R.drawable.ic_rules, "先配置 AI 服务",
+                    "需要先设置 HTTPS 接口地址、模型和 API Key。设置保存于本机；不会自动上传漏抓短信。",
+                    null, UiKit.primary("打开配置", this::showAiSettingsDialog),
+                    UiKit.ghost("取消", null));
+            return;
+        }
+        CharSequence[] labels = new CharSequence[samples.size()];
+        for (int i = 0; i < samples.size(); i++) {
+            MissedSmsStore.Sample sample = samples.get(i);
+            String text = MissedSmsStore.sanitize(sample.body);
+            if (text.length() > 76) text = text.substring(0, 76) + "…";
+            labels[i] = (sample.sender == null || sample.sender.isEmpty() ? "短信" : sample.sender)
+                    + " · " + text;
+        }
+        UiKit.chooser(this, P, R.drawable.ic_rules, "选择一条漏抓短信", labels, -1,
+                index -> confirmAiSend(samples.get(index)));
+    }
+
+    private void confirmAiSend(MissedSmsStore.Sample sample) {
+        String preview = MissedSmsStore.sanitize(sample.body);
+        if (preview.length() > 600) preview = preview.substring(0, 600) + "…";
+        String message = "将把下方所选短信的脱敏正文与脱敏发送方发给你配置的 AI 服务；手机号与链接会先在本机掩码。"
+                + "用途仅限分析取件码、来源、地点并生成规则草稿。\n\n短信（脱敏预览）：" + preview
+                + "\n\n结果仅作草稿；确认后仍需通过本地自测才可保存。";
+        UiKit.dialog(this, P, R.drawable.ic_alert, "确认发送所选样本", message, null,
+                UiKit.primary("发送并分析", () -> runAiAnalysis(sample)),
+                UiKit.ghost("取消", null));
+    }
+
+    private void runAiAnalysis(MissedSmsStore.Sample sample) {
+        final android.app.Dialog progress = UiKit.dialog(this, P, R.drawable.ic_rules,
+                "AI 正在分析", "正在等待模型返回结构化候选…", null,
+                UiKit.ghost("后台继续", null));
+        AiRuleAssistant.analyze(this, sample, (analysis, error) -> {
+            if (progress.isShowing()) progress.dismiss();
+            if (isFinishing() || isDestroyed()) return;
+            if (error != null || analysis == null) {
+                UiKit.dialog(this, P, R.drawable.ic_alert, "分析失败",
+                        error == null ? "没有可用结果" : error, null, UiKit.primary("知道了", null));
+                return;
+            }
+            if (!analysis.pickup || analysis.code.isEmpty()) {
+                UiKit.dialog(this, P, R.drawable.ic_alert, "未确认是取件短信",
+                        "AI 未找到可信的取件码候选。原样本保留在漏抓记录中，没有生成或保存规则。\n"
+                                + analysis.explanation,
+                        null, UiKit.primary("知道了", null));
+                return;
+            }
+            showAiDraft(sample, analysis);
+        });
+    }
+
+    private void showAiDraft(MissedSmsStore.Sample sample, AiRuleAssistant.Analysis a) {
+        String summary = "候选取件码：" + a.code + "\n来源：" + (a.source.isEmpty() ? "（留空，沿用自动识别）" : a.source)
+                + "\n地点：" + (a.place.isEmpty() ? "（留空，沿用自动识别）" : a.place)
+                + "\n码正则：" + a.codeRegex + "\n码捕获组：" + a.codeGroup
+                + "\n地点正则：" + (a.placeRegex.isEmpty() ? "（无）" : a.placeRegex)
+                + "\n说明：" + a.explanation
+                + "\n\n生成的规则会保持停用/待审核状态，并使用这条短信作为必填自测样本。";
+        UiKit.dialog(this, P, R.drawable.ic_rules, "AI 规则草稿", summary, null,
+                UiKit.primary("生成可编辑规则", () -> openAiRuleDraft(sample, a)),
+                UiKit.ghost("取消", null));
+    }
+
+    private void openAiRuleDraft(MissedSmsStore.Sample sample, AiRuleAssistant.Analysis a) {
+        Intent i = new Intent(this, UserRulesActivity.class);
+        i.putExtra(UserRulesActivity.EXTRA_AI_DRAFT, true);
+        i.putExtra(UserRulesActivity.EXTRA_AI_CODE, a.code);
+        i.putExtra(UserRulesActivity.EXTRA_AI_CODE_REGEX, a.codeRegex);
+        i.putExtra(UserRulesActivity.EXTRA_AI_CODE_GROUP, a.codeGroup);
+        i.putExtra(UserRulesActivity.EXTRA_AI_SOURCE, a.source);
+        i.putExtra(UserRulesActivity.EXTRA_AI_PLACE, a.place);
+        i.putExtra(UserRulesActivity.EXTRA_AI_PLACE_REGEX, a.placeRegex);
+        i.putExtra(UserRulesActivity.EXTRA_AI_PLACE_GROUP, a.placeGroup);
+        i.putExtra(UserRulesActivity.EXTRA_AI_SMS, sample.body);
+        i.putExtra(UserRulesActivity.EXTRA_AI_SENDER, sample.sender);
+        i.putExtra(UserRulesActivity.EXTRA_AI_EXPLANATION, a.explanation);
+        startActivity(i);
+    }
+
     private void showMissedSmsDialog(Runnable onCleared) {
         List<MissedSmsStore.Sample> list = MissedSmsStore.getAll(this);
         boolean enabled = MissedSmsStore.isEnabled(this);
@@ -4043,6 +4218,7 @@ public class LauncherActivity extends Activity {
                         Toast.makeText(this, "复制失败: " + t.getMessage(), Toast.LENGTH_SHORT).show();
                     }
                 }),
+                UiKit.ghost("AI 分析样本", () -> chooseAiSample(list)),
                 UiKit.ghost("手动上报", this::openGithubIssueManual),
                 UiKit.ghost("清空", () -> UiKit.dialog(this, P, R.drawable.ic_ban, "清空漏抓记录",
                         "将删除本机保存的全部 " + list.size() + " 条疑似漏抓样本。\n\n"

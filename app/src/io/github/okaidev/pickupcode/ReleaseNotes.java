@@ -30,9 +30,9 @@ package io.github.okaidev.pickupcode;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 518;
+    static final int CURRENT_CODE = 520;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V0.4.3";
+    static final String CURRENT_VERSION = "V0.5.1";
 
     static final String REPO_URL = "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber";
 
@@ -72,6 +72,9 @@ final class ReleaseNotes {
      * 「版本轨迹」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
+            { "启动不弹更新说明", "打开软件不再自动弹出版本更新内容；需要时点首页版本号手动查看" },
+            { "AI 补漏识别", "只在用户确认后分析一条漏抓短信；生成可编辑规则草稿，通过本地样本自测后才保存" },
+            { "本机保护", "AI Key 用 Android Keystore 加密；短信先脱敏，未点击确认前不会发送" },
             { "智能助手推荐", "推荐作用域数组补入 com.miui.personalassistant，LSPosed 作用域页显示「推荐应用」标签" },
             { "模块描述", "LSPosed 模块说明括号改为「小米笔记待办，自动识别」，与实际默认行为一致" },
             { "极简首页", "首页只放包裹记录；规则、写入目标、链路测试、体检统一收进设置 → 工具，检查不再弹窗" },

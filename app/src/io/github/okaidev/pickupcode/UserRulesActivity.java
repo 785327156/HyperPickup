@@ -35,6 +35,18 @@ import java.util.List;
  */
 public class UserRulesActivity extends Activity {
 
+    public static final String EXTRA_AI_DRAFT = "ai_rule_draft";
+    public static final String EXTRA_AI_CODE = "ai_rule_code";
+    public static final String EXTRA_AI_CODE_REGEX = "ai_rule_code_regex";
+    public static final String EXTRA_AI_CODE_GROUP = "ai_rule_code_group";
+    public static final String EXTRA_AI_SOURCE = "ai_rule_source";
+    public static final String EXTRA_AI_PLACE = "ai_rule_place";
+    public static final String EXTRA_AI_PLACE_REGEX = "ai_rule_place_regex";
+    public static final String EXTRA_AI_PLACE_GROUP = "ai_rule_place_group";
+    public static final String EXTRA_AI_SMS = "ai_rule_sms";
+    public static final String EXTRA_AI_SENDER = "ai_rule_sender";
+    public static final String EXTRA_AI_EXPLANATION = "ai_rule_explanation";
+
     private List<UserRules.Rule> rules;
     private TextView statusLine;
     private UiKit.Palette P;              // 当前配色（与主界面一致）
@@ -174,6 +186,40 @@ public class UserRulesActivity extends Activity {
         scroll.addView(root);
         setContentView(scroll);
         refreshStatus();
+        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_AI_DRAFT, false)) {
+            UserRules.Rule draft = new UserRules.Rule();
+            draft.id = UserRules.nextId(this);
+            draft.name = "AI 补漏规则草稿";
+            draft.enabled = false;
+            // 单条样本发送方未知更稳妥：默认全局规则（ANY），用户可在编辑器改成精确/前缀/包含。
+            String aiSender = getIntent().getStringExtra(EXTRA_AI_SENDER);
+            aiSender = aiSender == null ? "" : aiSender.trim();
+            if (aiSender.matches("[0-9]{4,15}")) {
+                draft.senderMode = UserRules.MODE_EXACT;
+                draft.senderValue = aiSender;
+            } else if (aiSender.matches("[0-9]{2,3}")) {
+                draft.senderMode = UserRules.MODE_PREFIX;
+                draft.senderValue = aiSender;
+            } else if (!aiSender.isEmpty()) {
+                draft.senderMode = UserRules.MODE_CONTAINS;
+                draft.senderValue = aiSender;
+            }
+            draft.codeRegex = getIntent().getStringExtra(EXTRA_AI_CODE_REGEX);
+            draft.codeGroup = getIntent().getIntExtra(EXTRA_AI_CODE_GROUP, 1);
+            draft.source = getIntent().getStringExtra(EXTRA_AI_SOURCE);
+            draft.place = getIntent().getStringExtra(EXTRA_AI_PLACE);
+            draft.placeRegex = getIntent().getStringExtra(EXTRA_AI_PLACE_REGEX);
+            draft.placeGroup = getIntent().getIntExtra(EXTRA_AI_PLACE_GROUP, 1);
+            draft.testCases = new ArrayList<>();
+            String sampleSms = getIntent().getStringExtra(EXTRA_AI_SMS);
+            String expectedCode = getIntent().getStringExtra(EXTRA_AI_CODE);
+            if (sampleSms != null && expectedCode != null) {
+                // 不把 AI 自己给出的候选同时当作“正确答案”，否则正则和预期互相验证形成闭环。
+                // 留空强制用户核对真实取件码后填写，现有 UserRules.verify() 会阻止空预期草稿保存。
+                draft.testCases.add(new UserRules.TestCase(sampleSms, ""));
+            }
+            showEditor(draft, true);
+        }
     }
 
     /** 带矢量图标的操作按钮（三等分一行）：实心 / 描边两种样式，图标与文字同色 */
@@ -373,17 +419,24 @@ public class UserRulesActivity extends Activity {
 
     /** 规则编辑器 */
     private void showEditor(final UserRules.Rule existing) {
+        showEditor(existing, false);
+    }
+
+    /** AI 草稿作为新规则预填；所有字段仍可编辑，最终复用现有本地自测门禁。 */
+    private void showEditor(final UserRules.Rule existing, final boolean forceNew) {
         final UserRules.Rule r = (existing == null) ? new UserRules.Rule() : existing;
-        final boolean isNew = (existing == null);
+        final boolean isNew = (existing == null) || forceNew;
         if (isNew) {
-            r.id = UserRules.nextId(this);
-            r.name = "";
-            r.codeRegex = "";
-            r.senderContains = "";
-            r.source = "";
-            r.place = "";
-            r.testCases = new ArrayList<>();
-            r.enabled = false; // 新建规则默认不启用，需自测通过后再手动启用
+            if (r.id == null || r.id.trim().isEmpty()) r.id = UserRules.nextId(this);
+            if (r.name == null) r.name = "";
+            if (r.codeRegex == null) r.codeRegex = "";
+            if (r.senderContains == null) r.senderContains = "";
+            if (r.source == null) r.source = "";
+            if (r.place == null) r.place = "";
+            if (r.senderMode == null || r.senderMode.isEmpty()) r.senderMode = UserRules.MODE_ANY;
+            if (r.senderValue == null) r.senderValue = "";
+            if (r.testCases == null) r.testCases = new ArrayList<>();
+            r.enabled = false;  // AI 只产新草稿；必须通过自测再由用户保存启用
         }
 
         LinearLayout box = new LinearLayout(this);
