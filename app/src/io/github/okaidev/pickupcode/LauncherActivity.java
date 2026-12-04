@@ -52,6 +52,8 @@ public class LauncherActivity extends Activity {
     private static final String ISSUES_URL = REPO_URL + "/issues";
     /** 派生版作者的 GitHub 主页（本仓库所在账号）。 */
     private static final String AUTHOR_URL = "https://github.com/785327156";
+    /** 作者酷安主页（0.5.2）。 */
+    private static final String COOLAPK_URL = "https://www.coolapk.com/u/1083447";
     /** 兼容旧调用点：原先指向上游作者的社区主页，现统一指向本派生仓库。 */
     private static final String LEGACY_AUTHOR_URL = REPO_URL;
     private static final String CHANGELOG_URL = REPO_URL + "/blob/main/CHANGELOG.md";
@@ -2110,6 +2112,10 @@ public class LauncherActivity extends Activity {
         aboutCard.addView(toolRow(R.drawable.ic_globe, "作者主页",
                 "github.com/785327156", v -> openUrl(AUTHOR_URL)));
         aboutCard.addView(UiKit.divider(this, P));
+        // 0.5.2：作者酷安主页入口
+        aboutCard.addView(toolRow(R.drawable.ic_globe, "酷安主页",
+                "www.coolapk.com/u/1083447", v -> openUrl(COOLAPK_URL)));
+        aboutCard.addView(UiKit.divider(this, P));
         // v4.8.0：反馈 / 打赏从页首移入「关于」组（界面精简）。
         aboutCard.addView(toolRow(R.drawable.ic_github, "反馈",
                 "GitHub Issues · 附上诊断信息最快定位", v -> openFeedbackIssues()));
@@ -2844,6 +2850,10 @@ public class LauncherActivity extends Activity {
         wrap.addView(UiKit.divider(this, P));
         wrap.addView(toolRow(R.drawable.ic_globe, "作者主页",
                 "github.com/785327156", v -> openUrl(AUTHOR_URL)));
+        wrap.addView(UiKit.divider(this, P));
+        // 0.5.2：简洁模式「更多选项」同样提供酷安主页
+        wrap.addView(toolRow(R.drawable.ic_globe, "酷安主页",
+                "www.coolapk.com/u/1083447", v -> openUrl(COOLAPK_URL)));
         wrap.addView(UiKit.divider(this, P));
         wrap.addView(toolRow(R.drawable.ic_info, "关于 HyperPickup",
                 appVersionLabel() + " · 作者 帅气欧巴", v -> showAboutDialog()));
