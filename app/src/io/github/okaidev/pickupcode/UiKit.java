@@ -160,7 +160,15 @@ public final class UiKit {
             PaletteMath.ACCENT_ROSE, "#8A4A63", "#7A4159", "#F3DFE7", "#FAF0F4",
             "#8A6E7A", "#F0E7EB", "#97878E", "#372530", "#F8EDF1", "#F1E6EA");
 
-    public static final Palette[] ALL = { MIST, SAND, TEAL, ROSE };
+    /** E · MIUIX（小米原生观感：浅灰底、白卡、蓝强调） */
+    public static final Palette MIUIX = new Palette("miuix", "MIUIX 原生",
+            "#F5F6F8", "#FAFBFC", "#EEF0F3",
+            "#2B3A55", "#F0E2D8", "#FFFFFF", "#D8DEE8",
+            "#FFFFFF", "#E8EFF8",
+            "#2979FF", "#1E64DB", "#1E64DB", "#E8F0FF", "#E3EDFF",
+            "#3C4350", "#ECEEF1", "#8C9199", "#2C313A", "#F0F2F5", "#E4E7EB");
+
+    public static final Palette[] ALL = { MIST, SAND, TEAL, ROSE, MIUIX };
 
     // 语义色（四套配色通用，与原型一致）
     //
@@ -220,10 +228,11 @@ public final class UiKit {
     //  主题（浅色 / 深色）
     // ================================================================
 
-    /** 主题模式：跟随系统 / 强制浅色 / 强制深色 */
+    /** 主题模式：跟随系统 / 强制浅色 / 强制深色 / MIUIX 原生（浅色 + 小米蓝） */
     public static final int THEME_AUTO = 0;
     public static final int THEME_LIGHT = 1;
     public static final int THEME_DARK = 2;
+    public static final int THEME_MIUIX = 3;
 
     private static final String KEY_THEME = "ui_theme";
 
@@ -233,12 +242,15 @@ public final class UiKit {
 
     public static void setThemeMode(Context ctx, int mode) {
         prefs(ctx).edit().putInt(KEY_THEME, mode).apply();
+        // MIUIX 是一整套观感：选中时联动切到配套配色，避免只切深浅不切色。
+        if (mode == THEME_MIUIX) setPalette(ctx, MIUIX);
     }
 
     public static String themeModeLabel(Context ctx) {
         switch (themeMode(ctx)) {
             case THEME_LIGHT: return "浅色";
             case THEME_DARK: return "深色";
+            case THEME_MIUIX: return "MIUIX 原生";
             default: return "跟随系统";
         }
     }
@@ -246,7 +258,7 @@ public final class UiKit {
     /** 当前是否深色：用户显式选择优先；跟随系统时读系统夜间模式 */
     public static boolean isDark(Context ctx) {
         int mode = themeMode(ctx);
-        if (mode == THEME_LIGHT) return false;
+        if (mode == THEME_LIGHT || mode == THEME_MIUIX) return false;
         if (mode == THEME_DARK) return true;
         int ui = ctx.getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_NIGHT_MASK;

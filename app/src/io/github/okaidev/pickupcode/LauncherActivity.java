@@ -768,6 +768,7 @@ public class LauncherActivity extends Activity {
             sb.append("\n")
                     .append("**系统框架**（英文 system）是让模块进入系统进程的那一项，")
                     .append("短信、通知都从那里经过；新版 LSPosed 把它置顶并标了「推荐应用」。\n")
+                    .append("负一屏组件还要勾「智能助手」（com.miui.personalassistant，模块已把它列入推荐作用域）。\n")
                     .append("如果你的列表里还有一个「Android 系统」（英文 android），")
                     .append("它和「系统框架」指的是同一个进程，勾任何一个都行，不用两个都勾。\n");
         } else {
@@ -979,8 +980,7 @@ public class LauncherActivity extends Activity {
             buildPickupCard(box);
         }
 
-        // v4.0.3：升级后的一次性提示，插在状态卡正上方
-        maybeAddUpgradeNotice(box);
+        // 0.4.0：首页只放包裹记录——升级提示卡不再显示，也不用弹窗提醒。
 
         // 状态卡
         heroCard = new LinearLayout(this);
@@ -1182,7 +1182,18 @@ public class LauncherActivity extends Activity {
             moreBtn.setPadding(dp(16), dp(13), dp(16), dp(13));
             moreCard.addView(moreBtn);
             box.addView(moreCard, UiKit.cardLp(this, 12));
+            moreCard.setVisibility(View.GONE);   // 0.4.0：首页只放包裹记录
         }
+
+        // 0.4.0：首页只放包裹记录。
+        // 下列卡片保留实例（设置页入口与内部刷新仍会用到），但界面上一律隐藏；
+        // 功能入口统一搬到「设置 → 工具」。
+        if (heroCard != null) heroCard.setVisibility(View.GONE);
+        if (checklistCard != null) checklistCard.setVisibility(View.GONE);
+        if (ruleCard != null) ruleCard.setVisibility(View.GONE);
+        if (waCard != null) waCard.setVisibility(View.GONE);
+        if (tplCard != null) tplCard.setVisibility(View.GONE);
+        if (ctCard != null) ctCard.setVisibility(View.GONE);
 
         return sv;
     }
@@ -1281,6 +1292,16 @@ public class LauncherActivity extends Activity {
         pickupCard.addView(pickupRows);
 
         parent.addView(pickupCard, UiKit.cardLp(this, 0));
+    }
+
+    /** 0.4.0：设置页「写入目标」入口副标题 */
+    private String backendToolSub() {
+        try {
+            java.util.Set<String> sel = NotesBackend.selection(this);
+            return sel == null || sel.isEmpty() ? "仅内部记录" : "已选 " + sel.size() + " 个目标";
+        } catch (Throwable t) {
+            return "选择待办写入目标";
+        }
     }
 
     /** 0.3.0：包裹状态入口副标题（当前超时天数 + 排序方式） */
@@ -1923,6 +1944,30 @@ public class LauncherActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         sv.addView(box);
+
+        // 0.4.0：首页只放包裹记录，其余功能入口统一收到「设置 → 工具」。
+        box.addView(UiKit.groupLabel(this, P, "工具"));
+        LinearLayout toolCard = UiKit.card(this, P);
+        TextView ruleToolBadge = UiKit.badgeAccent(this, P, "已是最新");
+        ruleBadgeView = ruleToolBadge;
+        LinearLayout ruleToolRow = UiKit.row(this, P, R.drawable.ic_rules,
+                "规则库 v" + PickupExtractor.getActiveRulesVersion(),
+                "点击检查 · 长按强制覆盖", ruleToolBadge);
+        ruleToolRow.setOnClickListener(v -> checkRulesManually());
+        ruleToolRow.setOnLongClickListener(v -> {
+            checkRulesManually(true);
+            return true;
+        });
+        toolCard.addView(ruleToolRow);
+        toolCard.addView(UiKit.divider(this, P));
+        toolCard.addView(toolRow(R.drawable.ic_target, "写入目标", backendToolSub(), v -> showBackendPicker()));
+        toolCard.addView(UiKit.divider(this, P));
+        toolCard.addView(toolRow(R.drawable.ic_flask, "链路测试",
+                "验证短信 → 识别 → 写入", v -> precheckThenOpenChainTest()));
+        toolCard.addView(UiKit.divider(this, P));
+        toolCard.addView(toolRow(R.drawable.ic_shield, "体检与诊断",
+                "校验清单与排查向导", v -> runTroubleshoot()));
+        box.addView(toolCard, UiKit.cardLp(this, 0f));
 
         // v4.3：「写入行为」分组在普通设备上是空的（冻结免疫直写仅 ColorOS 显示），
         // 用户要求空的东西不要显示——所以这一组改成条件渲染：
@@ -2648,7 +2693,7 @@ public class LauncherActivity extends Activity {
         wrap.setOrientation(LinearLayout.VERTICAL);
 
         wrap.addView(UiKit.text(this, "主题", 12.5f, UiKit.INK3));
-        String[] themes = {"跟随系统", "浅色", "深色"};
+        String[] themes = {"跟随系统", "浅色", "深色", "MIUIX 原生"};
         int themeChecked = UiKit.themeMode(this);
         wrap.addView(segmentRow(themes, themeChecked, w -> {
             UiKit.setThemeMode(this, w);
@@ -3268,7 +3313,8 @@ public class LauncherActivity extends Activity {
     private void applyBackendDependentUi() {
         boolean noTodo = NotesBackend.todoTargets(this).isEmpty();
         if (tplCardRef != null) {
-            tplCardRef.setVisibility(noTodo ? View.GONE : View.VISIBLE);
+            // 0.4.0：首页只放包裹记录，写入格式卡常驻隐藏
+            tplCardRef.setVisibility(View.GONE);
         }
     }
 
@@ -3376,8 +3422,7 @@ public class LauncherActivity extends Activity {
         long now = System.currentTimeMillis();
         long delta = now - lastRuleCheckMs;
         if (delta < RULE_CHECK_INTERVAL_MS) {
-            long wait = (RULE_CHECK_INTERVAL_MS - delta) / 1000 + 1;
-            Toast.makeText(this, "刚检查过，请 " + wait + " 秒后再试", Toast.LENGTH_SHORT).show();
+            // 0.4.0：静默检查——不弹 Toast，徽标保持原状
             return;
         }
         lastRuleCheckMs = now;
@@ -3393,8 +3438,7 @@ public class LauncherActivity extends Activity {
                         : UpdateCenter.fetchRules(appCtx);
             } catch (Throwable t) {
                 runOnUiThread(() -> {
-                    if (ruleBadgeView != null) ruleBadgeView.setText("已是最新");
-                    Toast.makeText(this, "检查失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
+                    if (ruleBadgeView != null) ruleBadgeView.setText("检查失败");
                 });
                 return;
             }
@@ -3417,7 +3461,6 @@ public class LauncherActivity extends Activity {
                     msg = "网络不可用，请检查网络后重试";
                 }
                 if (ruleBadgeView != null) ruleBadgeView.setText(label);
-                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
                 if (rr == 1 && after != before) rebuildUi();
             });
         }).start();
@@ -3604,7 +3647,7 @@ public class LauncherActivity extends Activity {
         heroTitle.setTextColor(P.heroInk);
         heroSub.setTextColor(P.heroSubInk);
         // 手动体检时不要收起清单（用户正在看这一块）
-        if (!force) checklistCard.setVisibility(View.GONE);
+        checklistCard.setVisibility(View.GONE);   // 0.4.0：首页只放包裹记录
         deployBtn.setVisibility(View.GONE);
         troubleshootBtn.setVisibility(View.GONE);
 
@@ -3739,7 +3782,7 @@ public class LauncherActivity extends Activity {
         // 全绿时默认收起清单（点状态卡可展开）；异常时强制展开，不让红字被藏起来。
         // v4.0.2 第三轮：手动点「点击体检」跑完体检后，清单要保持展开——
         // 用户刚点的按钮，结果应该留在眼前，而不是又缩回去。
-        checklistCard.setVisibility(allOk && !healthManual ? View.GONE : View.VISIBLE);
+        checklistCard.setVisibility(View.GONE);   // 0.4.0：首页只放包裹记录
         deployBtn.setVisibility(needDeploy ? View.VISIBLE : View.GONE);
         // 「进入诊断向导」始终保留：状态正常时用户也可能想主动做一次深度排查。
         troubleshootBtn.setVisibility(View.VISIBLE);
@@ -3760,7 +3803,7 @@ public class LauncherActivity extends Activity {
     private void toggleChecklist() {
         if (checklistCard == null) return;
         boolean show = checklistCard.getVisibility() != View.VISIBLE;
-        checklistCard.setVisibility(show ? View.VISIBLE : View.GONE);
+        checklistCard.setVisibility(View.GONE);   // 0.4.0：首页只放包裹记录
     }
 
     /**
@@ -3785,7 +3828,7 @@ public class LauncherActivity extends Activity {
         String[] howTo = {
                 "在 LSPosed 里启用本模块，并勾选作用域「Android 系统」",
                 "给 Magisk / KernelSU 授权 root（本模块需要读写待办库）",
-                "LSPosed 作用域里勾选：电话、短信、com.android.providers.telephony",
+                "LSPosed 作用域里勾选：电话、短信、com.android.providers.telephony、智能助手（负一屏组件）",
                 "点首页「一键部署 sqlite3」（若已存在则跳过这步）",
                 "确认「写入目标」是你想写入的 App",
                 "点首页「链路测试」，验证「识别 → 写入」整条链路",
@@ -4219,7 +4262,7 @@ public class LauncherActivity extends Activity {
                         "【第 1 步：让模块生效】\n\n"
                         + "1. 打开 LSPosed 管理器 → 模块 → HyperPickup\n"
                         + "2. 打开「启用模块」开关\n"
-                        + "3. 勾选作用域：必须包含「Android 系统」，再加 电话、短信" + backendHint + "\n"
+                        + "3. 勾选作用域：必须包含「Android 系统」，再加 电话、短信、智能助手（负一屏）" + backendHint + "\n"
                         + "4. 重启手机（必须）\n"
                         + "5. 重启后打开本 App，再点一次「排查问题向导」", null, null);
                 return;

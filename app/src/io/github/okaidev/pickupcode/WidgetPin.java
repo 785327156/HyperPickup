@@ -141,10 +141,12 @@ public final class WidgetPin {
         }
     }
 
-    /** 当前负一屏版本是否就是实测适配的那一版。 */
+    /**
+     * 0.4.0：自动适配——命中任一已知基线（Xiaomi 17 Ultra / 14 Ultra / 12 Pro）
+     * 就按「已适配」处理，不再弹未实测提醒；未命中仍可通用适配。
+     */
     public static boolean paVersionTested(Context context) {
-        String name = paVersionName(context);
-        return name != null && PA_TESTED_VERSION_NAME.equals(name.trim());
+        return DeviceProfile.isKnown(context);
     }
 
     /** HyperOS 4 使用 OS4.x 增量版本号；旧 HyperOS/MIUI 不显示负一屏入口。 */
@@ -175,8 +177,8 @@ public final class WidgetPin {
             String now = paVersionName(activity);
             Toast.makeText(activity,
                     "智能助手版本 " + (now == null ? "未知" : now) + " 未实测（已启用通用适配）\n"
-                            + "实测基线：" + PA_TESTED_VERSION_NAME + "\n"
-                            + "如添加失败或显示异常，请到 GitHub Issue 反馈并附 logcat 过滤 PickupNegative 的日志。",
+                            + "自动识别：" + DeviceProfile.auto(activity).label + "\n"
+                            + "如添加失败或显示异常，请到 GitHub Issue 反馈并附适配日志包。",
                     Toast.LENGTH_LONG).show();
         }
         // v4.8.0 机型适配：不同机型/PA 版本的 Picker 入口 Activity 与路由可能不同，

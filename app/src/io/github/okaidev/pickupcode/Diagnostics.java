@@ -298,8 +298,8 @@ public class Diagnostics {
         String e = (nz(r[1]) + " " + nz(r[2])).trim();
         if (e.isEmpty()) e = "(无 stderr)";
         if (e.contains("not found") || e.contains("No such file")) {
-            return e + "（本应用 PATH 里通常没有 su；Magisk 的 su 多在 /product/bin/su，"
-                    + "请确认 Magisk 已安装并已对本应用授权）";
+            return e + "（本应用 PATH 里通常没有 su；已尝试 Magisk / KernelSU / APatch 常见路径，"
+                    + "请确认对应管理器已把 HyperPickup 加入 root 授权，或 su 路径不再标准）";
         }
         return e;
     }

@@ -75,7 +75,9 @@ final class NegativeScreenLogPack {
         sb.append("HyperOS/MIUI 增量：").append(osFull == null || osFull.trim().isEmpty()
                 ? (miuiVer == null ? "" : miuiVer) : osFull.trim()).append("\n");
         sb.append("Android：").append(Build.VERSION.RELEASE)
-                .append(" (API ").append(Build.VERSION.SDK_INT).append(")\n\n");
+                .append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
+        // 0.4.0：自动机型适配摘要——反馈时不用再手填机型/版本
+        sb.append("自动适配：").append(DeviceProfile.auto(ctx).label).append("\n\n");
 
         sb.append("---- PickupNegative 日志（root 提取，负一屏适配 Hook 全量）----\n");
         sb.append("（PaCompat 扫描类数、每个 Hook 点的成败都在这里；")
@@ -119,17 +121,26 @@ final class NegativeScreenLogPack {
      * 保留 Diagnostics 约定的「2>&1 + 哨兵」形态（报错信息不丢），只在判定层过滤。
      */
     private static String section(String tagSpec, int lines) {
-        // ① Hook 进程落盘的持久日志（NegativeScreenHook.log 双写于此，不受轮转影响）
-        String[] r0 = Diagnostics.suExecPublic(
-                "cat /data/data/" + WidgetPin.PA_PACKAGE + "/files/pickup_pa.log 2>/dev/null | tail -n "
-                        + lines + "; echo " + Diagnostics.PROBE_MARK, 25);
-        if (Diagnostics.suRan(r0) && isUsableLog(Diagnostics.suStdout(r0))) {
-            return Diagnostics.suStdout(r0);
+        // ① Hook 进程落盘的持久日志：优先 PA 私有目录，再兜底模块私有目录与 /sdcard
+        String[] logFiles = {
+                "/data/data/" + WidgetPin.PA_PACKAGE + "/files/pickup_pa.log",
+                "/data/data/io.github.okaidev.pickupcode/files/pickup_pa.log",
+                "/sdcard/Android/data/io.github.okaidev.pickupcode/files/pickup_pa.log",
+        };
+        for (String file : logFiles) {
+            String[] r0 = Diagnostics.suExecPublic(
+                    "cat " + file + " 2>/dev/null | tail -n " + lines
+                            + "; echo " + Diagnostics.PROBE_MARK, 25);
+            if (Diagnostics.suRan(r0) && isUsableLog(Diagnostics.suStdout(r0))) {
+                return Diagnostics.suStdout(r0);
+            }
         }
 
-        // ② logcat 全缓冲（main + system + crash）
+        // ② logcat 全缓冲：Android 15/17 上 /system/xbin/logcat 已不存在，
+        //    优先 /system/bin 与 PATH 查找，xbin 只作为老 ROM 的最后兜底。
         String[] cmds = {
                 "/system/bin/logcat -b all -d -s " + tagSpec,
+                "logcat -b all -d -s " + tagSpec,
                 "PATH=$PATH:/system/bin:/system/xbin logcat -b all -d -s " + tagSpec,
         };
         String[] first = null;
@@ -154,7 +165,9 @@ final class NegativeScreenLogPack {
             return "(无 " + tagSpec + " 日志——负一屏进程可能还没启动过或日志已轮转；"
                     + "先打开一次负一屏/组件库再重新打包)";
         }
-        return "(提取失败：root 命令没跑起来 —— " + tail(Diagnostics.suErr(first), 160) + ")";
+        return "(提取失败：root 命令没跑起来 —— " + tail(Diagnostics.suErr(first), 160)
+                + "；KernelSU/APatch 请在管理器里把 HyperPickup 加入 root 授权，"
+                + "也可在电脑执行 adb logcat -d -b all -s " + tagSpec + ")";
     }
 
     /** 判定一段输出是不是「有效日志」：非空、像 logcat 行，且不是 shell 报错文本。 */
