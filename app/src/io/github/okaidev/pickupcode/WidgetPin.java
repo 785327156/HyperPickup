@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Handler;
@@ -102,6 +103,48 @@ public final class WidgetPin {
 
     private static final String PA_PACKAGE = "com.miui.personalassistant";
 
+    /**
+     * 负一屏（小米智能助手）已实测适配的版本基线。
+     *
+     * <p>负一屏的 Picker 类名、清单结构、独立进程校验都是该应用的内部实现，
+     * 版本一变就可能失效，所以这里把实测过的版本写死作为基线：
+     * 命中基线显示「已适配」，其它版本一律提示「未验证」，不假装兼容。
+     */
+    public static final String PA_TESTED_VERSION_NAME = "25.41.91.00-11202016";
+    public static final int PA_TESTED_VERSION_CODE = 2541910;
+    /** 实测机型系统：Xiaomi 17 Ultra by Leica / HyperOS 4.0.7.0.XPACNXM。 */
+    public static final String PA_TESTED_ROM = "HyperOS 4.0.7.0.XPACNXM";
+
+    /** 已安装的负一屏版本名；未安装返回 null。 */
+    public static String paVersionName(Context context) {
+        if (context == null) return null;
+        try {
+            return context.getPackageManager()
+                    .getPackageInfo(PA_PACKAGE, 0).versionName;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** 已安装的负一屏 versionCode；未安装返回 0。 */
+    public static long paVersionCode(Context context) {
+        if (context == null) return 0L;
+        try {
+            android.content.pm.PackageInfo pi =
+                    context.getPackageManager().getPackageInfo(PA_PACKAGE, 0);
+            return android.os.Build.VERSION.SDK_INT >= 28
+                    ? pi.getLongVersionCode() : (long) pi.versionCode;
+        } catch (Throwable ignored) {
+            return 0L;
+        }
+    }
+
+    /** 当前负一屏版本是否就是实测适配的那一版。 */
+    public static boolean paVersionTested(Context context) {
+        String name = paVersionName(context);
+        return name != null && PA_TESTED_VERSION_NAME.equals(name.trim());
+    }
+
     /** HyperOS 4 使用 OS4.x 增量版本号；旧 HyperOS/MIUI 不显示负一屏入口。 */
     public static boolean isHyperOS4() {
         try {
@@ -124,6 +167,15 @@ public final class WidgetPin {
         if (!isHyperOS4()) {
             Toast.makeText(activity, "此入口适配 HyperOS 4", Toast.LENGTH_SHORT).show();
             return;
+        }
+        // 版本基线提示：只对实测过的负一屏版本承诺「已适配」，其它版本先提示风险。
+        if (!paVersionTested(activity)) {
+            String now = paVersionName(activity);
+            Toast.makeText(activity,
+                    "负一屏版本 " + (now == null ? "未知" : now) + " 未实测，\n"
+                            + "实测基线：" + PA_TESTED_VERSION_NAME + "\n"
+                            + "如无法添加或显示异常属预期，可继续尝试。",
+                    Toast.LENGTH_LONG).show();
         }
         try {
             // 直接走 PA 自己已使用的 widget://picker/detail 路由，避免只打开 Picker 首页

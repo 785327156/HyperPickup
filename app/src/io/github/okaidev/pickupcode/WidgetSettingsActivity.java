@@ -268,7 +268,14 @@ public class WidgetSettingsActivity extends Activity {
             box.addView(negativeScreen, paLp);
 
             TextView paNote = UiKit.text(this,
-                    "HyperOS 4：打开负一屏组件库后，选择“取件码助手”，再点“添加到负一屏”。",
+                    "HyperOS 4：打开负一屏组件库后，选择“取件码助手”，再点“添加到负一屏”。\n"
+                            + "已实测适配的小米智能助手（负一屏）版本："
+                            + WidgetPin.PA_TESTED_VERSION_NAME
+                            + "（" + WidgetPin.PA_TESTED_ROM + "）。\n"
+                            + "当前安装：" + (WidgetPin.paVersionName(this) == null
+                            ? "未安装/不可读"
+                            : WidgetPin.paVersionName(this)
+                            + (WidgetPin.paVersionTested(this) ? "（已适配）" : "（未实测，可能不可用）")),
                     12f, P.muteInk);
             paNote.setLineSpacing(dp(3), 1f);
             LinearLayout.LayoutParams paNoteLp = new LinearLayout.LayoutParams(

@@ -128,7 +128,7 @@ public class UserRulesActivity extends Activity {
 
         TextView help = new TextView(this);
         help.setText("不会写正则？点「新建规则」后用「参考案例」照着改。\n"
-                + "导出可把规则分享到 QQ 群；想贡献给官方请把导出文本发到 GitHub Issue"
+                + "导出可把规则分享到 GitHub Issue；想贡献给官方请把导出文本发到 GitHub Issue"
                 + "（记得自己先脱敏短信里的姓名/手机号/住址）");
         help.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         help.setTextColor(UiKit.INK3);
@@ -159,7 +159,7 @@ public class UserRulesActivity extends Activity {
             try {
                 ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
                 cm.setPrimaryClip(ClipData.newPlainText("url",
-                        "https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber/blob/main/docs/user-rules-guide.md"));
+                        "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber/blob/main/docs/user-rules-guide.md"));
                 Toast.makeText(this, "手册链接已复制，粘贴到浏览器打开", Toast.LENGTH_LONG).show();
             } catch (Throwable t) {
                 Toast.makeText(this, "复制失败", Toast.LENGTH_SHORT).show();
@@ -690,7 +690,7 @@ public class UserRulesActivity extends Activity {
         final String text = UserRules.exportForShare(rules);
         UiKit.dialog(this, P, R.drawable.ic_upload, "导出规则",
                 "已生成 " + rules.size() + " 条规则的分享文本。\n\n"
-                        + "· 想分享给朋友：复制后发 QQ 群，对方在「导入」粘贴即可\n"
+                        + "· 想分享给朋友：复制后发 GitHub Issue，对方在「导入」粘贴即可\n"
                         + "· 想贡献给官方：复制后发到 GitHub Issue（标签 user-rule）\n"
                         + "· 发送前请自行确认短信样本里没有姓名/手机号/住址等隐私", null,
                 UiKit.primary("复制", () -> {

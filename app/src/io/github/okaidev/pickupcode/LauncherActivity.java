@@ -48,16 +48,12 @@ public class LauncherActivity extends Activity {
     /** v4.2.1：用户点掉「建议重启」叉叉的版本码（分级提醒用） */
     private static final String KEY_REBOOT_DISMISSED = "reboot_notice_dismissed";
     private static final String KEY_SYS_DIRECT = "sys_direct_write";
-    private static final String REPO_URL = "https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber";
+    private static final String REPO_URL = "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber";
     private static final String ISSUES_URL = REPO_URL + "/issues";
-    /**
-     * 开发者的酷安个人主页。
-     *
-     * <p>v4.0.3 第二轮：原先指向一个具体帖子（/feed/73558591）——
-     * 帖子会沉，链接也会随版本失效，新用户点进去可能看到几年前的动态。
-     * 个人主页长期有效，也不会因为换版本而失效。
-     */
-    private static final String COOLAPK_URL = "https://coolapk.com/u/1222904";
+    /** 派生版作者的 GitHub 主页（本仓库所在账号）。 */
+    private static final String AUTHOR_URL = "https://github.com/785327156";
+    /** 兼容旧调用点：原先指向上游作者的社区主页，现统一指向本派生仓库。 */
+    private static final String LEGACY_AUTHOR_URL = REPO_URL;
     private static final String CHANGELOG_URL = REPO_URL + "/blob/main/CHANGELOG.md";
     /** 黑名单默认关键词（恢复默认时回填用；唯一来源在 TodoWriter） */
     private static final String BLACKLIST_DEFAULT = TodoWriter.DEFAULT_BLACKLIST;
@@ -603,7 +599,7 @@ public class LauncherActivity extends Activity {
      * 其余三页给「这一页在干什么」的一句话总结。
      *
      * <p>v4.0.1：首页这一行改成两段不同样式——
-     * 版本号用中灰半粗（「V4.0.0」），署名用更浅的灰与更小的字号（「design by 欧锴」）。
+     * 版本号用中灰半粗（「V4.0.0」），署名用更浅的灰与更小的字号（「design by 帅气欧巴」）。
      * 之前是一整串同色同字号，署名和版本号混在一起看不出层次。
      */
     private CharSequence headerSubtitle(int index) {
@@ -622,14 +618,14 @@ public class LauncherActivity extends Activity {
     }
 
     /**
-     * 首页副标题：「V4.0.0 · design by 欧锴」。
+     * 首页副标题：「V4.4.0 · design by 帅气欧巴」。
      *
      * <p>版本号与署名用不同字号与颜色：版本号是信息主体（半粗、中灰），
      * 署名是次要信息（小一号、浅灰），中间用「·」分隔。
      */
     private CharSequence versionSubtitle() {
         String ver = appVersionLabel();
-        String credit = "design by 欧锴";
+        String credit = "design by 帅气欧巴";
         String sep = "  ·  ";
         String all = ver + sep + credit;
 
@@ -1172,7 +1168,7 @@ public class LauncherActivity extends Activity {
         if (simple) {
             // v4.0.3 第二轮：简洁模式底部只留一个入口。
             //
-            // 上一版把 5 条次要功能（错题本 / QQ 群 / 酷安 / 打赏 / 进阶模式）
+            // 上一版把 5 条次要功能（错题本 / 反馈入口 / 打赏 / 进阶模式）
             // 直接摊在首页最下面，有两点不好：
             //   · 用户得滚过整张写入格式卡才看得到，等于「藏起来了」；
             //   · 它们全是低频操作，却把「一页看完」的简洁模式又拉长了。
@@ -1930,13 +1926,13 @@ public class LauncherActivity extends Activity {
         LinearLayout donateCard = UiKit.card(this, P);
         donateCard.addView(toolRow(R.drawable.ic_heart, "打赏作者", "纯自愿，不影响任何功能",
                 v -> startActivity(new Intent(this, DonateActivity.class))));
-        // v4.2.1：开发者 QQ 群提到最上方（用户要求：放在「打赏作者」下面），
+        // v4.2.1：反馈入口提到最上方（用户要求：放在「打赏作者」下面）；4.4.0 改为 GitHub Issues。
         // 右侧不再是箭头，而是一个写着「复制」的按钮——箭头只暗示「点进去看看」，
         // 按钮才明确告诉人「点了会复制」。
         donateCard.addView(UiKit.divider(this, P));
-        LinearLayout qqRow = UiKit.row(this, P, R.drawable.ic_phone, "开发者 QQ 群",
-                "901543676 · 进群备注「取件码助手」", copyPill());
-        qqRow.setOnClickListener(v -> copyQqGroup());
+        LinearLayout qqRow = UiKit.row(this, P, R.drawable.ic_github, "反馈与建议",
+                "GitHub Issues · 附上诊断信息最快定位", copyPill());
+        qqRow.setOnClickListener(v -> openFeedbackIssues());
         donateCard.addView(qqRow);
         box.addView(donateCard, UiKit.cardLp(this, 12));
 
@@ -2014,7 +2010,7 @@ public class LauncherActivity extends Activity {
         box.addView(UiKit.groupLabel(this, P, "关于"));
         LinearLayout aboutCard = UiKit.card(this, P);
         aboutCard.addView(toolRow(R.drawable.ic_info, "关于模块",
-                appVersionLabel() + " · 作者 欧锴（O-kai）", v -> showAboutDialog()));
+                appVersionLabel() + " · 作者 帅气欧巴", v -> showAboutDialog()));
         aboutCard.addView(UiKit.divider(this, P));
         aboutCard.addView(toolRow(R.drawable.ic_github, "项目主页",
                 "GitHub · 仓库、更新日志与 Issue", v -> openUrl(REPO_URL)));
@@ -2024,8 +2020,8 @@ public class LauncherActivity extends Activity {
         aboutCard.addView(UiKit.divider(this, P));
         aboutCard.addView(buildMissedRow());
         aboutCard.addView(UiKit.divider(this, P));
-        aboutCard.addView(toolRow(R.drawable.ic_globe, "开发者酷安主页",
-                "在酷安留言找作者", v -> openUrl(COOLAPK_URL)));
+        aboutCard.addView(toolRow(R.drawable.ic_globe, "作者 GitHub 主页",
+                "github.com/785327156", v -> openUrl(AUTHOR_URL)));
         aboutCard.addView(UiKit.divider(this, P));
         // v4.0.2 第八轮：卸载残留清理。
         //
@@ -2066,16 +2062,16 @@ public class LauncherActivity extends Activity {
      *
      * @param auto true = 版本变化后自动弹的那次（标题「本次更新」）；
      *             false = 点首页版本号打开（标题「更新日志」，含历史版本概览）。
-     *             两种都：点任意处关闭，点 QQ 群那一行复制群号。
+     *             两种都：点任意处关闭，点「反馈与建议」那一行打开 GitHub Issues。
      */
     private void showWhatsNew(boolean auto) {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
 
-        // QQ 群放在第一眼就能看见的位置 —— 不再埋在历史版本下面。
-        LinearLayout qq = UiKit.row(this, P, R.drawable.ic_phone, "开发者 QQ 群",
-                ReleaseNotes.QQ_GROUP + " · 进群备注「取件码助手」", copyPill());
-        qq.setOnClickListener(v2 -> copyQqGroup());
+        // 反馈入口放在第一眼就能看见的位置 —— 不再埋在历史版本下面。
+        LinearLayout qq = UiKit.row(this, P, R.drawable.ic_github, "反馈与建议",
+                "GitHub Issues · 附上诊断信息最快定位", copyPill());
+        qq.setOnClickListener(v2 -> openFeedbackIssues());
         wrap.addView(qq);
 
         wrap.addView(UiKit.divider(this, P));
@@ -2209,7 +2205,7 @@ public class LauncherActivity extends Activity {
                         }).start();
             };
 
-            // 点内容任意处关闭（QQ 群那一行有自己的监听，不会误关）
+            // 点内容任意处关闭（反馈那一行有自己的监听，不会误关）
             wrap.setOnClickListener(v2 -> closeWithAnim.run());
             // 卡片外面：把窗口撑成全屏，未被子 View 消费的点击都算「点空白」
             if (w != null) {
@@ -2262,12 +2258,12 @@ public class LauncherActivity extends Activity {
 
     /** 右侧的小按钮（v4.2.1）：说清楚「点一下会复制」，比箭头明确 */
     private View copyPill() {
-        TextView t = UiKit.text(this, "复制", 12f, P.onAccent);
+        TextView t = UiKit.text(this, "反馈", 12f, P.onAccent);
         t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(14), dp(6), dp(14), dp(6));
         t.setBackground(UiKit.bg(P.accent, this, 20));
-        t.setOnClickListener(v -> copyQqGroup());
+        t.setOnClickListener(v -> openFeedbackIssues());
         return t;
     }
 
@@ -2316,7 +2312,7 @@ public class LauncherActivity extends Activity {
                         + "4. 需要 root（Magisk / KernelSU）授权一次；\n"
                         + "   sqlite3 缺失时首页会出现「一键部署」按钮\n\n"
                         + "5. 首次使用可点首页的「一键链路测试」验证整条链路\n\n"
-                        + "6. 交流反馈：QQ 群 901543676（进群备注「取件码助手」）";
+                        + "6. 交流反馈：GitHub Issues（我的项目）";
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
         TextView tv = UiKit.text(this, text, 13f, UiKit.INK2);
@@ -2746,16 +2742,16 @@ public class LauncherActivity extends Activity {
         wrap.addView(UiKit.divider(this, P));
         wrap.addView(buildMissedRow());
         wrap.addView(UiKit.divider(this, P));
-        LinearLayout qqRow2 = UiKit.row(this, P, R.drawable.ic_phone, "开发者 QQ 群",
-                "901543676 · 进群备注「取件码助手」", copyPill());
-        qqRow2.setOnClickListener(v -> copyQqGroup());
+        LinearLayout qqRow2 = UiKit.row(this, P, R.drawable.ic_github, "反馈与建议",
+                "GitHub Issues · 附上诊断信息最快定位", copyPill());
+        qqRow2.setOnClickListener(v -> openFeedbackIssues());
         wrap.addView(qqRow2);
         wrap.addView(UiKit.divider(this, P));
-        wrap.addView(toolRow(R.drawable.ic_globe, "开发者酷安主页",
-                "在酷安留言找作者", v -> openUrl(COOLAPK_URL)));
+        wrap.addView(toolRow(R.drawable.ic_globe, "作者 GitHub 主页",
+                "github.com/785327156", v -> openUrl(AUTHOR_URL)));
         wrap.addView(UiKit.divider(this, P));
         wrap.addView(toolRow(R.drawable.ic_info, "关于模块",
-                appVersionLabel() + " · 作者 欧锴（O-kai）", v -> showAboutDialog()));
+                appVersionLabel() + " · 作者 帅气欧巴", v -> showAboutDialog()));
         wrap.addView(UiKit.divider(this, P));
         // v4.2.1：和设置页的「界面模式」完全对称——标题、副标题、右侧两段开关都一样，
         // 点这一行仍然弹切换说明。
@@ -2829,7 +2825,7 @@ public class LauncherActivity extends Activity {
         String sysLine = "小米 HyperOS " + (osFull == null || osFull.trim().isEmpty()
                 ? (miuiVer == null ? "" : miuiVer) : osFull.trim());
         String msg = "模块版本：" + appVersionLabel() + "\n"
-                + "设计：欧锴（O-kai）\n"
+                + "设计：帅气欧巴\n"
                 + "规则集：v" + PickupExtractor.getActiveRulesVersion() + "\n"
                 + "词表规模：" + counts + "\n"
                 + "许可协议：MIT License\n\n"
@@ -2884,7 +2880,7 @@ public class LauncherActivity extends Activity {
         alp.setMargins(0, dp(14), 0, dp(4));
         head.addView(authorTag, alp);
 
-        TextView authorName = UiKit.text(this, "欧锴（O-kai）", 16f, P.accentInk);
+        TextView authorName = UiKit.text(this, "帅气欧巴", 16f, P.accentInk);
         authorName.setTypeface(null, Typeface.BOLD);
         head.addView(authorName);
 
@@ -2922,7 +2918,7 @@ public class LauncherActivity extends Activity {
                         + "实现与数据口径仍为本项目自有");
 
         TextView tail = UiKit.text(this,
-                "LSPosed 模块仓库已上架，酷安同步更新\n遇到问题欢迎到 QQ 群或酷安主页找作者",
+                "本项目基于上游开源项目派生，源码与更新日志都在我的 GitHub 仓库\n遇到问题欢迎到仓库 Issue 里反馈",
                 12f, UiKit.INK3);
         tail.setLineSpacing(dp(3), 1.05f);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
@@ -4010,30 +4006,28 @@ public class LauncherActivity extends Activity {
         }
     }
 
-    private void copyQqGroup() {
+    /** 打开本仓库的 Issue 新建页（派生版统一反馈入口）。 */
+    private void openFeedbackIssues() {
         try {
-            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(ClipData.newPlainText("qq_group", "901543676"));
-            Toast.makeText(this, "群号已复制：901543676\n进群请备注「取件码助手」", Toast.LENGTH_LONG).show();
+            openUrl(ISSUES_URL + "/new?title=" + Uri.encode("【反馈】取件码助手 " + appVersionLabel()));
         } catch (Throwable t) {
-            Toast.makeText(this, "复制失败，群号：901543676", Toast.LENGTH_SHORT).show();
+            openUrl(ISSUES_URL);
         }
     }
 
     /**
-     * 反馈渠道选择（排查向导失败时的出口）。
+     * 反馈渠道（排查向导失败时的出口）。
      *
-     * <p>v4.0.3 第二轮：去掉了 GitHub Issues——设置页那个独立入口已经删掉，
-     * 这里再留一个入口就等于「删了又没删」。现在只留 QQ 群和酷安两个。
+     * <p>派生版：统一走本仓库的 GitHub Issues，不再维护第三方群组/社区入口。
      */
     private void showFeedbackChannels() {
         UiKit.chooser(this, P, R.drawable.ic_chat, "联系作者",
                 new CharSequence[]{
-                        "QQ 群：901543676（复制群号）",
-                        "酷安（开发者主页）"
+                        "GitHub Issues（我的项目）",
+                        "项目源码仓库"
                 }, -1, which -> {
-                    if (which == 0) copyQqGroup();
-                    else openUrl(COOLAPK_URL);
+                    if (which == 0) openUrl(ISSUES_URL);
+                    else openUrl(REPO_URL);
                 });
     }
 
@@ -4045,7 +4039,7 @@ public class LauncherActivity extends Activity {
                 String where = Diagnostics.exportAndShare(this, report);
                 runOnUiThread(() -> Toast.makeText(this,
                         "报告已生成：" + where + "（已自动脱敏）\n"
-                                + "反馈渠道：QQ 群 901543676（备注「取件码助手」）/ 酷安开发者主页",
+                                + "反馈渠道：GitHub Issues（我的项目）",
                         Toast.LENGTH_LONG).show());
             } catch (Throwable t) {
                 runOnUiThread(() -> Toast.makeText(this,
@@ -4246,7 +4240,7 @@ public class LauncherActivity extends Activity {
                 String target = NotesBackend.targetAppName(this);
                 showTroubleshootDialog("【第 5 步：待办库访问异常（" + target + "）】\n\n" + nz(notes.detail)
                         + "\n\n先点「规则 → 一键链路测试」触发一次自动修复；仍失败 → "
-                        + "导出诊断报告 + 加 QQ 群 901543676 反馈给作者", null, null);
+                        + "导出诊断报告 + 到 GitHub Issues 反馈", null, null);
                 return;
             }
             runOnUiThread(() -> UiKit.dialog(this, P, R.drawable.ic_check, "排查完成",
@@ -4255,7 +4249,7 @@ public class LauncherActivity extends Activity {
                             + "如果还是收不到取件码：\n"
                             + "1. 点「规则 → 一键链路测试」验证写入链路\n"
                             + "2. 到「规则 → 疑似漏抓错题本」一键上报未识别短信\n"
-                            + "3. 仍异常 → 导出诊断报告 + QQ 群 901543676（备注「取件码助手」）", null,
+                            + "3. 仍异常 → 导出诊断报告 + GitHub Issues（我的项目）", null,
                     UiKit.primary("导出诊断报告", this::exportDiag),
                     UiKit.ghost("反馈给作者", this::showFeedbackChannels),
                     UiKit.ghost("知道了", null)));

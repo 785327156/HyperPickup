@@ -30,11 +30,11 @@ package io.github.okaidev.pickupcode;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 430;
+    static final int CURRENT_CODE = 440;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V4.3.0";
+    static final String CURRENT_VERSION = "V4.4.0";
 
-    static final String QQ_GROUP = "901543676";
+    static final String REPO_URL = "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber";
 
     /**
      * 本版是否改了 system_server / 短信 Provider 等系统进程代码、**必须重启才生效**。
@@ -45,31 +45,31 @@ final class ReleaseNotes {
      *       值得多次提醒」的场景，直到用户真的重启；</li>
      *   <li>false（一般升级）：点掉叉叉后不再显示，尊重用户的主动关闭。</li>
      * </ul>
-     * 4.3.0 改了 SmsProvider 的 hook（去掉 bulkInsert，跑在短信进程），故为 true。
-     * 以后发版只改这一个字段，不用动提醒逻辑。
+     * 4.4.0 只改小组件渲染、外观偏好与本地取件记录，未动 system_server / 短信 Provider，
+     * 故为 false（点掉叉叉后不再重复提醒）。以后发版只改这一个字段，不用动提醒逻辑。
      */
-    static final boolean NEEDS_REBOOT = true;
+    static final boolean NEEDS_REBOOT = false;
 
     /**
      * 每条 = { 关键标题, 说明 }。标题单独放大加粗，说明保持正文。
      *
-     * <p>当前版本 V4.3.0 的要点（随开发进度持续追加，发版前统一排版）：
+     * <p>当前版本 V4.4.0 的要点（随开发进度持续追加，发版前统一排版）：
      * <ol>
-     *   <li>取件更准 —— 拼多多通知里带括号的码能认出来；</li>
-     *   <li>来源不重复 —— 同一条短信在「完整信息」里只显示一次；</li>
-     *   <li>待办也会更新 —— 后来的新信息补进系统待办的空缺项；</li>
-     *   <li>历史不重扫 —— 云恢复短信不再把老取件码当新件；</li>
-     *   <li>小地方 —— 留白。</li>
+     *   <li>负一屏组件 —— HyperOS 4 负一屏可添加本模块组件；</li>
+     *   <li>双端外观独立 —— 桌面与负一屏参数分开存；</li>
+     *   <li>液态玻璃 —— 静态渐变近似，不做实时模糊；</li>
+     *   <li>取件即清理 —— 只移除助手本地记录，短信保留；</li>
+     *   <li>待办可重试 —— 同步失败单独提示并可重试。</li>
      * </ol>
      * 只写用户能感知的价值与功能，不写「闪一下」「弹回桌面」这类开发过程描述。
-     * 「更新日志」「QQ 群」不列为更新要点（QQ 群按钮是弹窗常驻入口，另算）。
+     * 「更新日志」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
-            { "取件更准", "拼多多通知里带括号的取件码（如「取件码（1-3-0924）」）现在也能认出来" },
-            { "来源不重复", "同一条短信或通知在「完整信息」里只显示一次；以前并发时会重复出现两条" },
-            { "待办也会更新", "后来的短信补了新地点、新来源时，系统待办里也会补上空着的那几项" },
-            { "历史不重扫", "登录账号恢复短信时，不会把几天前的老取件码当成新件重新记一遍" },
-            { "小地方", "收件通知可在设置里关掉；外观设置集中到一处；待办排序更准" },
+            { "负一屏也有组件了", "HyperOS 4 负一屏可以添加「取件码助手」，与桌面组件共用同一份取件数据" },
+            { "两端外观各调各的", "设置 → 桌面小组件 →「桌面与负一屏外观」：字号、文字色、玻璃底色、透明度、高光、圆角分开存，互不影响" },
+            { "液态玻璃背景", "RemoteViews 静态渐变 + 描边 + 圆角的近似效果，Android 12 以下降级为纯色透明" },
+            { "取件即清理", "点 ✓ 后取件码从助手本地记录和组件里移除，原短信保留；列表给 5 秒撤销，误触可恢复" },
+            { "待办失败可重试", "系统待办没同步成功时会单独提示，并能就地重试；测试记录不写真实待办" },
     };
 
     private ReleaseNotes() { }

@@ -5,7 +5,7 @@
 **取件短信一到，取件码就躺在你手边。**
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/O-kai/Xiaomi-HyperOs-pickup-code-grabber?style=flat-square)](https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber/releases)
+[![Release](https://img.shields.io/github/v/release/785327156/Xiaomi-HyperOs-pickup-code-grabber?style=flat-square)](https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber/releases)
 [![Android](https://img.shields.io/badge/Android-9.0%2B-3ddc84?style=flat-square&logo=android)](#环境要求)
 
 一个跑在 **LSPosed** 上的取件码聚合模块：从短信和 App 通知里认出取件码，
@@ -29,7 +29,7 @@
 
 <div align="center">
 
-📱 [酷安（开发者主页）](https://coolapk.com/u/1222904) · 🧩 [LSPosed 模块仓库](https://github.com/Xposed-Modules-Repo/io.github.okaidev.pickupcode) · 💬 开发者 QQ 群 **901543676**（备注「取件码助手」）
+🐙 [派生版源码仓库](https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber) · 🐛 [问题反馈](https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber/issues) · ⬆️ [上游原版](https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber)
 
 </div>
 
@@ -54,7 +54,8 @@
 
 - 上游仓库：[`O-kai/Xiaomi-HyperOs-pickup-code-grabber`](https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber)（MIT，作者欧锴）
 - 本派生仓库：[`785327156/Xiaomi-HyperOs-pickup-code-grabber`](https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber)，在上游 `main` 最新提交（`7dcd390`，4.3.0）基础上继续开发
-- 上游作者主页：酷安 [@欧锴](https://coolapk.com/u/1222904) · 开发者 QQ 群 **901543676**
+- 上游作者主页：[`github.com/O-kai`](https://github.com/O-kai)
+- 派生版作者：[`github.com/785327156`](https://github.com/785327156)（应用内署名「帅气欧巴」）
 
 派生版与上游的差异、以及每个版本的改动，逐条记录在 [`CHANGELOG.md`](CHANGELOG.md)；
 本派生版未改动上游的许可与署名，MIT 许可与原致谢完整保留（见下方「致谢」）。
@@ -66,6 +67,7 @@
 | 系统 | HyperOS / MIUI、ColorOS 16（一加 / OPPO / realme），或荣耀 MagicOS 7+；Android 9 及以上 |
 | Root | Magisk 或 KernelSU（需要 `su`；写入系统待办依赖 root。荣耀侧给日历权限后可不 root 写入） |
 | 框架 | LSPosed 或兼容实现（Vector 等） |
+| 负一屏组件 | 仅 HyperOS 4 且**小米智能助手（负一屏）版本 = `25.41.91.00-11202016`**（versionCode `2541910`）经过实测适配；其它版本不保证能添加或正常显示，设置页会标出「已适配 / 未实测」。桌面小组件不受此限制 |
 | 作用域 | 必勾 4 项：**系统框架**（LSPosed 2.x 叫「系统框架 / system」，旧版叫「Android 系统 / android」，两者等价，勾一个即可）、**电话**、**短信**（小米/一加是 `com.android.mms`，荣耀是 `com.hihonor.mms`）、**电话和短信存储**（`com.android.providers.telephony`）。可选加强项：**系统桌面**（读组件在桌面上的真实像素矩形，预览 1:1；不勾则按格子换算，误差 1~2px）；**负一屏**（`com.miui.personalassistant`，4.4.0 起用于把「取件码助手」注入负一屏组件库，不勾则无法添加到负一屏，桌面组件不受影响）；「小米笔记」和重复的「Android 系统」不再推荐勾选（勾着也不影响） |
 
 > ⚠️ 作用域里的**框架那一项**（新版叫「系统框架」、旧版叫「Android 系统」）最容易被漏掉——
@@ -75,7 +77,7 @@
 
 ## 安装
 
-1. 从 [Releases](https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber/releases) 下载 APK 安装；
+1. 从 [Releases](https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber/releases) 下载 APK 安装；
 2. 打开 **LSPosed** → 模块 → 启用「取件码助手」；
 3. 进「作用域」，勾上表那 4 项必勾（最常漏的是「系统框架」）；要加负一屏组件再勾上「负一屏」；
 4. **重启手机**；
@@ -96,6 +98,10 @@
 
 **桌面与负一屏小组件** —— 每行固定高度、一行一条，内容少时留白。设置 → 桌面小组件 →「桌面与负一屏外观」可分别选择桌面或负一屏样式，互不影响：字号 12–24sp、文字/玻璃底色、透明度、高光和圆角均可调，并即时预览。液态玻璃采用 RemoteViews 兼容的渐变、半透明、描边与圆角效果；不使用壁纸实时模糊，较旧 Android 版本会降级为纯色透明背景。
 桌面小组件原有「显示取件码」「显示地点」「显示内容」仍在原外观设置中，关闭取件码时只显示件数。
+
+> 负一屏卡片走的是小米智能助手的内部 Picker，版本一变就可能失效。本版只对
+> `com.miui.personalassistant` **25.41.91.00-11202016**（HyperOS 4.0.7.0.XPACNXM）实测过，
+> 设置页会显示当前安装版本并标「已适配 / 未实测」；未实测版本请先用桌面组件。
 
 **简洁模式** —— 首页只有待取件、规则集、写入目标与格式、链路测试，外加一个「更多选项」入口。
 适合只想「看码、取件」的人：不用在四个 Tab 之间找东西。

@@ -50,6 +50,17 @@
 - 字号默认值：`WidgetAppearancePrefs.fontSp()` 原先把「未设置」的 `-1` 夹到 12，导致外观页滑块固定显示 12、桌面组件被强制成 12sp。改为未设置时返回 `-1`，由各 scope 门面回退（桌面 → 旧 `WidgetPrefs.fontScale`，负一屏 → 1.0f）。
 - 外观页预览文字色改为按玻璃底色亮度推导（深底白字 / 浅底深字），浅色玻璃下预览不再白字看不清。
 
+### 派生版信息（2026-12-04 追加）
+
+- 应用内所有链接改为派生版仓库与作者主页：项目主页 / 更新日志 / 用户协议 / Issue 上报 / 规则手册 /
+  规则热更新镜像 / 更新检查（GitHub Releases API）全部指向
+  `github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber`。
+- 反馈入口由「QQ 群 / 酷安」改为「GitHub Issues」，应用内署名由上游作者改为 **帅气欧巴**；
+  上游 MIT 许可与版权声明完整保留（见 `LICENSE` 的 derivative work notice）。
+- 负一屏适配版本基线写入应用：`com.miui.personalassistant` 实测版本
+  **25.41.91.00-11202016**（versionCode `2541910`，HyperOS 4.0.7.0.XPACNXM）。
+  设置页与添加入口会显示当前安装版本并标注「已适配 / 未实测」，非基线版本不承诺可用。
+
 ### 已知限制
 
 - 液态玻璃是静态近似，不是实时背景模糊。
