@@ -2,7 +2,6 @@ package io.github.okaidev.pickupcode;
 
 import android.appwidget.AppWidgetManager;
 import android.content.Context;
-import android.os.Process;
 import android.util.Log;
 
 import java.util.List;
@@ -16,13 +15,16 @@ import de.robv.android.xposed.XposedHelpers;
  *
  * <p>负一屏“添加小部件 → 全部应用”的清单来自小米服务端，默认不含本应用，
  * 但负一屏本身用标准 Android AppWidgetHost 承载组件，且 AppWidgetManager 能枚举到
- * 本应用的 PickupWidgetProvider。本 Hook 在负一屏进程内做三件事：
+ * 本应用的 NegativeScreenWidgetProvider。本 Hook 在负一屏进程内做三件事：
  *   1) 把本应用作为一行“支持小部件应用”注入 Picker 应用清单（已真机验证）；
  *   2) 当进入本应用的详情时，注入一个本地标准 AppWidget 详情项；
- *   3) 放行负一屏对本应用 Provider 的独立进程校验（utils.e1.e）。
+ *   3) 放行负一屏对本应用 Provider 的独立进程校验。
  *
- * <p>只在负一屏进程安装，不修改系统 APK、不写负一屏持久化数据、不影响桌面小组件与短信抓取。
- * 所有反射都 try-catch，任一 ROM 字段变化不会导致功能主体崩溃。
+ * <p><b>跨版本通用</b>（v4.6.0）：业务类（picker.business.*、bean.*）各版本都是完整包名，
+ * 直接按名 Hook；版本敏感的混淆类（MIUIWidgetCompat、DragHelper）改为
+ * {@link PaCompat} 按“方法签名特征”动态定位，不再写死 utils.e1 / o9.c；
+ * bean 构造器签名变化时按“参数类型逐位填充”自适应。任一 Hook 点失效只会打日志降级，
+ * 不影响功能主体，也不影响桌面小组件与短信抓取。
  */
 final class NegativeScreenHook {
     private static final String TAG = "PickupNegative";
@@ -34,6 +36,11 @@ final class NegativeScreenHook {
             "android.resource://" + SELF + "/drawable/widget_preview";
     private static final String APP_NAME = "取件码助手";
 
+    /** PA 稳定类：详情页宿主（版本间同名）。 */
+    private static final String CLS_PICKER_HOME = PA + ".picker.business.home.pages.PickerHomeActivity";
+    /** PA 稳定类：负一屏 widget 条目信息（bitmap / appPackageName / status 都在这里）。 */
+    private static final String CLS_ITEM_INFO = PA + ".widget.entity.ItemInfo";
+
     private static volatile boolean detailPending = false;
     private static volatile boolean pickupDetailActive = false;
 
@@ -41,82 +48,155 @@ final class NegativeScreenHook {
 
     /** 由 XposedEntry 在命中负一屏进程时调用。 */
     static void install(ClassLoader cl) {
-        log("install start");
+        Context ctx = android.app.AndroidAppHelper.currentApplication();
+        String paVer = ctx == null ? "?" : ctx.getPackageManager().toString();
+        log("install start, PA=" + WidgetPin.PA_PACKAGE
+                + " v=" + WidgetPin.paVersionName(ctx)
+                + " (code=" + WidgetPin.paVersionCode(ctx) + ")"
+                + (WidgetPin.paVersionTested(ctx) ? " [实测基线]" : " [未实测，通用适配]"));
         installAppListHook(cl);
         installDetailHook(cl);
-        installAddFlowDiagnostics(cl);
+        installDragGateHooks(cl);
         installProcessCompatHook(cl);
+        installAddFlowDiagnostics(cl);
         log("install done");
     }
 
     /**
      * Picker 应用清单：PickerListViewModel.getMData() 返回服务端清单。
      * 若清单里没有本应用，追加一行，widget 数量取本机实际枚举值。
+     *
+     * <p>getMData 是业务方法名，跨版本大概率稳定；找不到时退化为
+     * “该类里所有无参返回 List 的方法”全 Hook（候选兜底）。
      */
     private static void installAppListHook(ClassLoader cl) {
+        Class<?> vm = findClass(cl, PA + ".picker.business.list.PickerListViewModel");
+        if (vm == null) { log("app list hook failed: PickerListViewModel not found"); return; }
+        final Class<?> rowModel = findClass(cl, PA + ".picker.business.list.bean.PickerListAppData");
+        boolean hooked = false;
         try {
-            Class<?> vm = XposedHelpers.findClass(
-                    "com.miui.personalassistant.picker.business.list.PickerListViewModel", cl);
-            XposedBridge.hookAllMethods(vm, "getMData", new XC_MethodHook() {
-                @Override protected void afterHookedMethod(MethodHookParam p) {
-                    Object value = p.getResult();
-                    if (!(value instanceof List)) return;
-                    List<?> list = (List<?>) value;
-                    for (Object item : list) {
-                        try {
-                            if (SELF.equals(String.valueOf(XposedHelpers.callMethod(item, "getAppPackage"))))
-                                return; // 已存在（例如服务端后续已收录），不重复注入
-                        } catch (Throwable ignored) { }
-                    }
-                    if (list.size() < 10) return; // 清单还没加载完，别误触发
-                    try {
-                        Context ctx = android.app.AndroidAppHelper.currentApplication();
-                        // 三种负一屏尺寸：2x2 / 4x2 / 4x4
-                        final int widgetCount = 3;
-                        Class<?> model = XposedHelpers.findClass(
-                                "com.miui.personalassistant.picker.business.list.bean.PickerListAppData", cl);
-                        Object icon = ctx.getPackageManager().getApplicationIcon(SELF);
-                        Object row = model.getConstructor(String.class, String.class, String.class,
-                                        int.class, String.class, String.class, int.class, String.class,
-                                        android.graphics.drawable.Drawable.class, int.class)
-                                .newInstance("1.0", SELF, APP_NAME, AppVersion.code(ctx), AppVersion.dotted(ctx), "",
-                                        widgetCount, "qujianmazhushou", icon, 0);
-                        @SuppressWarnings("unchecked") List<Object> mutable = (List<Object>) list;
-                        mutable.add(row);
-                        log("app row injected, widgets=" + widgetCount);
-                    } catch (Throwable t) { log("app row failed: " + t); }
+            XposedBridge.hookAllMethods(vm, "getMData", listHook(rowModel, cl));
+            hooked = true;
+            log("app list hook installed (getMData)");
+        } catch (Throwable t) { log("getMData hook failed: " + t); }
+        if (!hooked) {
+            // 兜底：方法名变了 → 钩该类所有无参返回 List 的方法
+            try {
+                for (java.lang.reflect.Method m : vm.getDeclaredMethods()) {
+                    if (m.getParameterCount() != 0) continue;
+                    if (m.getReturnType() != List.class) continue;
+                    XposedBridge.hookMethod(m, listHook(rowModel, cl));
                 }
-            });
-            log("app list hook installed");
-        } catch (Throwable t) { log("app list hook install failed: " + t); }
+                log("app list hook installed (list-return fallback)");
+            } catch (Throwable t) { log("app list fallback failed: " + t); }
+        }
+    }
+
+    private static XC_MethodHook listHook(final Class<?> rowModel, final ClassLoader cl) {
+        return new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam p) {
+                Object value = p.getResult();
+                if (!(value instanceof List)) return;
+                List<?> list = (List<?>) value;
+                for (Object item : list) {
+                    try {
+                        if (SELF.equals(String.valueOf(XposedHelpers.callMethod(item, "getAppPackage"))))
+                            return; // 已存在（例如服务端后续已收录），不重复注入
+                    } catch (Throwable ignored) { }
+                }
+                if (list.size() < 10) return; // 清单还没加载完，别误触发
+                try {
+                    Context ctx = android.app.AndroidAppHelper.currentApplication();
+                    // 三种负一屏尺寸：2x2 / 4x2 / 4x4
+                    final int widgetCount = 3;
+                    if (rowModel == null) { log("PickerListAppData not found"); return; }
+                    Object icon = ctx.getPackageManager().getApplicationIcon(SELF);
+                    // 实测版构造器：(String,String,String,int,String,String,int,String,Drawable,int)
+                    ConstructorArgs args = new ConstructorArgs(
+                            "1.0", SELF, APP_NAME, AppVersion.code(ctx), AppVersion.dotted(ctx), "",
+                            widgetCount, "qujianmazhushou", icon, 0);
+                    Class<?>[] sig = {String.class, String.class, String.class, int.class,
+                            String.class, String.class, int.class, String.class,
+                            android.graphics.drawable.Drawable.class, int.class};
+                    java.lang.reflect.Constructor<?> ctor = PaCompat.findConstructor(rowModel, sig);
+                    if (ctor == null) {
+                        // 自适应：找参数个数一致 / 含 Drawable 的构造器，按类型逐位填充
+                        ctor = pickRowConstructor(rowModel);
+                        if (ctor == null) { log("app row ctor not found"); return; }
+                        java.util.List<String> sq = java.util.Arrays.asList(
+                                "1.0", SELF, APP_NAME, "", "", "",
+                                String.valueOf(widgetCount), "qujianmazhushou");
+                        java.util.ArrayDeque<Integer> iq = new java.util.ArrayDeque<>(
+                                java.util.Arrays.asList(AppVersion.code(ctx), widgetCount, 0));
+                        java.util.Map<Class<?>, Object> typed = new java.util.HashMap<>();
+                        typed.put(android.graphics.drawable.Drawable.class, icon);
+                        args = new ConstructorArgs(PaCompat.buildArgs(ctor, sq, iq, typed));
+                        log("app row ctor fallback used");
+                    }
+                    @SuppressWarnings("unchecked") List<Object> mutable = (List<Object>) list;
+                    mutable.add(ctor.newInstance(args.values));
+                    log("app row injected, widgets=" + widgetCount);
+                } catch (Throwable t) { log("app row failed: " + t); }
+            }
+        };
+    }
+
+    /** 兜底构造器挑选：优先参数里带 Drawable 的、参数个数最接近 10 的。 */
+    private static java.lang.reflect.Constructor<?> pickRowConstructor(Class<?> model) {
+        java.lang.reflect.Constructor<?> best = null;
+        try {
+            for (java.lang.reflect.Constructor<?> c : model.getDeclaredConstructors()) {
+                boolean hasDrawable = false;
+                for (Class<?> t : c.getParameterTypes()) {
+                    if (t == android.graphics.drawable.Drawable.class) { hasDrawable = true; break; }
+                }
+                if (!hasDrawable) continue;
+                if (best == null || Math.abs(c.getParameterCount() - 10)
+                        < Math.abs(best.getParameterCount() - 10)) best = c;
+            }
+        } catch (Throwable ignored) { }
+        return best;
+    }
+
+    /** 构造参数的中转结构：要么是已排好的值序列，要么携带自适应填充所需的材料。 */
+    private static final class ConstructorArgs {
+        final Object[] values;
+        ConstructorArgs(Object... v) { this.values = v; }
     }
 
     /**
      * 详情：进入本应用详情时，服务端没有对应数据，会显示“正在努力适配中”。
-     * 识别 getPickerData(implType=3, appPackage=com.miui.personalassistant) 作为本应用详情入口，
-     * 在 getMDataList() 返回空列表时补一条标准 AppWidget 详情。
+     * 识别 getPickerData(implType=3, appPackage=PA) 作为本应用详情入口，
+     * 在 getPickerDetailList 执行前预设本地 wrapper，让详情卡片真正显示。
      */
     private static void installDetailHook(ClassLoader cl) {
         try {
-            Class<?> repo = XposedHelpers.findClass(
-                    "com.miui.personalassistant.picker.business.detail.PickerDetailRepository", cl);
-            XposedBridge.hookAllMethods(repo, "getPickerData", new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam p) {
-                    if (p.args.length > 1 && "3".equals(String.valueOf(p.args[0]))
-                            && PA.equals(String.valueOf(p.args[1]))) {
-                        detailPending = true;
-                        log("detail request recognized");
+            Class<?> repo = findClass(cl, PA + ".picker.business.detail.PickerDetailRepository");
+            if (repo != null) {
+                XposedBridge.hookAllMethods(repo, "getPickerData", new XC_MethodHook() {
+                    @Override protected void beforeHookedMethod(MethodHookParam p) {
+                        if (p.args.length > 1 && "3".equals(String.valueOf(p.args[0]))
+                                && PA.equals(String.valueOf(p.args[1]))) {
+                            detailPending = true;
+                            log("detail request recognized");
+                        }
                     }
-                }
-            });
-            log("detail repo hook installed");
+                });
+                log("detail repo hook installed");
+            } else log("detail repo hook failed: class not found");
         } catch (Throwable t) { log("detail repo hook failed: " + t); }
 
         try {
-            Class<?> vm = XposedHelpers.findClass(
-                    "com.miui.personalassistant.picker.business.detail.PickerDetailViewModel", cl);
+            Class<?> vm = findClass(cl, PA + ".picker.business.detail.PickerDetailViewModel");
+            if (vm == null) { log("detail list hook failed: ViewModel not found"); return; }
             // getPickerDetailList(bundle) 若发现 mPickerDetailData != null 会直接走成功快路径，
             // 完全绕过服务端请求。这里在它执行前预设一个本地 wrapper，让详情卡片真正显示。
+            final Class<?> wrapperClass = findClass(cl,
+                    PA + ".picker.business.detail.bean.PickerDetailResponseWrapper");
+            // 字段名候选 + 按类型兜底（跨版本字段名/混淆都可能变）
+            final java.lang.reflect.Field dataField = wrapperClass == null ? null
+                    : PaCompat.findField(vm, wrapperClass,
+                            "mPickerDetailData", "pickerDetailData", "mData");
             XposedBridge.hookAllMethods(vm, "getPickerDetailList", new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
                     try {
@@ -128,170 +208,327 @@ final class NegativeScreenHook {
                             for (String key : b.keySet()) {
                                 Object val = b.get(key);
                                 dump.append(' ').append(key).append('=').append(val);
-                                String s = String.valueOf(val);
+                                String sv = String.valueOf(val);
                                 // 真机点击注入行：appPackage=io.github.okaidev.pickupcode；
                                 // 外部/am 启动：app_package 或 pickup_widget/title。
-                                if ((("appPackage".equals(key) || "app_package".equals(key)) && SELF.equals(s))
-                                        || s.contains("PickupWidget")
-                                        || s.contains("pickup_widget") || APP_NAME.equals(s)) isTarget = true;
+                                if ((("appPackage".equals(key) || "app_package".equals(key)) && SELF.equals(sv))
+                                        || sv.contains("PickupWidget")
+                                        || sv.contains("pickup_widget") || APP_NAME.equals(sv)) isTarget = true;
                             }
                             log(dump.toString());
                         }
                         if (!isTarget) return;
                         Object wrapper = buildDetailWrapper(cl);
-                        XposedHelpers.setObjectField(p.thisObject, "mPickerDetailData", wrapper);
+                        if (wrapper == null) { log("detail wrapper build failed"); return; }
+                        if (dataField != null) {
+                            dataField.set(p.thisObject, wrapper);
+                        } else {
+                            // 字段候选都找不到时按名再试一次（打日志便于反馈）
+                            XposedHelpers.setObjectField(p.thisObject, "mPickerDetailData", wrapper);
+                        }
                         detailPending = false;
                         pickupDetailActive = true;
                         log("detail wrapper preset -> success fast path");
                     } catch (Throwable t) { log("detail wrapper preset failed: " + t); }
                 }
             });
-            log("detail list hook installed");
+            log("detail list hook installed" + (dataField != null ? " (field resolved)" : " (field fallback)"));
         } catch (Throwable t) { log("detail list hook failed: " + t); }
+    }
+
+    /**
+     * 拖拽门禁（DragHelper）：预览图加载失败 / 本地条目没有服务端 bitmap 时禁止拖拽。
+     * 实测版混淆名是 o9.c（c + b 两个静态 boolean 方法）；跨版本改为
+     * 「类里同时存在 (PickerHomeActivity, ItemInfo, View)→boolean 与 (Context, View)→boolean
+     * 两个静态方法」的特征定位，并回退到实测版名字。
+     */
+    private static void installDragGateHooks(ClassLoader cl) {
+        final Class<?> pickerHome = findClass(cl, CLS_PICKER_HOME);
+        final Class<?> itemInfo = findClass(cl, CLS_ITEM_INFO);
+        if (pickerHome == null || itemInfo == null) {
+            log("drag gate failed: stable classes missing");
+            return;
+        }
+        List<Class<?>> helpers = PaCompat.findClassesWithPair(cl,
+                new Class<?>[]{pickerHome, itemInfo, android.view.View.class},
+                new Class<?>[]{android.content.Context.class, android.view.View.class});
+        // 回退：特征扫描失败时用实测版混淆名
+        if (helpers.isEmpty()) {
+            Class<?> legacy = findClass(cl, "o9.c");
+            if (legacy != null) helpers.add(legacy);
+            log("drag gate fallback to o9.c");
+        }
+        for (final Class<?> helper : helpers) {
+            try {
+                for (final java.lang.reflect.Method m : helper.getDeclaredMethods()) {
+                    if (!java.lang.reflect.Modifier.isStatic(m.getModifiers())) continue;
+                    if (m.getReturnType() != boolean.class) continue;
+                    Class<?>[] pt = m.getParameterTypes();
+                    final boolean isThreeArg = pt.length == 3 && pt[0] == pickerHome && pt[1] == itemInfo;
+                    final boolean isTwoArg = pt.length == 2 && pt[0] == android.content.Context.class
+                            && pt[1] == android.view.View.class;
+                    if (!isThreeArg && !isTwoArg) continue;
+                    XposedBridge.hookMethod(m, new XC_MethodHook() {
+                        @Override protected void afterHookedMethod(MethodHookParam p) {
+                            try {
+                                if (isThreeArg) {
+                                    Object item = p.args[1];
+                                    String app = item == null ? ""
+                                            : String.valueOf(XposedHelpers.getObjectField(item, "appPackageName"));
+                                    if (SELF.equals(app) && Boolean.FALSE.equals(p.getResult())) {
+                                        p.setResult(true);
+                                        log("target widget bitmap gate bypassed");
+                                    }
+                                } else if (pickupDetailActive && Boolean.FALSE.equals(p.getResult())) {
+                                    p.setResult(true);
+                                    log("local preview gate bypassed for injected pickup detail");
+                                }
+                            } catch (Throwable t) { log("drag gate hook failed=" + t); }
+                        }
+                    });
+                }
+                log("drag gate hook installed: " + helper.getName());
+            } catch (Throwable t) { log("drag gate install failed: " + t); }
+        }
+    }
+
+    /**
+     * 独立进程校验放行：PA 用 MIUIWidgetCompat（实测版 utils.e1）检查
+     * Provider 进程名 == 包名 + ":widgetProvider"；本应用走主进程，会被判不兼容。
+     *
+     * <p>跨版本通用的解法分三层，任一命中即可：
+     * <ol>
+     *   <li>框架层：Hook PackageManager.getReceiverInfo——PA 任何版本都走这个 API 查
+     *       Provider 的 processName，对查询结果里属于本应用的那份，把 processName
+     *       改成包名 + ":widgetProvider"，让任何版本的校验逻辑自然放行；</li>
+     *   <li>特征层：按「(Context, AppWidgetProviderInfo)→boolean」签名扫混淆类；</li>
+     *   <li>名字层：回退实测版 utils.e1.e。</li>
+     * </ol>
+     */
+    private static void installProcessCompatHook(ClassLoader cl) {
+        // ① 框架层（最通用）：ApplicationPackageManager 在 SDK stub 里不可见，
+        //    改为运行时按类名取（Xposed 支持加载宿主隐藏类）。
+        try {
+            Class<?> apm = findClass(cl, "android.app.ApplicationPackageManager");
+            if (apm == null) throw new IllegalStateException("ApplicationPackageManager not found");
+            XposedBridge.hookAllMethods(apm, "getReceiverInfo", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam p) {
+                    try {
+                        if (p.args.length < 2) return;
+                        android.content.ComponentName cn =
+                                (android.content.ComponentName) p.args[1];
+                        if (cn == null || !SELF.equals(cn.getPackageName())) return;
+                        Object result = p.getResult();
+                        if (result instanceof android.content.pm.ActivityInfo) {
+                            android.content.pm.ActivityInfo ai =
+                                    (android.content.pm.ActivityInfo) result;
+                            ai.processName = cn.getPackageName() + ":widgetProvider";
+                            log("receiverInfo processName adjusted for SELF");
+                        }
+                    } catch (Throwable ignored) { }
+                }
+            });
+            log("framework getReceiverInfo hook installed");
+        } catch (Throwable t) { log("framework getReceiverInfo hook failed=" + t); }
+
+        // ② 特征层：静态 (Context, AppWidgetProviderInfo) → boolean
+        try {
+            int n = 0;
+            for (final java.lang.reflect.Method m : PaCompat.findStaticBooleanMethods(cl,
+                    android.content.Context.class, android.appwidget.AppWidgetProviderInfo.class)) {
+                XposedBridge.hookMethod(m, new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam p) {
+                        try {
+                            Object info = p.args.length > 1 ? p.args[1] : null;
+                            if (info == null) return;
+                            Object provider = XposedHelpers.getObjectField(info, "provider");
+                            String pkg = String.valueOf(XposedHelpers.callMethod(provider, "getPackageName"));
+                            if (SELF.equals(pkg)) p.setResult(true);
+                        } catch (Throwable ignored) { }
+                    }
+                });
+                n++;
+            }
+            log("compat gates hooked by signature: " + n);
+        } catch (Throwable t) { log("compat signature hook failed=" + t); }
+
+        // ③ 名字层：实测版 utils.e1.e（回退）
+        try {
+            Class<?> compat = findClass(cl, PA + ".utils.e1");
+            if (compat != null) {
+                XposedBridge.hookAllMethods(compat, "e", new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam p) {
+                        try {
+                            Object info = p.args.length > 1 ? p.args[1] : null;
+                            if (info == null) return;
+                            Object provider = XposedHelpers.getObjectField(info, "provider");
+                            String pkg = String.valueOf(XposedHelpers.callMethod(provider, "getPackageName"));
+                            if (SELF.equals(pkg)) p.setResult(true);
+                        } catch (Throwable ignored) { }
+                    }
+                });
+                log("legacy utils.e1 hook installed");
+            }
+        } catch (Throwable t) { log("legacy utils.e1 hook failed=" + t); }
     }
 
     /** 只读记录添加流程的关键返回值，用来定位按钮无效果发生在哪一级。 */
     private static void installAddFlowDiagnostics(ClassLoader cl) {
         try {
-            Class<?> vm = XposedHelpers.findClass(
-                    "com.miui.personalassistant.picker.business.detail.PickerDetailViewModel", cl);
-            XposedBridge.hookAllMethods(vm, "getDragItemInfo", new XC_MethodHook() {
-                @Override protected void afterHookedMethod(MethodHookParam p) {
-                    try {
-                        Object item = p.getResult();
-                        log("getDragItemInfo pos=" + p.args[0] + " -> " + item);
-                        if (item != null) {
-                            Object info = XposedHelpers.getObjectField(item, "providerInfo");
-                            log("drag providerInfo=" + info + " status=" + XposedHelpers.getIntField(item, "status")
-                                    + " itemType=" + XposedHelpers.getIntField(item, "itemType"));
-                        }
-                    } catch (Throwable t) { log("drag diagnostic=" + t); }
-                }
-            });
-            XposedBridge.hookAllMethods(vm, "isWidgetAddable", new XC_MethodHook() {
-                @Override protected void afterHookedMethod(MethodHookParam p) {
-                    log("isWidgetAddable pos=" + p.args[0] + " -> " + p.getResult());
-                }
-            });
-            log("add-flow vm diagnostics installed");
+            Class<?> vm = findClass(cl, PA + ".picker.business.detail.PickerDetailViewModel");
+            if (vm != null) {
+                XposedBridge.hookAllMethods(vm, "getDragItemInfo", new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam p) {
+                        try {
+                            Object item = p.getResult();
+                            log("getDragItemInfo pos=" + p.args[0] + " -> " + item);
+                            if (item != null) {
+                                Object info = XposedHelpers.getObjectField(item, "providerInfo");
+                                log("drag providerInfo=" + info + " status=" + XposedHelpers.getIntField(item, "status")
+                                        + " itemType=" + XposedHelpers.getIntField(item, "itemType"));
+                            }
+                        } catch (Throwable t) { log("drag diagnostic=" + t); }
+                    }
+                });
+                XposedBridge.hookAllMethods(vm, "isWidgetAddable", new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam p) {
+                        log("isWidgetAddable pos=" + p.args[0] + " -> " + p.getResult());
+                    }
+                });
+                log("add-flow vm diagnostics installed");
+            }
         } catch (Throwable t) { log("add-flow vm diagnostics failed=" + t); }
         try {
-            Class<?> fragment = XposedHelpers.findClass(
-                    "com.miui.personalassistant.picker.business.detail.PickerDetailFragment", cl);
-            XposedBridge.hookAllMethods(fragment, "clickAddButton", new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam p) {
-                    log("clickAddButton addToPA=" + p.args[0] + " pos=" + p.args[1]);
-                }
-            });
-            XposedBridge.hookAllMethods(fragment, "processWidgetAdd", new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam p) {
-                    try {
-                        Object adapter = XposedHelpers.getObjectField(p.thisObject, "mVp2Adapter");
-                        Object containers = adapter == null ? null : XposedHelpers.callMethod(adapter, "getMContentItemView");
-                        Object viewPager = XposedHelpers.getObjectField(p.thisObject, "mViewPager2");
-                        log("processWidgetAdd pos=" + p.args[0] + " viewPager=" + viewPager
-                                + " adapter=" + adapter + " containers=" + containers);
-                    } catch (Throwable t) { log("processWidgetAdd inspect=" + t); }
-                }
-                @Override protected void afterHookedMethod(MethodHookParam p) {
-                    log("processWidgetAdd returned");
-                }
-            });
-            Class<?> controller = XposedHelpers.findClass(
-                    "com.miui.personalassistant.picker.business.detail.utils.PickerDetailActionController", cl);
-            XposedBridge.hookAllMethods(controller, "addWidgetOrMaMl", new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam p) {
-                    log("addWidgetOrMaMl invoked item=" + p.args[1]);
-                }
-                @Override protected void afterHookedMethod(MethodHookParam p) {
-                    log("addWidgetOrMaMl result=" + p.getResult());
-                }
-            });
-            log("add-flow fragment diagnostics installed");
+            Class<?> fragment = findClass(cl, PA + ".picker.business.detail.PickerDetailFragment");
+            if (fragment != null) {
+                XposedBridge.hookAllMethods(fragment, "clickAddButton", new XC_MethodHook() {
+                    @Override protected void beforeHookedMethod(MethodHookParam p) {
+                        log("clickAddButton addToPA=" + p.args[0] + " pos=" + p.args[1]);
+                    }
+                });
+                XposedBridge.hookAllMethods(fragment, "processWidgetAdd", new XC_MethodHook() {
+                    @Override protected void beforeHookedMethod(MethodHookParam p) {
+                        try {
+                            Object adapter = XposedHelpers.getObjectField(p.thisObject, "mVp2Adapter");
+                            Object containers = adapter == null ? null : XposedHelpers.callMethod(adapter, "getMContentItemView");
+                            Object viewPager = XposedHelpers.getObjectField(p.thisObject, "mViewPager2");
+                            log("processWidgetAdd pos=" + p.args[0] + " viewPager=" + viewPager
+                                    + " adapter=" + adapter + " containers=" + containers);
+                        } catch (Throwable t) { log("processWidgetAdd inspect=" + t); }
+                    }
+                    @Override protected void afterHookedMethod(MethodHookParam p) {
+                        log("processWidgetAdd returned");
+                    }
+                });
+                log("add-flow fragment diagnostics installed");
+            }
         } catch (Throwable t) { log("add-flow fragment diagnostics failed=" + t); }
         try {
-            Class<?> dragHelper = XposedHelpers.findClass("o9.c", cl);
-            XposedBridge.hookAllMethods(dragHelper, "c", new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam p) {
-                    try {
-                        Object item = p.args.length > 1 ? p.args[1] : null;
-                        String app = item == null ? "" : String.valueOf(XposedHelpers.getObjectField(item, "appPackageName"));
-                        if (SELF.equals(app)) log("target add eligibility check item=" + item);
-                    } catch (Throwable ignored) { }
-                }
-                @Override protected void afterHookedMethod(MethodHookParam p) {
-                    try {
-                        Object item = p.args.length > 1 ? p.args[1] : null;
-                        String app = item == null ? "" : String.valueOf(XposedHelpers.getObjectField(item, "appPackageName"));
-                        if (SELF.equals(app) && Boolean.FALSE.equals(p.getResult())) {
-                            p.setResult(true);
-                            log("target widget bitmap gate bypassed");
-                        }
-                    } catch (Throwable t) { log("target eligibility hook failed=" + t); }
-                }
-            });
-            XposedBridge.hookAllMethods(dragHelper, "b", new XC_MethodHook() {
-                @Override protected void afterHookedMethod(MethodHookParam p) {
-                    if (pickupDetailActive && Boolean.FALSE.equals(p.getResult())) {
-                        p.setResult(true);
-                        log("local preview gate bypassed for injected pickup detail");
+            Class<?> controller = findClass(cl,
+                    PA + ".picker.business.detail.utils.PickerDetailActionController");
+            if (controller != null) {
+                XposedBridge.hookAllMethods(controller, "addWidgetOrMaMl", new XC_MethodHook() {
+                    @Override protected void beforeHookedMethod(MethodHookParam p) {
+                        log("addWidgetOrMaMl invoked item=" + p.args[1]);
                     }
-                }
-            });
-            log("local preview gate diagnostic installed");
-        } catch (Throwable t) { log("preview gate hook failed=" + t); }
+                    @Override protected void afterHookedMethod(MethodHookParam p) {
+                        log("addWidgetOrMaMl result=" + p.getResult());
+                    }
+                });
+                log("add-flow controller diagnostics installed");
+            }
+        } catch (Throwable t) { log("add-flow controller diagnostics failed=" + t); }
         try {
-            Class<?> awm = AppWidgetManager.class;
-            XposedBridge.hookAllMethods(awm, "bindAppWidgetIdIfAllowed", new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam p) {
-                    log("bindAppWidgetIdIfAllowed args=" + java.util.Arrays.toString(p.args));
-                }
-                @Override protected void afterHookedMethod(MethodHookParam p) {
-                    log("bindAppWidgetIdIfAllowed result=" + p.getResult());
-                }
-            });
+            XposedBridge.hookAllMethods(AppWidgetManager.class, "bindAppWidgetIdIfAllowed",
+                    new XC_MethodHook() {
+                        @Override protected void beforeHookedMethod(MethodHookParam p) {
+                            log("bindAppWidgetIdIfAllowed args=" + java.util.Arrays.toString(p.args));
+                        }
+                        @Override protected void afterHookedMethod(MethodHookParam p) {
+                            log("bindAppWidgetIdIfAllowed result=" + p.getResult());
+                        }
+                    });
             log("AppWidgetManager bind diagnostic installed");
         } catch (Throwable t) { log("bind diagnostic failed=" + t); }
     }
 
-    /** 构造一个指向本应用 PickupWidgetProvider 的标准 AppWidget 详情项。 */
     private static Context ctxForVersion() {
         try { return android.app.AndroidAppHelper.currentApplication(); }
         catch (Throwable ignored) { return null; }
     }
 
+    /** 构造一个指向本应用 PickupWidgetProvider 的标准 AppWidget 详情项。 */
     private static Object buildDetailResponse(ClassLoader cl, String unique, int originStyle,
-                                                int appWidth, int appHeight) throws Throwable {
-        Class<?> widgetClass = XposedHelpers.findClass(
-                "com.miui.personalassistant.picker.business.detail.bean.PickerDetailResponseWidget", cl);
+                                              int appWidth, int appHeight) throws Throwable {
+        Class<?> widgetClass = findClass(cl,
+                PA + ".picker.business.detail.bean.PickerDetailResponseWidget");
+        Class<?> responseClass = findClass(cl,
+                PA + ".picker.business.detail.bean.PickerDetailResponse");
+        if (widgetClass == null || responseClass == null) {
+            throw new IllegalStateException("PickerDetailResponse beans not found");
+        }
         // 通过本地 APK 资源提供静态预览图，避免详情卡因空 URL 留白。
         // PA 详情页的 Glide loader 支持 android.resource://<package>/drawable/<name>。
         // Glide 负一屏 loader 使用 PA 进程，android.resource 的 authority 必须是宿主包名；
         // 以本模块包名作 authority 会在 PA 进程内解析失败。
-        final Object widget = widgetClass.getConstructor(String.class, String.class, String.class,
-                        String.class, String.class, int.class, int.class, int.class,
-                        List.class, int.class, boolean.class, android.os.Bundle.class)
-                .newInstance(PROVIDER, APP_NAME, "待取件码", PREVIEW_URL, PREVIEW_URL,
-                        0, appWidth, appHeight, null, 1, true, null);
-        Class<?> responseClass = XposedHelpers.findClass(
-                "com.miui.personalassistant.picker.business.detail.bean.PickerDetailResponse", cl);
-        Class<?> tip = XposedHelpers.findClass(
-                "com.miui.personalassistant.picker.business.detail.bean.PickerDetailTipStr", cl);
-        Class<?> supper = XposedHelpers.findClass(
-                "com.miui.personalassistant.picker.business.detail.bean.PickerDetailSupperAppInfo", cl);
-        Class<?> maml = XposedHelpers.findClass(
-                "com.miui.personalassistant.picker.business.detail.bean.PickerDetailResponseMaml", cl);
-        Class<?> drm = XposedHelpers.findClass("miui.drm.DrmManager$DrmResult", cl);
-        return responseClass.getConstructor(String.class, String.class, int.class,
-                        int.class, int.class, String.class, String.class, String.class,
-                        String.class, int.class, String.class, String.class, String.class,
-                        String.class, String.class, tip, supper, widgetClass, maml,
-                        Long.class, drm)
-                // 第 3 个 int = originStyle，决定 ViewHolder 用哪种布局(1-9)。
-                // 1=2x2  2=4x2  4=4x4，其他值会走到 default new View() 分支崩溃。
-                .newInstance(unique, unique, 1, 0, originStyle,
-                        SELF, "", APP_NAME, AppVersion.dotted(ctxForVersion()), AppVersion.code(ctxForVersion()),
-                        "", AppVersion.dotted(ctxForVersion()), "", "", "", null, null, widget, null, null, null);
+        final Object widget = newWidget(cl, widgetClass, appWidth, appHeight);
+        Class<?> tip = findClass(cl, PA + ".picker.business.detail.bean.PickerDetailTipStr");
+        Class<?> supper = findClass(cl, PA + ".picker.business.detail.bean.PickerDetailSupperAppInfo");
+        Class<?> maml = findClass(cl, PA + ".picker.business.detail.bean.PickerDetailResponseMaml");
+        Class<?> drm = findClass(cl, "miui.drm.DrmManager$DrmResult");
+
+        // 实测版构造器（21 参，originStyle 在第 5 位：1=2x2 2=4x2 4=4x4）。
+        Class<?>[] knownSig = {String.class, String.class, int.class, int.class, int.class,
+                String.class, String.class, String.class, String.class, int.class,
+                String.class, String.class, String.class, String.class, String.class,
+                Object.class, Object.class, Object.class, Object.class, Long.class, Object.class};
+        java.lang.reflect.Constructor<?> ctor = PaCompat.findConstructor(responseClass, knownSig);
+        if (ctor != null) {
+            return ctor.newInstance(unique, unique, 1, 0, originStyle,
+                    SELF, "", APP_NAME, AppVersion.dotted(ctxForVersion()), AppVersion.code(ctxForVersion()),
+                    "", AppVersion.dotted(ctxForVersion()), "", "", "",
+                    null, null, widget, null, null, null);
+        }
+        // 自适应：挑「参数类型集合包含 widget/tip/supper/maml」且参数最少的构造器，
+        // 按“参数类型逐位填充”构造（String 走队列、int 走队列、bean 按类型精确匹配）。
+        ctor = PaCompat.findBeanConstructor(responseClass,
+                widgetClass, tip, supper, maml);
+        if (ctor == null) throw new IllegalStateException("no usable PickerDetailResponse ctor");
+        java.util.List<String> sq = java.util.Arrays.asList(
+                unique, unique, SELF, "", APP_NAME,
+                AppVersion.dotted(ctxForVersion()), "", AppVersion.dotted(ctxForVersion()),
+                "", "", "", "");
+        java.util.ArrayDeque<Integer> iq = new java.util.ArrayDeque<>(
+                java.util.Arrays.asList(1, 0, originStyle, AppVersion.code(ctxForVersion())));
+        java.util.Map<Class<?>, Object> typed = new java.util.HashMap<>();
+        typed.put(widgetClass, widget);
+        java.lang.reflect.Constructor<?> finalCtor = ctor;
+        log("response ctor fallback: " + finalCtor.getParameterCount() + " params");
+        return ctor.newInstance(PaCompat.buildArgs(ctor, sq, iq, typed));
+    }
+
+    /** PickerDetailResponseWidget 构造：实测签名优先，失败按类型序列自适应。 */
+    private static Object newWidget(ClassLoader cl, Class<?> widgetClass,
+                                    int appWidth, int appHeight) throws Throwable {
+        Class<?>[] sig = {String.class, String.class, String.class, String.class, String.class,
+                int.class, int.class, int.class, List.class, int.class, boolean.class,
+                android.os.Bundle.class};
+        java.lang.reflect.Constructor<?> ctor = PaCompat.findConstructor(widgetClass, sig);
+        if (ctor != null) {
+            return ctor.newInstance(PROVIDER, APP_NAME, "待取件码", PREVIEW_URL, PREVIEW_URL,
+                    0, appWidth, appHeight, null, 1, true, null);
+        }
+        ctor = PaCompat.findBeanConstructor(widgetClass, String.class, List.class);
+        if (ctor == null) throw new IllegalStateException("no usable PickerDetailResponseWidget ctor");
+        java.util.List<String> sq = java.util.Arrays.asList(
+                PROVIDER, APP_NAME, "待取件码", PREVIEW_URL, PREVIEW_URL, "qujianmazhushou");
+        java.util.ArrayDeque<Integer> iq = new java.util.ArrayDeque<>(
+                java.util.Arrays.asList(0, appWidth, appHeight, 1));
+        java.util.Map<Class<?>, Object> typed = new java.util.HashMap<>();
+        typed.put(List.class, null);
+        typed.put(android.os.Bundle.class, null);
+        log("widget ctor fallback: " + ctor.getParameterCount() + " params");
+        return ctor.newInstance(PaCompat.buildArgs(ctor, sq, iq, typed));
     }
 
     /**
@@ -305,8 +542,9 @@ final class NegativeScreenHook {
         responses.add(buildDetailResponse(cl, "pickup_widget_2x2", 1, 143, 143));
         responses.add(buildDetailResponse(cl, "pickup_widget_4x2", 2, 312, 143));
         responses.add(buildDetailResponse(cl, "pickup_widget_4x4", 4, 312, 297));
-        Class<?> wrapperClass = XposedHelpers.findClass(
-                "com.miui.personalassistant.picker.business.detail.bean.PickerDetailResponseWrapper", cl);
+        Class<?> wrapperClass = findClass(cl,
+                PA + ".picker.business.detail.bean.PickerDetailResponseWrapper");
+        if (wrapperClass == null) throw new IllegalStateException("PickerDetailResponseWrapper not found");
         // 优先用最短构造 (List)，其余字段由 ROM 内部默认值补齐
         try {
             return wrapperClass.getConstructor(java.util.List.class).newInstance(responses);
@@ -315,23 +553,10 @@ final class NegativeScreenHook {
         }
     }
 
-    /** 负一屏 utils.e1.e() 校验 Provider 进程名 == 包名 + ":widgetProvider"；本应用走主进程，放行。 */
-    private static void installProcessCompatHook(ClassLoader cl) {
-        try {
-            Class<?> compat = XposedHelpers.findClass("com.miui.personalassistant.utils.e1", cl);
-            XposedBridge.hookAllMethods(compat, "e", new XC_MethodHook() {
-                @Override protected void afterHookedMethod(MethodHookParam p) {
-                    try {
-                        Object info = p.args.length > 1 ? p.args[1] : null;
-                        if (info == null) return;
-                        Object provider = XposedHelpers.getObjectField(info, "provider");
-                        String pkg = String.valueOf(XposedHelpers.callMethod(provider, "getPackageName"));
-                        if (SELF.equals(pkg)) p.setResult(true);
-                    } catch (Throwable ignored) { }
-                }
-            });
-            log("process compat hook installed");
-        } catch (Throwable t) { log("process compat hook failed: " + t); }
+    /** findClass 的容错封装：找不到返回 null 而不是抛异常。 */
+    private static Class<?> findClass(ClassLoader cl, String name) {
+        try { return XposedHelpers.findClass(name, cl); }
+        catch (Throwable t) { return null; }
     }
 
     private static void log(String msg) { Log.i(TAG, msg); }

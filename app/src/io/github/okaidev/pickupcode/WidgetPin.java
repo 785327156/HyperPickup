@@ -101,14 +101,16 @@ public final class WidgetPin {
 
     // ==================== 对外 ====================
 
-    private static final String PA_PACKAGE = "com.miui.personalassistant";
+    static final String PA_PACKAGE = "com.miui.personalassistant";
 
     /**
-     * 负一屏（小米智能助手）已实测适配的版本基线。
+     * 负一屏（小米智能助手）实测适配的版本基线。
      *
-     * <p>负一屏的 Picker 类名、清单结构、独立进程校验都是该应用的内部实现，
-     * 版本一变就可能失效，所以这里把实测过的版本写死作为基线：
-     * 命中基线显示「已适配」，其它版本一律提示「未验证」，不假装兼容。
+     * <p>v4.6.0 起负一屏 Hook 改为按「方法签名特征」动态定位混淆类，
+     * 不再写死 utils.e1 / o9.c 等混淆名，因此其它版本也具备通用适配能力；
+     * 但业务类结构仍可能变化，基线只代表「完整实测过」。命中基线显示「已适配」，
+     * 其它版本显示「未实测（已启用通用适配）」，异常时请带上
+     * logcat 过滤 PickupNegative 的日志反馈。
      */
     public static final String PA_TESTED_VERSION_NAME = "25.41.91.00-11202016";
     public static final int PA_TESTED_VERSION_CODE = 2541910;
@@ -164,17 +166,17 @@ public final class WidgetPin {
     /** 打开小米负一屏组件库。系统 Picker 内会列出由 NegativeScreenHook 注入的本地组件项。 */
     public static void openNegativeScreenPicker(Activity activity) {
         if (activity == null) return;
-        if (!isHyperOS4()) {
-            Toast.makeText(activity, "此入口适配 HyperOS 4", Toast.LENGTH_SHORT).show();
+        if (paVersionName(activity) == null) {
+            Toast.makeText(activity, "未检测到小米智能助手（负一屏）", Toast.LENGTH_SHORT).show();
             return;
         }
-        // 版本基线提示：只对实测过的负一屏版本承诺「已适配」，其它版本先提示风险。
+        // 版本基线提示：基线 = 完整实测过；其它版本已启用通用适配，但业务类结构仍可能变化。
         if (!paVersionTested(activity)) {
             String now = paVersionName(activity);
             Toast.makeText(activity,
-                    "负一屏版本 " + (now == null ? "未知" : now) + " 未实测，\n"
+                    "智能助手版本 " + (now == null ? "未知" : now) + " 未实测（已启用通用适配）\n"
                             + "实测基线：" + PA_TESTED_VERSION_NAME + "\n"
-                            + "如无法添加或显示异常属预期，可继续尝试。",
+                            + "如添加失败或显示异常，请到 GitHub Issue 反馈并附 logcat 过滤 PickupNegative 的日志。",
                     Toast.LENGTH_LONG).show();
         }
         try {

@@ -252,11 +252,12 @@ public class WidgetSettingsActivity extends Activity {
         nlp.setMargins(dp(4), dp(12), dp(4), 0);
         box.addView(note, nlp);
 
-        // HyperOS 4 负一屏入口：打开小米负一屏的 Picker；本模块 Hook 会将本地
-        // PickupWidgetProvider 纳入支持应用，并注入对应详情项。旧系统不展示该入口。
-        if (WidgetPin.isHyperOS4()) {
+        // 负一屏入口：检测到小米智能助手即展示（v4.6.0 起跨版本通用适配，
+        // 不再要求 HyperOS 4 / 实测基线版本）；本模块 Hook 会将本地
+        // NegativeScreenWidgetProvider 注入负一屏组件库。未装智能助手时不展示。
+        if (WidgetPin.paVersionName(this) != null) {
             TextView negativeScreen = UiKit.text(this,
-                    "添加到负一屏  ·  HyperOS 4 适配", 13.5f, P.accentInk);
+                    "添加到负一屏  ·  智能助手通用适配", 13.5f, P.accentInk);
             negativeScreen.setGravity(Gravity.CENTER);
             negativeScreen.setTypeface(null, Typeface.BOLD);
             negativeScreen.setPadding(0, dp(12), 0, dp(12));
@@ -268,14 +269,14 @@ public class WidgetSettingsActivity extends Activity {
             box.addView(negativeScreen, paLp);
 
             TextView paNote = UiKit.text(this,
-                    "HyperOS 4：打开负一屏组件库后，选择“取件码助手”，再点“添加到负一屏”。\n"
-                            + "已实测适配的小米智能助手（负一屏）版本："
-                            + WidgetPin.PA_TESTED_VERSION_NAME
-                            + "（" + WidgetPin.PA_TESTED_ROM + "）。\n"
+                    "打开负一屏组件库后，选择“取件码助手”，再点“添加到负一屏”。\n"
+                            + "小米智能助手（负一屏）实测基线：" + WidgetPin.PA_TESTED_VERSION_NAME
+                            + "（" + WidgetPin.PA_TESTED_ROM + "）；"
+                            + "v4.6.0 起按运行时特征做跨版本通用适配。\n"
                             + "当前安装：" + (WidgetPin.paVersionName(this) == null
                             ? "未安装/不可读"
                             : WidgetPin.paVersionName(this)
-                            + (WidgetPin.paVersionTested(this) ? "（已适配）" : "（未实测，可能不可用）")),
+                            + (WidgetPin.paVersionTested(this) ? "（已实测）" : "（未实测 · 通用适配已启用）")),
                     12f, P.muteInk);
             paNote.setLineSpacing(dp(3), 1f);
             LinearLayout.LayoutParams paNoteLp = new LinearLayout.LayoutParams(
