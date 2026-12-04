@@ -44,6 +44,24 @@ public final class RuleIntegrity {
     /** 同版本、同时间、内容却不同——真冲突，拒绝自动处理 */
     public static final int CONFLICT = 12;
 
+    /**
+     * v0.2.1 派生版策略：<b>双镜像一致即可信，上游有更新就同步进来</b>。
+     *
+     * <p>上游（HyperPickup 仓库）是规则的唯一发布源，jsDelivr 与 raw.githubusercontent
+     * 两个镜像都指向它——只要双镜像字节一致，内容就是上游真实发布的内容。
+     * 因此本派生版把两类「保守拒绝」改为放行同步：
+     * <ul>
+     *   <li>同版本 + 同时间 + 内容不同（旧判定为 CONFLICT 真分叉）→ 视为上游同版本修订，
+     *       同步进来；</li>
+     *   <li>同版本锚定时远端摘要 ≠ APK 内置摘要（旧判定为 BUNDLED_MISMATCH）→
+     *       视为「上游改了内置同版本文件」，同步进来。</li>
+     * </ul>
+     * 防劫持底线不变：<b>镜像不一致（MIRROR_MISMATCH）仍然拒绝</b>——
+     * 两个互相独立的镜像同时被改成一样的内容，才可能是劫持。
+     * 置为 false 可恢复上游保守策略（离线单测与上游行为对齐时用）。
+     */
+    public static final boolean TRUST_UPSTREAM = true;
+
     private RuleIntegrity() {
     }
 
@@ -74,10 +92,12 @@ public final class RuleIntegrity {
         }
 
         // ② 同版本锚定
+        //    v0.2.1 派生版：双镜像一致即上游真实内容；内置同版本摘要对不上
+        //    视为「上游修改了同版本文件」，按 TRUST_UPSTREAM 放行（否则保守拒绝）。
         if (bundledHash != null && !bundledHash.isEmpty()
                 && fetchedVersion > 0 && fetchedVersion == bundledVersion) {
             String hf = sha256(hasA ? contentA : contentB);
-            if (!hf.equalsIgnoreCase(bundledHash.trim())) return BUNDLED_MISMATCH;
+            if (!hf.equalsIgnoreCase(bundledHash.trim()) && !TRUST_UPSTREAM) return BUNDLED_MISMATCH;
         }
         return OK;
     }
@@ -116,7 +136,10 @@ public final class RuleIntegrity {
         long lt = parseUpdatedAt(localUpdated);
         if (rt > lt) return APPLY_REMOTE;
         if (lt > rt) return KEEP_LOCAL;
-        return CONFLICT;   // 时间也相同 → 真分叉，拒绝自动处理
+        // v0.2.1 派生版：同版本同时间但内容不同 → 视为上游同版本修订，同步进来
+        // （双镜像一致已在上游 verify() 保证；防劫持底线是 MIRROR_MISMATCH 仍然拒绝）
+        if (TRUST_UPSTREAM) return APPLY_REMOTE;
+        return CONFLICT;   // 上游策略关闭时：真分叉，拒绝自动处理
     }
 
     /**

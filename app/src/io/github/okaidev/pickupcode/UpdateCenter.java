@@ -51,15 +51,15 @@ public class UpdateCenter {
     private static final long INTERVAL_MS = 3L * 24 * 60 * 60 * 1000;
 
     private static final String LATEST_URL =
-            "https://api.github.com/repos/785327156/Xiaomi-HyperOs-pickup-code-grabber/releases/latest";
+            "https://api.github.com/repos/785327156/HyperPickup/releases/latest";
     private static final String RELEASES_URL =
-            "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber/releases";
+            "https://github.com/785327156/HyperPickup/releases";
 
     /** 规则集的两个互相独立的镜像：内容必须一致，否则拒绝更新 */
     private static final String MIRROR_A =
-            "https://cdn.jsdelivr.net/gh/785327156/Xiaomi-HyperOs-pickup-code-grabber@main/rules/rules.json";
+            "https://cdn.jsdelivr.net/gh/785327156/HyperPickup@main/rules/rules.json";
     private static final String MIRROR_B =
-            "https://raw.githubusercontent.com/785327156/Xiaomi-HyperOs-pickup-code-grabber/main/rules/rules.json";
+            "https://raw.githubusercontent.com/785327156/HyperPickup/main/rules/rules.json";
 
     /**
      * 自动检查（懒加载）：受「允许联网」总开关约束，各自 3 天一次。

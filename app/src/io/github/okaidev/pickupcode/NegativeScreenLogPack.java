@@ -89,7 +89,7 @@ final class NegativeScreenLogPack {
 
         sb.append("---- 反馈方式 ----\n");
         sb.append("1. 把整份文件发到 GitHub Issue：")
-                .append("https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber/issues\n");
+                .append("https://github.com/785327156/HyperPickup/issues\n");
         sb.append("2. 若 PickupNegative 段为空：先打开一次负一屏/组件库再重新打包；")
                 .append("或在电脑执行 adb logcat -d -b all -s PickupNegative:* 后把输出附上\n");
         sb.append("3. 生成耗时 ").append(SystemClock.elapsedRealtime() - start).append(" ms\n");

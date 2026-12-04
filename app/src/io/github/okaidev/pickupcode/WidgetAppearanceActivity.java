@@ -6,12 +6,14 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
@@ -65,11 +67,19 @@ public final class WidgetAppearanceActivity extends Activity {
     private void build() {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(16), dp(18), dp(20));
+        root.setPadding(dp(18), dp(16), dp(18), dp(24));
         root.setBackgroundColor(palette.bg);
-        setContentView(root);
 
-        TextView title = UiKit.text(this, "组件外观", 22, palette.label);
+        // v4.9.0：整页包进 ScrollView——预览被字号 / 内容撑大后，下方控件不再被
+        // 推出屏幕或遮挡，改为页面可滚动查看（此前直接 setContentView(root)，
+        // 小屏 / 大字号下底部的颜色与滑杆会被截断）。
+        ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setFillViewport(true);
+        scroll.addView(root);
+        setContentView(scroll);
+
+        TextView title = UiKit.text(this, "玻璃工坊", 22, palette.label);
         title.setTypeface(null, Typeface.BOLD);
         root.addView(title);
         root.addView(UiKit.text(this,
@@ -81,9 +91,11 @@ public final class WidgetAppearanceActivity extends Activity {
         root.addView(selector, lp(0, 12));
         addSelector();
 
-        preview = UiKit.text(this, "待取件\n99-9-1234\nXX小区快递驿站", 18, textColor);
+        preview = UiKit.text(this, "在途\n99-9-1234\nXX小区快递驿站", 18, textColor);
         preview.setGravity(Gravity.CENTER);
         preview.setPadding(dp(18), dp(24), dp(18), dp(24));
+        // 预览最小高度：字号小时不至于太扁，放大时随内容自然撑高（页面可滚动）
+        preview.setMinimumHeight(dp(132));
         root.addView(preview, lp(0, 16));
         applyPreview();
 
@@ -93,6 +105,7 @@ public final class WidgetAppearanceActivity extends Activity {
             preview.setTextSize(v);
             updateWidgets();
         });
+        addPresets();
         addColors("文字颜色", new int[]{0xFFFFFFFF, 0xFF202124, 0xFFFFD166, 0xFF8ED1FC, 0xFFC6A8FF}, true);
         addColors("玻璃底色", new int[]{0xFF202A38, 0xFF34495E, 0xFF45345C, 0xFF234B45, 0xFF263238}, false);
         addCustomColorRow("自定义文字 HEX", true);
@@ -131,6 +144,66 @@ public final class WidgetAppearanceActivity extends Activity {
         scope = next;
         loadColors();
         build();
+    }
+
+    // ==================== 玻璃预设（v4.9.0） ====================
+
+    /** 预设：{名称, 玻璃底色, 文字色, 透明度%, 高光%, 圆角dp}——写入当前 scope，可再微调。 */
+    private static final Object[][] GLASS_PRESETS = {
+            {"冰川", 0xFFD6E6F5, 0xFF10243C, 55, 55, 22},
+            {"云雾", 0xFFEDF1F5, 0xFF26303E, 45, 60, 18},
+            {"琥珀", 0xFFF6E3C5, 0xFF3A2A10, 60, 45, 20},
+            {"薄暮", 0xFF2A2340, 0xFFE8E2FF, 78, 40, 26},
+            {"曜石", 0xFF14161C, 0xFFF2F5FA, 82, 30, 24},
+            {"松石", 0xFFDFF0E7, 0xFF143D33, 50, 50, 20},
+    };
+
+    /** 一排玻璃质感预设圆片：点按即写入当前 scope 的全套参数（字号保留用户当前值）。 */
+    private void addPresets() {
+        root.addView(UiKit.text(this, "玻璃预设", 14, palette.label), lp(0, 5));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for (Object[] preset : GLASS_PRESETS) {
+            String name = (String) preset[0];
+            int glass = (Integer) preset[1];
+            int ink = (Integer) preset[2];
+            int alpha = (Integer) preset[3];
+            int hi = (Integer) preset[4];
+            int radius = (Integer) preset[5];
+
+            TextView chip = new TextView(this);
+            chip.setText(name);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            chip.setTextColor(ink);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(dp(2), dp(10), dp(2), dp(10));
+
+            // 预览同款玻璃质感：按预设参数现画一块小玻璃
+            int top = blend(glass, Color.WHITE, hi);
+            GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{top, glass});
+            g.setCornerRadius(dp(Math.max(10, radius - 6)));
+            g.setStroke(dp(1), 0x66FFFFFF);
+            g.setAlpha(alpha * 255 / 100);
+            chip.setBackground(g);
+            chip.setOnClickListener(v -> applyPreset(glass, ink, alpha, hi, radius));
+            row.addView(chip, new LinearLayout.LayoutParams(0, dp(46), 1f));
+        }
+        root.addView(row);
+        root.addView(UiKit.text(this,
+                "点预设一键套用当前组件（字号保留）；套用后仍可微调",
+                11, palette.muteInk), lp(0, 0));
+    }
+
+    private void applyPreset(int glass, int ink, int alpha, int hi, int radius) {
+        WidgetAppearancePrefs.setGlassColor(this, scope, glass);
+        WidgetAppearancePrefs.setTextColor(this, scope, ink);
+        WidgetAppearancePrefs.setGlassAlpha(this, scope, alpha);
+        WidgetAppearancePrefs.setHighlight(this, scope, hi);
+        WidgetAppearancePrefs.setRadius(this, scope, radius);
+        loadColors();
+        build();
+        updateWidgets();
     }
 
     private void addColors(String heading, int[] colors, boolean text) {

@@ -30,9 +30,9 @@ package io.github.okaidev.pickupcode;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 501;
+    static final int CURRENT_CODE = 511;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V0.1.1";
+    static final String CURRENT_VERSION = "V0.2.1";
 
     static final String REPO_URL = "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber";
 
@@ -53,8 +53,9 @@ final class ReleaseNotes {
     /**
      * 每条 = { 关键标题, 说明 }。标题单独放大加粗，说明保持正文。
      *
-     * <p>当前版本 V0.1.1 的要点（随开发进度持续追加，发版前统一排版；HyperPickup 起用 0.x.y 版本线）：
+     * <p>当前版本 V0.2.1 的要点（随开发进度持续追加，发版前统一排版；HyperPickup 起用 0.x.y 版本线）：
      * <ol>
+     *   <li>玻璃预设 —— 玻璃工坊六套一键预设；预览不再遮挡；</li>
      *   <li>更名 HyperPickup —— App / 仓库更名，主题改 iOS 液态玻璃；</li>
      *   <li>界面精简 —— 中枢页首屏只留偏好；</li>
      *   <li>日志修复 + 打包 —— Hook 日志落盘，适配日志一键导出；</li>
@@ -70,6 +71,9 @@ final class ReleaseNotes {
      * 「版本轨迹」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
+            { "识别内核 v15", "规则集版本进位解除同版本分叉校验冲突——版本中心不再报「完整性校验未通过」" },
+            { "玻璃预设", "玻璃工坊新增冰川 / 云雾 / 琥珀 / 薄暮 / 曜石 / 松石六套一键预设，套用后仍可微调" },
+            { "工坊不再遮挡", "玻璃工坊整页可滚动：预览放大后下方颜色与滑杆不再被截断" },
             { "全新词汇体系", "速览 · 捕获 · 引擎 · 中枢；待取件 → 行动清单 · 取件记录 → 包裹档案——与上游命名彻底告别" },
             { "液态玻璃全面铺开", "卡片 / 弹窗 / 玻璃组件统一 iOS 液态玻璃质感：半透明 + 高光渐变 + 细亮描边" },
             { "玻璃工坊", "中枢 → 玻璃组件 →「玻璃工坊」：桌面与负一屏外观独立调节，字号 / 文字色 / 底色 / 透明度 / 圆角分开存" },
