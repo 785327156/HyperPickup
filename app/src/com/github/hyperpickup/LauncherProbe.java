@@ -10,9 +10,7 @@ import android.view.ViewGroup;
 import java.io.File;
 import java.io.FileWriter;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
+import java.lang.reflect.Method;
 
 /**
  * 在「系统桌面」进程里读出小组件真实占的像素矩形（v4.1.0）。
@@ -47,30 +45,29 @@ public final class LauncherProbe {
      * @param cl      桌面进程的 ClassLoader
      * @param dataDir 桌面的 dataDir（{@code lpparam.appInfo.dataDir}）
      */
-    public static void install(ClassLoader cl, final String dataDir, final String pkg) {
+    public static void installModern(ModernHookRuntime runtime, ClassLoader cl,
+                                    final String dataDir, final String pkg) {
         try {
-            Class<?> activity = XposedHelpers.findClass("android.app.Activity", cl);
-            XposedBridge.hookAllMethods(activity, "onResume", new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    Object self = param.thisObject;
-                    if (!(self instanceof Activity)) return;
+            Class<?> activity = ModernHookRuntime.findClass("android.app.Activity", cl);
+            for (Method method : runtime.hookAllMethods(activity, "onResume", chain -> {
+                Object result = chain.proceed();
+                Object self = chain.getThisObject();
+                if (self instanceof Activity) {
                     Activity a = (Activity) self;
-                    // 只认桌面自己的 Activity：包名匹配即可，不写死类名
-                    // （小米是 com.miui.home.launcher.Launcher，其他 ROM 各不相同）
-                    if (!pkg.equals(a.getPackageName())) return;
-                    // 布局还没完成，等一帧多一点再量
-                    new Handler(Looper.getMainLooper()).postDelayed(
-                            () -> probe(a, dataDir, pkg), 800L);
+                    if (pkg.equals(a.getPackageName())) {
+                        new Handler(Looper.getMainLooper()).postDelayed(
+                                () -> probe(a, dataDir, pkg, runtime), 800L);
+                    }
                 }
-            });
-            log("LauncherProbe installed @ " + pkg);
+                return result;
+            })) { /* each declared overload is installed independently */ }
+            runtime.log(android.util.Log.INFO, TAG, "LauncherProbe installed @ " + pkg);
         } catch (Throwable t) {
-            log("LauncherProbe install err: " + t);
+            runtime.log(android.util.Log.WARN, TAG, "LauncherProbe install err: " + t, t);
         }
     }
 
-    private static void probe(Activity a, String dataDir, String pkg) {
+    private static void probe(Activity a, String dataDir, String pkg, ModernHookRuntime runtime) {
         try {
             View root = a.getWindow() == null ? null : a.getWindow().getDecorView();
             if (root == null) return;
@@ -92,9 +89,9 @@ public final class LauncherProbe {
                 // 让 App 侧（root 读）一定能读到
                 f.setReadable(true, false);
             } catch (Throwable ignored) { }
-            log("LauncherProbe wrote " + sb.toString().trim());
+            runtime.log(android.util.Log.INFO, TAG, "LauncherProbe wrote " + sb.toString().trim());
         } catch (Throwable t) {
-            log("LauncherProbe probe err: " + t);
+            runtime.log(android.util.Log.WARN, TAG, "LauncherProbe probe err: " + t, t);
         }
     }
 
@@ -138,12 +135,4 @@ public final class LauncherProbe {
         }
     }
 
-    private static void log(String msg) {
-        try {
-            android.util.Log.d(TAG, msg);
-        } catch (Throwable ignored) { }
-        try {
-            XposedBridge.log("PickupCode/" + msg);
-        } catch (Throwable ignored) { }
-    }
 }

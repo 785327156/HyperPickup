@@ -30,9 +30,9 @@ package com.github.hyperpickup;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 527;
+    static final int CURRENT_CODE = 528;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V0.8.0";
+    static final String CURRENT_VERSION = "V0.8.1";
 
     static final String REPO_URL = "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber";
 
@@ -72,6 +72,8 @@ final class ReleaseNotes {
      * 「版本轨迹」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
+            { "负一屏设备适配", "已实测基线按机型、ROM 与智能助手版本共同识别；其他 HyperOS 设备仍走通用适配" },
+            { "诊断日志说明", "日志采集为空时不再误判为未打开负一屏，并明确提示可能的采集原因" },
             { "新的应用包名", "应用 ID 改为 com.github.hyperpickup；旧包名安装与数据仍保留，需按新应用首次安装使用" },
             { "跨进程链路同步", "通知、组件、系统进程 Hook、ContentProvider 与快捷方式已统一使用新应用 ID" },
             { "包名统一", "Android applicationId、Java namespace、源码类包名与组件类路径统一为 com.github.hyperpickup" },

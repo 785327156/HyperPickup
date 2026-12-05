@@ -30,10 +30,13 @@ public final class DeviceProfile {
     }
 
     /** 已知基线：PA 版本 → 机型 / ROM 说明 */
+    // 已知基线必须同时匹配 PA 版本、机型和 ROM 前缀；单凭 PA 版本相同不能
+    // 把其他机型误标成“已实测”。ROM 前缀统一规范为 OSx...，兼容系统属性
+    // 返回的“OS4...”与人工记录的“HyperOS 4...”两种写法。
     private static final String[][] KNOWN = {
-            {"25.41.91.00-11202016", "Xiaomi 17 Ultra · HyperOS 4.0.7"},
-            {"25.41.87.00-10301052", "Xiaomi 14 Ultra · HyperOS 4.0.2"},
-            {"25.30.81-05202100", "Xiaomi 12 Pro · HyperOS 3.0.3"},
+            {"25.41.91.00-11202016", "Xiaomi 17 Ultra", "OS4.0.7.0.XPACNXM", "Xiaomi 17 Ultra · HyperOS 4.0.7"},
+            {"25.41.87.00-10301052", "Xiaomi 14 Ultra", "OS4.0.2.0", "Xiaomi 14 Ultra · HyperOS 4.0.2"},
+            {"25.30.81-05202100", "Xiaomi 12 Pro", "OS3.0.3.0", "Xiaomi 12 Pro · HyperOS 3.0.3"},
     };
 
     private DeviceProfile() { }
@@ -56,6 +59,35 @@ public final class DeviceProfile {
         return m == null || m.trim().isEmpty() ? "未知机型" : m.trim();
     }
 
+    private static String marketName() {
+        String value = systemProperty("ro.product.marketname");
+        return value.isEmpty() ? model() : value;
+    }
+
+    private static String systemProperty(String key) {
+        try {
+            Class<?> props = Class.forName("android.os.SystemProperties");
+            String value = (String) props.getMethod("get", String.class).invoke(null, key);
+            return value == null ? "" : value.trim();
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    /** 统一 “HyperOS 4.0...” 与系统属性 “OS4.0...” 的写法。 */
+    public static boolean sameRomFamily(String first, String second) {
+        String a = normalizeRom(first);
+        String b = normalizeRom(second);
+        return !a.isEmpty() && a.equals(b);
+    }
+
+    private static String normalizeRom(String value) {
+        if (value == null) return "";
+        String normalized = value.trim().toUpperCase(java.util.Locale.ROOT)
+                .replace("HYPEROS", "OS").replace(" ", "");
+        return normalized;
+    }
+
     /**
      * 自动识别当前机型/PA 版本。
      *
@@ -65,12 +97,17 @@ public final class DeviceProfile {
     public static Profile auto(Context ctx) {
         String pa = WidgetPin.paVersionName(ctx);
         String inc = incremental();
+        String device = marketName();
+        String normalizedInc = normalizeRom(inc);
         for (String[] k : KNOWN) {
-            if (pa != null && k[0].equalsIgnoreCase(pa.trim())) {
-                return new Profile(pa, k[1] + "（已自动适配）", true, inc);
+            if (pa != null && k[0].equalsIgnoreCase(pa.trim())
+                    && device.toLowerCase(java.util.Locale.ROOT).contains(
+                            k[1].toLowerCase(java.util.Locale.ROOT))
+                    && normalizedInc.startsWith(normalizeRom(k[2]))) {
+                return new Profile(pa, k[3] + "（已实测基线）", true, inc);
             }
         }
-        String up = inc.toUpperCase(java.util.Locale.ROOT);
+        String up = normalizeRom(inc);
         String tag = up.startsWith("OS4.") ? "HyperOS 4"
                 : up.startsWith("OS3.") ? "HyperOS 3" : "通用";
         return new Profile(pa, model() + " · " + tag + "（通用适配）", false, inc);

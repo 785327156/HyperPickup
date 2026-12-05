@@ -4,10 +4,6 @@ import android.app.Notification;
 import android.content.Context;
 import android.os.Bundle;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -77,12 +73,12 @@ public class NotiHook {
     private static final java.util.LinkedHashSet<String> PKG_WHITELIST =
             new java.util.LinkedHashSet<>(java.util.Arrays.asList(BUILTIN_PKGS));
 
-    /** 模块入口调用：在 system_server 注册通知管线钩子 */
-    public static void install(ClassLoader sysCl) {
+    private static volatile ModernHookRuntime modernRuntime;
+
+    /** Modern API 102：在 system_server 注册通知管线钩子。 */
+    public static void installModern(final ModernHookRuntime runtime, ClassLoader sysCl) {
+        modernRuntime = runtime;
         try {
-            // v3.0.0：system_server 冷启动时先加载用户规则（从 root 同步文件读）
-            // v3.1.0：同时加载「官方规则集 + 黑名单/模板偏好」快照（ProcessSync），
-            // 否则通知通道会用编译内置旧规则跑，出现「短信已修好、通知还在漏抓」的组合债
             try {
                 ProcessSync.State st = ProcessSync.load();
                 PickupExtractor.initForSystemProcess(st != null ? st.rulesJson : null);
@@ -90,45 +86,43 @@ public class NotiHook {
                 if (st != null && st.notiPkgs != null && !st.notiPkgs.trim().isEmpty()) {
                     synchronized (PKG_WHITELIST) {
                         PKG_WHITELIST.clear();
-                        // v4.0.2 第八轮（来自 PR #14）：先放回内置白名单。
-                        // 旧实现只填快照里的包名，而快照是「内置 + 用户追加」拼出来的；
-                        // 一旦 App 侧拼接逻辑变化（或快照来自旧版本），
-                        // 内置项就会被整份覆盖掉，表现为「升级后通知通道突然什么都收不到」。
                         PKG_WHITELIST.addAll(java.util.Arrays.asList(BUILTIN_PKGS));
                         for (String p : st.notiPkgs.split("[,，\\s]+")) {
                             String t = p.trim();
-                            if (!t.isEmpty()) PKG_WHITELIST.add(t);   // Set 天然去重
+                            if (!t.isEmpty()) PKG_WHITELIST.add(t);
                         }
                     }
                 }
-                XposedBridge.log(TAG + ": user rules loaded: " + PickupExtractor.userRuleCount()
-                        + " / official rules v" + PickupExtractor.getActiveRulesVersion());
+                logModern(android.util.Log.INFO, "user rules loaded: "
+                        + PickupExtractor.userRuleCount() + " / official rules v"
+                        + PickupExtractor.getActiveRulesVersion(), null);
             } catch (Throwable t) {
-                XposedBridge.log(TAG + ": load rules skipped: " + t);
+                logModern(android.util.Log.WARN, "load rules skipped: " + t, t);
             }
-
-            Class<?> nms = XposedHelpers.findClass(
+            Class<?> nms = ModernHookRuntime.findClass(
                     "com.android.server.notification.NotificationManagerService", sysCl);
-            XposedBridge.hookAllMethods(nms, "enqueueNotificationInternal", new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-                    try {
-                        handleEnqueue(param);
-                    } catch (Throwable t) {
-                        XposedBridge.log(TAG + ": NotiHook err: " + t);
-                    }
-                }
-            });
-            XposedBridge.log(TAG + ": NotiHook installed on NotificationManagerService");
+            int count = runtime.hookAllMethods(nms, "enqueueNotificationInternal", chain -> {
+                Object[] args = chain.getArgs().toArray();
+                Object result = chain.proceed();
+                try { handleEnqueueModern(runtime, chain.getThisObject(), args); }
+                catch (Throwable t) { logModern(android.util.Log.ERROR, "NotiHook err: " + t, t); }
+                return result;
+            }).size();
+            logModern(android.util.Log.INFO, "NotiHook installed on NotificationManagerService hooks=" + count, null);
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": NotiHook install FAILED: " + t);
+            logModern(android.util.Log.ERROR, "NotiHook install FAILED: " + t, t);
         }
     }
 
+    private static void logModern(int priority, String message, Throwable error) {
+        ModernHookRuntime rt = modernRuntime;
+        if (rt != null) rt.log(priority, TAG, message, error);
+        else android.util.Log.println(priority, TAG, message);
+    }
+
     /** 单条通知处理：白名单 → 文本拼合 → 引擎提取 → 指纹去重 → 转发写入 */
-    private static void handleEnqueue(XC_MethodHook.MethodHookParam param) {
+    private static void handleEnqueueModern(ModernHookRuntime runtime, Object service, Object[] args) {
         try {
-            Object[] args = param.args;
             // 参数形态：enqueueNotificationInternal(String pkg, String opPkg, int uid, ...)
             //
             // v4.0.2 第八轮（来自 PR #14）：原来要求 args.length >= 10。
@@ -169,7 +163,7 @@ public class NotiHook {
             if (codes.isEmpty()) {
                 // 提取为空：仅在「含特征词」时才记错题本，避免把纯广告通知也记进去
                 if (PickupExtractor.hasFeatureWords(notiSender, text)) {
-                    NotiRelay.relayMissed(param, pkg, text);
+                    NotiRelay.relayMissed(service, pkg, text);
                 }
                 return;
             }
@@ -179,11 +173,11 @@ public class NotiHook {
                 return;
             }
             // 提取成功：转发模块 App（与短信通道共用 TodoWriter.handle 的去重与写入）
-            NotiRelay.relayHit(param, pkg, text, codes);
+            NotiRelay.relayHit(service, pkg, text, codes);
         } catch (Throwable t) {
             // 以前这里是 catch (Throwable ignored){}：
             // system_server 里出错完全不留痕，排查时只能靠猜。现在记一行。
-            XposedEntry.log("NotiHook handle err: " + t);
+            logModern(android.util.Log.ERROR, "NotiHook handle err: " + t, t);
         }
     }
 
@@ -257,10 +251,10 @@ public class NotiHook {
                 pkgCount = PKG_WHITELIST.size();
             }
             configStamp = stamp;
-            XposedBridge.log(TAG + ": config reloaded (mtime=" + stamp
-                    + ", rules=" + rulesLen + "B, pkgs=" + pkgCount + ")");
+            logModern(android.util.Log.INFO, "config reloaded (mtime=" + stamp
+                    + ", rules=" + rulesLen + "B, pkgs=" + pkgCount + ")", null);
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": config reload skipped: " + t);
+            logModern(android.util.Log.WARN, "config reload skipped: " + t, t);
         }
     }
 
@@ -269,7 +263,7 @@ public class NotiHook {
         long now = android.os.SystemClock.elapsedRealtime();
         if (now - lastUnreadableLogAt < 5 * 60_000L) return;
         lastUnreadableLogAt = now;
-        XposedBridge.log(TAG + ": config NOT readable -> " + why);
+        logModern(android.util.Log.WARN, "config NOT readable -> " + why, null);
     }
 
     /** 直读开关文件；读不到返回 null（区别于「读到 0」） */

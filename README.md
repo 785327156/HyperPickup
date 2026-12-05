@@ -227,7 +227,7 @@
 
 当前 Android 应用 ID：`com.github.hyperpickup`。此前包名为 `io.github.okaidev.pickupcode`，Android 会将其作为独立应用安装；旧版应用数据不会自动迁移。Java namespace 与源码类包名也已统一为 `com.github.hyperpickup`。
 
-当前源码版本 **V0.8.0**（`versionCode 527`）；GitHub Release 已发布至 0.7.0；0.8.0 包名迁移源码尚未构建发布。提取规则集版本以应用内「规则」页及仓库 `rules/rules.json` 为准。
+当前源码版本 **V0.8.1**（`versionCode 528`）；GitHub Release 已发布至 0.8.0。提取规则集版本以应用内「规则」页及仓库 `rules/rules.json` 为准。
 
 > 版本线说明（v4.8.0 后）：HyperPickup 起用 0.x.y 版本线——`0.0.1` 起步，
 > 小修按 `0.0.1 → 0.0.2` 递增，大改动（功能/重构/主题）进位到 `0.1.x`、`0.2.x`；

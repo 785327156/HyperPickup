@@ -56,7 +56,7 @@ final class NegativeScreenLogPack {
         String romNow = sysProp("ro.build.version.incremental");
         sb.append("当前机型 ROM：").append(romNow == null || romNow.trim().isEmpty()
                         ? "未知" : romNow.trim())
-                .append(romNow != null && WidgetPin.PA_TESTED_ROM.equals(romNow.trim())
+                .append(romNow != null && DeviceProfile.sameRomFamily(romNow, WidgetPin.PA_TESTED_ROM)
                         ? "（与基线一致）" : "（与基线不同 · 通用适配范围）").append("\n");
         String paName = WidgetPin.paVersionName(ctx);
         long paCode = WidgetPin.paVersionCode(ctx);
@@ -92,8 +92,8 @@ final class NegativeScreenLogPack {
         sb.append("---- 反馈方式 ----\n");
         sb.append("1. 把整份文件发到 GitHub Issue：")
                 .append("https://github.com/785327156/HyperPickup/issues\n");
-        sb.append("2. 若 PickupNegative 段为空：先打开一次负一屏/组件库再重新打包；")
-                .append("或在电脑执行 adb logcat -d -b all -s PickupNegative:* 后把输出附上\n");
+        sb.append("2. 日志为空不代表未打开负一屏，也不能单独证明 Hook 未启动；")
+                .append("请勿仅为此重复打开。若仍需定位，请附上电脑执行 adb logcat -d -b all -s PickupNegative:* 的输出\n");
         sb.append("3. 生成耗时 ").append(SystemClock.elapsedRealtime() - start).append(" ms\n");
         sb.append("===== 报告结束（内容已脱敏：手机号 / 身份证 / 取件码）=====\n");
         return Diagnostics.sanitize(sb.toString());
@@ -162,8 +162,9 @@ final class NegativeScreenLogPack {
         }
 
         if (first != null && Diagnostics.suRan(first)) {
-            return "(无 " + tagSpec + " 日志——负一屏进程可能还没启动过或日志已轮转；"
-                    + "先打开一次负一屏/组件库再重新打包)";
+            return "(所有已尝试采集通道均未取得可识别的 " + tagSpec + " 记录；"
+                    + "仅凭空日志无法区分 Hook 未启动、作用域/注入问题、日志写入失败或记录已轮转。"
+                    + "这不表示用户没有打开负一屏；请结合报告中的版本与其他日志判断)";
         }
         return "(提取失败：root 命令没跑起来 —— " + tail(Diagnostics.suErr(first), 160)
                 + "；KernelSU/APatch 请在管理器里把 HyperPickup 加入 root 授权，"

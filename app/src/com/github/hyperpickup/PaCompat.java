@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-import de.robv.android.xposed.XposedHelpers;
 
 /**
  * PA（小米智能助手）跨版本兼容层。
@@ -44,6 +43,13 @@ final class PaCompat {
     /** utils 包：MIUIWidgetCompat 这类工具类的实测落点，整包参与扫描。 */
     private static final String UTILS_PREFIX = "com.miui.personalassistant.utils.";
 
+    private static volatile ModernHookRuntime sRuntime;
+    static void setRuntime(ModernHookRuntime runtime) { sRuntime = runtime; }
+    private static void log(int priority, String message, Throwable error) {
+        ModernHookRuntime r = sRuntime;
+        if (r != null) r.log(priority, TAG, message, error);
+    }
+
     private static volatile List<String> sAllClasses;
     private static volatile List<Class<?>> sObfuscated;
 
@@ -55,20 +61,20 @@ final class PaCompat {
         if (cached != null) return cached;
         List<String> out = new ArrayList<>();
         try {
-            Object pathList = XposedHelpers.getObjectField(cl, "pathList");
-            Object[] elements = (Object[]) XposedHelpers.getObjectField(pathList, "dexElements");
+            Object pathList = ModernHookRuntime.getField(cl, "pathList");
+            Object[] elements = (Object[]) ModernHookRuntime.getField(pathList, "dexElements");
             for (Object element : elements) {
                 try {
-                    Object dexFile = XposedHelpers.getObjectField(element, "dexFile");
+                    Object dexFile = ModernHookRuntime.getField(element, "dexFile");
                     if (dexFile == null) continue;
                     @SuppressWarnings("unchecked")
                     java.util.Enumeration<String> en =
-                            (java.util.Enumeration<String>) XposedHelpers.callMethod(dexFile, "entries");
+                            (java.util.Enumeration<String>) ModernHookRuntime.callMethod(dexFile, "entries");
                     while (en.hasMoreElements()) out.add(en.nextElement());
                 } catch (Throwable ignored) { }
             }
         } catch (Throwable t) {
-            android.util.Log.w(TAG, "PaCompat enumerate failed: " + t);
+            log(android.util.Log.WARN, "PaCompat enumerate failed: " + t, t);
         }
         sAllClasses = out;
         return out;
@@ -83,16 +89,16 @@ final class PaCompat {
             for (String name : allClassNames(cl)) {
                 try {
                     if (name.startsWith(UTILS_PREFIX) || OBFUSCATED.matcher(name).matches()) {
-                        out.add(XposedHelpers.findClass(name, cl));
+                        out.add(ModernHookRuntime.findClass(name, cl));
                     }
                 } catch (Throwable ignored) { }
                 if (out.size() >= 6000) break; // 预算上限，防御异常 ROM
             }
         } catch (Throwable t) {
-            android.util.Log.w(TAG, "PaCompat scan failed: " + t);
+            log(android.util.Log.WARN, "PaCompat scan failed: " + t, t);
         }
         sObfuscated = out;
-        android.util.Log.i(TAG, "PaCompat scanned classes: " + out.size());
+        log(android.util.Log.INFO, "PaCompat scanned classes: " + out.size(), null);
         return out;
     }
 
@@ -146,7 +152,7 @@ final class PaCompat {
     /** 字段查找：先按候选名，再按声明类型兜底。找不到返回 null。 */
     static Field findField(Class<?> c, Class<?> type, String... names) {
         for (String n : names) {
-            try { return XposedHelpers.findField(c, n); } catch (Throwable ignored) { }
+            try { return ModernHookRuntime.findField(c, n); } catch (Throwable ignored) { }
         }
         try {
             for (Class<?> k = c; k != null && k != Object.class; k = k.getSuperclass()) {
