@@ -90,8 +90,6 @@ public class LauncherActivity extends Activity {
     private TextView healthBtn;
     /** 清单底部的操作区（体检 / 部署 / 诊断向导） */
     private LinearLayout healthActionsBox;
-    /** v4.3：新用户「开始配置」引导入口（未完全就绪时显示） */
-    private TextView guideBtn;
     /** 4.1：全链路脉冲入口（从「规则 → 工具」移到速览） */
     private LinearLayout chainTestBtn;
     /** 4.2：自定义模板的占位符说明卡（选「自定义」时显示） */
@@ -103,8 +101,10 @@ public class LauncherActivity extends Activity {
     /** 4.0：界面是否已经建好。首启模式选择时不建界面，生命周期回调要跳过视图操作。 */
     private boolean uiReady = false;
 
-    /** 4.0：简洁模式——单页（速览内容 + 反馈），不建另外三个 Tab。 */
+    /** 4.0：简洁模式——单页（首页记录 + 设置入口），不建另外三个 Tab。 */
     private boolean simpleMode = false;
+    /** 首次模式选择后只弹一次配置引导；已存在的安装不会在升级后被打扰。 */
+    private static final String KEY_FIRST_SETUP_GUIDE_PENDING = "first_setup_guide_pending_v1";
     /** 更新说明只在本次进程里试探一次 */
     private boolean whatsNewChecked;
     /** 底栏渐隐遮罩（简洁模式无底栏，需要一起隐藏）。 */
@@ -379,6 +379,12 @@ public class LauncherActivity extends Activity {
         refreshUserRuleCard();
         renderNotiSwitchUi();
 
+        // 仅在首次模式选择完成后弹一次；已有安装升级不会出现首次引导。
+        android.content.SharedPreferences setupPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (setupPrefs.getBoolean(KEY_FIRST_SETUP_GUIDE_PENDING, false)) {
+            setupPrefs.edit().remove(KEY_FIRST_SETUP_GUIDE_PENDING).apply();
+            page.postDelayed(this::showSetupGuide, 500L);
+        }
     }
 
     /**
@@ -507,8 +513,8 @@ public class LauncherActivity extends Activity {
         card.addView(title, tlp);
 
         TextView desc = UiKit.text(this,
-                simple ? "取件信息、官方规则、写入格式、链路测试都在一页"
-                        : "短信、规则、诊断与外观分到设置",
+                simple ? "首页只看包裹记录；配置入口统一放在设置"
+                        : "首页只看包裹记录；短信、规则和设置分区管理",
                 11.5f, P.muteInk);
         desc.setLineSpacing(dp(2), 1f);
         desc.setMinLines(3);
@@ -543,6 +549,8 @@ public class LauncherActivity extends Activity {
 
     private void chooseMode(String mode) {
         UiMode.set(this, mode);
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putBoolean(KEY_FIRST_SETUP_GUIDE_PENDING, true).apply();
         recreate();
     }
 
@@ -835,9 +843,7 @@ public class LauncherActivity extends Activity {
                 Toast.LENGTH_LONG).show();
     }
 
-    /**
-     * 速览内容。simple=true 时追加「反馈与关于」卡片，并去掉底栏预留空间。
-     */
+    /** 首页只构建包裹记录卡；其余配置统一从「设置」进入。 */
     private View buildHomeContent(boolean simple) {
         ScrollView sv = scrollPage(false);   // 速览关掉 fillViewport，保证底部卡片能滚到 scrim 之上
         if (simple) {
@@ -856,221 +862,7 @@ public class LauncherActivity extends Activity {
             buildPickupCard(box);
         }
 
-        // 0.4.0：首页只放包裹记录——升级提示卡不再显示，也不用弹窗提醒。
-
-        // 状态卡
-        heroCard = new LinearLayout(this);
-        heroCard.setOrientation(LinearLayout.HORIZONTAL);
-        heroCard.setGravity(Gravity.CENTER_VERTICAL);
-        heroCard.setBackground(UiKit.bg(P.hero, this, 18));
-        heroCard.setPadding(dp(20), dp(17), dp(20), dp(17));
-        heroCard.setElevation(dp(1));
-        // v4.0.2 第三轮：点状态卡 = 展开 / 收起校验清单（不再直接跑体检）。
-        //
-        // 用户原话：「点击『一切正常已激活』，正常列举出校验内容。
-        // 在内容下方补充一个『点击体检』的步骤……再次点击上面的标题，内容可以缩回去，
-        // 回到正常的场景。……省得每次用户点到外面的标题或内容上就开始体检。
-        // 其实正常情况下一切都正常，不用整天体检，可以减少这样的操作。」
-        //
-        // 完整体检改由清单里的「点击体检」按钮手动触发；
-        // 中枢页的「排查问题向导」也并了进来（见清单底部「进入诊断向导」）。
-        heroCard.setOnClickListener(v -> toggleChecklist());
-        heroIcon = UiKit.icon(this, R.drawable.ic_check, 32, P.heroInk);
-        heroCard.addView(heroIcon);
-        LinearLayout heroCol = new LinearLayout(this);
-        heroCol.setOrientation(LinearLayout.VERTICAL);
-        heroTitle = UiKit.text(this, "正在体检…", 19.5f, P.heroInk);
-        heroTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        heroCol.addView(heroTitle);
-        heroSub = UiKit.text(this, "root 检测约需 2-5 秒", 12.5f, P.heroSubInk);
-        heroSub.setLineSpacing(dp(1), 1.0f);
-        LinearLayout.LayoutParams hsLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hsLp.setMargins(0, dp(4), 0, 0);
-        heroCol.addView(heroSub, hsLp);
-        LinearLayout.LayoutParams hcLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        hcLp.setMargins(dp(15), 0, 0, 0);
-        heroCard.addView(heroCol, hcLp);
-        // 与「行动清单」卡之间留 12dp，和下面几张卡的间距一致
-        box.addView(heroCard, UiKit.cardLp(this, 12));
-
-        // v4.0.2：删掉了独立的「完整体检（含 root 检测）」按钮。
-        // 完整体检已整合进上面的状态卡——点一下状态卡就跑完整校验。
-        // 用户原话：「把完整体检完全整合进状态卡里……磨磨唧唧的东西那么多，没有任何意义」。
-
-        // 体检清单（点状态卡展开 / 收起；异常时强制展开，不让红字被藏起来）
-        checklistCard = UiKit.card(this, P);
-        checklistBox = new LinearLayout(this);
-        checklistBox.setOrientation(LinearLayout.VERTICAL);
-        checklistCard.addView(checklistBox);
-
-        // v4.0.2 第三轮：清单底部的操作区。
-        //
-        // 用户原话：「点击『一切正常已激活』，正常列举出校验内容。
-        // 在内容下方补充一个『点击体检』的步骤……再次点击上面的标题，内容可以缩回去，
-        // 回到正常的场景。这样做的话有个好处，省得每次用户点到外面的标题或内容上
-        // 就开始体检。其实正常情况下一切都正常，不用整天体检。」
-        //
-        // 所以：状态卡点击 = 展开/收起清单（不触发任何体检）；
-        // 真正的完整体检由清单里的「点击体检」手动触发。
-        healthActionsBox = new LinearLayout(this);
-        healthActionsBox.setOrientation(LinearLayout.VERTICAL);
-        checklistCard.addView(healthActionsBox);
-
-        // 「点击体检」——手动跑完整校验（含 root 检测）
-        healthBtn = UiKit.button(this, P, "点击体检（完整校验，含 root）", "primary");
-        LinearLayout.LayoutParams hbLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
-        hbLp.setMargins(0, dp(12), 0, 0);
-        healthBtn.setLayoutParams(hbLp);
-        healthBtn.setOnClickListener(v -> {
-            healthBtn.setEnabled(false);
-            healthBtn.setText("正在体检…");
-            refreshHealth(true);
-        });
-        healthActionsBox.addView(healthBtn);
-
-        // 一键部署 sqlite3（只在缺 sqlite3 时出现）
-        deployBtn = UiKit.buttonIcon(this, P, R.drawable.ic_rocket, "一键部署 sqlite3（自动完成）", "ok");
-        LinearLayout.LayoutParams depLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
-        depLp.setMargins(0, dp(10), 0, 0);
-        deployBtn.setLayoutParams(depLp);
-        deployBtn.setVisibility(View.GONE);
-        deployBtn.setOnClickListener(v -> deploySqlite3());
-        healthActionsBox.addView(deployBtn);
-
-        // 「进入诊断向导」——状态不正常时的主要出口；
-        // 状态正常时也保留（用户可能想主动做一次深度排查）
-        troubleshootBtn = UiKit.button(this, P, "进入诊断", "ghostLine");
-        LinearLayout.LayoutParams tsLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
-        tsLp.setMargins(0, dp(10), 0, 0);
-        troubleshootBtn.setLayoutParams(tsLp);
-        troubleshootBtn.setVisibility(View.GONE);
-        troubleshootBtn.setOnClickListener(v -> runTroubleshoot());
-        healthActionsBox.addView(troubleshootBtn);
-
-        box.addView(checklistCard, UiKit.cardLp(this, 10));
-        checklistCard.setVisibility(View.GONE);
-
-        // v4.3：「开始配置」——新用户首次安装的总入口，按顺序走完六步。
-        // 仅在未完全就绪时出现（全绿时藏起来，不打扰已用起来的用户）。
-        guideBtn = UiKit.buttonIcon(this, P, R.drawable.ic_rocket, "开始配置（按顺序走完）", "ok");
-        LinearLayout.LayoutParams gLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
-        gLp.setMargins(0, dp(10), 0, 0);
-        guideBtn.setLayoutParams(gLp);
-        guideBtn.setVisibility(View.GONE);
-        guideBtn.setOnClickListener(v -> showSetupGuide());
-        box.addView(guideBtn);
-
-        // ============ v4.3 速览 ============
-        // 用户要求：去掉所有分组小标题（写入目标 / 待办模板 / 识别内核），
-        // 卡片本身已经能表达含义，小标题是冗余。
-        // 顺序：状态卡 → 识别内核 → 落点配置 → 写入格式 → 全链路脉冲
-
-        // 识别内核（4.3：移到状态卡正下方）
-        // v4.0 收口：副标题原先是「N 组锚点词 · N 特征词 · N 负向词」——
-        // 那是给维护者看的词表规模，对使用者没有意义，还把这一行撑得很挤。
-        // 改成说明这行可点（点一下检查最新规则），徽标负责显示结果。
-        LinearLayout ruleCard = UiKit.card(this, P);
-        // v4.5：「已是最新」徽标改为可点击，点一下手动拉取最新规则。
-        // 频率限制 8 秒一次（见 checkRulesManually），避免连点造成无谓请求。
-        ruleBadgeView = UiKit.badgeAccent(this, P, "已是最新");
-        LinearLayout ruleRow = UiKit.row(this, P, R.drawable.ic_rules,
-                "规则库 v" + PickupExtractor.getActiveRulesVersion(),
-                "点击检查 · 长按强制覆盖", ruleBadgeView);
-        ruleRow.setOnClickListener(v -> checkRulesManually());
-        // v4.2.1：长按 = 强制用云端覆盖本地（本机测试版时间戳较晚时的解套出口）。
-        // 副标题里说清，不藏暗门——用户得知道有这个能力。
-        ruleRow.setOnLongClickListener(v -> {
-            Toast.makeText(this, "强制用云端规则覆盖本地…", Toast.LENGTH_SHORT).show();
-            checkRulesManually(true);
-            return true;
-        });
-        ruleCard.addView(ruleRow);
-        box.addView(ruleCard, UiKit.cardLp(this, 12));
-
-        // 落点配置（4.3：改名 + 右侧同时显示「自动」与自动选中的具体目标）
-        LinearLayout waCard = UiKit.card(this, P);
-        // v4.6：右侧值放进一个可复用的容器，切换后替换容器内容即可就地刷新
-        backendValueHolder = new LinearLayout(this);
-        backendValueHolder.setOrientation(LinearLayout.HORIZONTAL);
-        backendValueHolder.setGravity(Gravity.CENTER_VERTICAL);
-        backendValueHolder.addView(buildBackendValueView());
-        LinearLayout backendRow = UiKit.row(this, P, R.drawable.ic_target, "写入目标",
-                null, backendValueHolder);
-        backendRowRef = backendRow;
-        LinearLayout backendAcc = (LinearLayout) backendRow.getChildAt(backendRow.getChildCount() - 1);
-        backendAcc.addView(UiKit.icon(this, R.drawable.ic_chev_down, 17, P.muteInk));
-        backendRow.setOnClickListener(v -> showBackendPicker());
-        waCard.addView(backendRow);
-        // v4.4：这两张是独立卡片，必须有间距（原为 0f 导致与上面的规则集贴在一起）
-        box.addView(waCard, UiKit.cardLp(this, 12));
-
-        // 写入格式（待办模板）
-        LinearLayout tplCard = UiKit.card(this, P);
-        tplCardRef = tplCard;
-        tplValueView = UiKit.value(this, P, modeLabel(currentMode));
-        LinearLayout tplRow = UiKit.row(this, P, R.drawable.ic_template, "写入格式",
-                "待办里写什么内容", tplValueView);
-        tplRow.setOnClickListener(v -> toggleTplEditor());
-        tplCard.addView(tplRow);
-
-        tplEditorBox = new LinearLayout(this);
-        tplEditorBox.setOrientation(LinearLayout.VERTICAL);
-        // v4.5：默认展开——用户要求三种模式都要直接看到效果预览，不用点开
-        tplEditorBox.setVisibility(View.VISIBLE);
-        buildTplEditor();
-        tplCard.addView(tplEditorBox);
-        box.addView(tplCard, UiKit.cardLp(this, 12));
-        // 首屏也按当前写入目标同步一次（比如上次关掉了系统待办，只剩内部记录）
-        applyBackendDependentUi();
-
-        // 全链路脉冲（放在页面最下方——整套流程走完后的最终验证）
-        // v4.0.1：样式做得更显眼——它是这一页最该被用到的功能
-        // （验证「收到短信 → 写进待办」整条链路通不通），
-        // 之前是一行普通文字入口，跟别的行长得一样，用户根本注意不到。
-        LinearLayout ctCard = UiKit.card(this, P);
-        ctCard.setBackground(UiKit.bg(P.accentSoft, this, 18));
-        chainTestBtn = toolRow(R.drawable.ic_flask, "链路测试",
-                "验证「收到短信 → 写入」整条链路是否通", v -> precheckThenOpenChainTest());
-        chainTestBtn.setPadding(dp(16), dp(13), dp(16), dp(13));
-        ctCard.addView(chainTestBtn);
-        box.addView(ctCard, UiKit.cardLp(this, 12));
-
-        if (simple) {
-            // v4.0.3 第二轮：简洁模式底部只留一个入口。
-            //
-            // 上一版把 5 条次要功能（盲区档案 / 反馈入口 / 打赏 / 进阶模式）
-            // 直接摊在速览最下面，有两点不好：
-            //   · 用户得滚过整张写入格式卡才看得到，等于「藏起来了」；
-            //   · 它们全是低频操作，却把「一页看完」的简洁模式又拉长了。
-            // 现在收进一个「更多选项」弹窗，速览只留一个和「全链路脉冲」
-            // 同样分量的入口。
-            LinearLayout moreCard = UiKit.card(this, P);
-            moreCard.setBackground(UiKit.bg(P.accentSoft, this, 18));
-            LinearLayout moreBtn = toolRow(R.drawable.ic_grid, "更多选项",
-                    "反馈、打赏与更多设置",
-                    v -> showMoreOptionsDialog());
-            moreBtn.setPadding(dp(16), dp(13), dp(16), dp(13));
-            moreCard.addView(moreBtn);
-            box.addView(moreCard, UiKit.cardLp(this, 12));
-            moreCard.setVisibility(View.GONE);   // 0.4.0：首页只放包裹记录
-        }
-
-        // 0.4.0：首页只放包裹记录。
-        // 下列卡片保留实例（设置页入口与内部刷新仍会用到），但界面上一律隐藏；
-        // 功能入口统一搬到「设置 → 工具」。
-        if (heroCard != null) heroCard.setVisibility(View.GONE);
-        if (checklistCard != null) checklistCard.setVisibility(View.GONE);
-        if (ruleCard != null) ruleCard.setVisibility(View.GONE);
-        if (waCard != null) waCard.setVisibility(View.GONE);
-        if (tplCard != null) tplCard.setVisibility(View.GONE);
-        if (ctCard != null) ctCard.setVisibility(View.GONE);
-
+        // 首页只展示包裹记录；配置、状态检查和诊断入口统一放在「设置」。
         return sv;
     }
 
@@ -1095,12 +887,10 @@ public class LauncherActivity extends Activity {
         boolean toSimple = !simpleMode;
         String title = toSimple ? "切换到简洁模式" : "切换到进阶模式";
         String message = toSimple
-                ? "简洁模式是一页：取件信息、官方规则、写入目标、写入格式、"
-                        + "链路测试都在首页，不出现通知来源与规则。\n\n"
-                        + "进阶模式保留四个页面：首页、短信、规则、设置。"
-                : "进阶模式保留四个页面：首页、短信、规则、设置，"
-                        + "规则、来源与外观设置都能单独调整。\n\n"
-                        + "简洁模式只有一页，把常用内容都收在一起。";
+                ? "首页只展示包裹记录；配置、权限、规则与诊断统一从「设置」进入。\n\n"
+                        + "进阶模式保留首页、短信、规则和设置四个页面。"
+                : "首页仍只展示包裹记录；进阶模式另提供短信、规则和设置三个分区。\n\n"
+                        + "配置入口与权限跳转在「设置 → 工具 → 开始配置」。";
         String action = toSimple ? "切换到简洁模式" : "切换到进阶模式";
 
         UiKit.dialog(this, P, R.drawable.ic_grid, title, message, null,
@@ -1895,6 +1685,9 @@ public class LauncherActivity extends Activity {
         // 0.4.0：首页只放包裹记录，其余功能入口统一收到「设置 → 工具」。
         box.addView(UiKit.groupLabel(this, P, "工具"));
         LinearLayout toolCard = UiKit.card(this, P);
+        toolCard.addView(toolRow(R.drawable.ic_rocket, "开始配置",
+                "权限可直接跳转到 LSPosed、Root 管理器或系统设置", v -> showSetupGuide()));
+        toolCard.addView(UiKit.divider(this, P));
         TextView ruleToolBadge = UiKit.badgeAccent(this, P, "已是最新");
         ruleBadgeView = ruleToolBadge;
         LinearLayout ruleToolRow = UiKit.row(this, P, R.drawable.ic_rules,
@@ -2787,7 +2580,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void deploySqlite3() {
-        deployBtn.setEnabled(false);
+        if (deployBtn != null) deployBtn.setEnabled(false);
         Toast.makeText(this, "正在部署 sqlite3…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String res;
@@ -2806,9 +2599,8 @@ public class LauncherActivity extends Activity {
             }
             final String r2 = res;
             runOnUiThread(() -> {
-                deployBtn.setEnabled(true);
+                if (deployBtn != null) deployBtn.setEnabled(true);
                 Toast.makeText(this, r2, Toast.LENGTH_LONG).show();
-                refreshHealth();
             });
         }).start();
     }
@@ -3487,6 +3279,10 @@ public class LauncherActivity extends Activity {
      * 所以默认不再自动跑；真出问题时，用户主动点一下就能看到完整诊断。
      */
     private void refreshHealth(boolean force) {
+        // 体检入口已迁入「设置 → 工具」，首页只保留包裹记录。
+        if (heroCard == null || heroTitle == null || heroSub == null || heroIcon == null
+                || checklistCard == null || checklistBox == null || deployBtn == null
+                || troubleshootBtn == null) return;
         // v4.0.2 第三轮：手动点的体检，跑完后清单保持展开（结果留在眼前）
         healthManual = force;
         if (!force && lastHealthChecks != null
@@ -3645,7 +3441,6 @@ public class LauncherActivity extends Activity {
             healthBtn.setEnabled(true);
             healthBtn.setText("点击体检（完整校验，含 root）");
         }
-        if (guideBtn != null) guideBtn.setVisibility(allOk ? View.GONE : View.VISIBLE);
     }
 
     /**
@@ -3661,58 +3456,98 @@ public class LauncherActivity extends Activity {
         checklistCard.setVisibility(View.GONE);   // 0.4.0：首页只放包裹记录
     }
 
-    /**
-     * v4.3：「开始配置」引导——新用户按顺序走完六步。
-     *
-     * 和「体检清单」的区别：清单是「哪里出问题了」，本向导是「接下来该做什么」。
-     * 两者并存：清单给已用起来的用户看诊断结果，向导给第一次装的用户照着做。
-     */
+    /** 设置内的配置入口；权限行负责跳转对应管理器或系统设置。 */
     private void showSetupGuide() {
-        final java.util.List<Diagnostics.Check> checks;
-        try {
-            checks = Diagnostics.healthCheck(this);
-        } catch (Throwable t) {
-            Toast.makeText(this, "读取体检结果失败：" + t, Toast.LENGTH_LONG).show();
-            return;
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.addView(UiKit.text(this,
+                "按需完成以下设置。点每一项可直接打开对应的管理器或系统设置；设置完成后回到这里继续。",
+                13f, UiKit.INK2));
+        content.addView(UiKit.spacer(this, 10));
+
+        addSetupAction(content, R.drawable.ic_shield, "启用模块与配置作用域",
+                "打开 LSPosed，启用 HyperPickup 并勾选所需系统/短信/电话作用域",
+                this::openLsposedManager);
+        addSetupDivider(content);
+        addSetupAction(content, R.drawable.ic_shield, "授予 HyperPickup Root",
+                "打开 KernelSU / Magisk 管理器，在超级用户列表允许本应用",
+                this::openRootManager);
+        addSetupDivider(content);
+        addSetupAction(content, R.drawable.ic_bell, "通知权限",
+                "打开 HyperPickup 的系统通知权限设置",
+                this::openNotificationSettings);
+        addSetupDivider(content);
+        addSetupAction(content, R.drawable.ic_rocket, "部署 sqlite3",
+                "补齐写入待办所需组件（已部署时可跳过）",
+                this::deploySqlite3);
+        addSetupDivider(content);
+        addSetupAction(content, R.drawable.ic_target, "写入目标",
+                backendToolSub(), this::showBackendPicker);
+        addSetupDivider(content);
+        addSetupAction(content, R.drawable.ic_flask, "测试识别与写入",
+                "打开链路测试验证短信 → 识别 → 写入",
+                this::precheckThenOpenChainTest);
+        if (NotesBackend.BACKEND_HONOR_TODO.equals(NotesBackend.detect(this))) {
+            addSetupDivider(content);
+            addSetupAction(content, R.drawable.ic_notebook, "日历权限",
+                    "荣耀日历待办需要日历访问权限",
+                    () -> Honor.requestCalendarPermission(this, 1002));
         }
+        scroll.addView(content);
+        UiKit.dialog(this, P, R.drawable.ic_rocket, "开始配置",
+                null, scroll, 24,
+                UiKit.primary("完成", null),
+                UiKit.ghost("检查状态", this::runTroubleshoot)).show();
+    }
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("按下面顺序做，每步做完回到这里看是否变成「已通过」。\n")
-          .append("全部通过后，收到取件短信就会按你的写入目标自动保存。\n\n");
+    private void addSetupAction(LinearLayout parent, int icon, String title, String subtitle,
+                                Runnable action) {
+        LinearLayout row = toolRow(icon, title, subtitle, v -> action.run());
+        parent.addView(row);
+    }
 
-        String[] howTo = {
-                "在 LSPosed 里启用本模块，并勾选作用域「Android 系统」",
-                "给 Magisk / KernelSU 授权 root（本模块需要读写待办库）",
-                "LSPosed 作用域里勾选：电话、短信、com.android.providers.telephony、智能助手（负一屏组件）",
-                "点首页「一键部署 sqlite3」（若已存在则跳过这步）",
-                "确认「写入目标」是你想写入的 App",
-                "点首页「链路测试」，验证「识别 → 写入」整条链路",
+    private void addSetupDivider(LinearLayout parent) {
+        parent.addView(UiKit.divider(this, P));
+    }
+
+    /** 打开 KernelSU/Magisk 等已安装的 Root 管理器。 */
+    private void openRootManager() {
+        String[] packages = {
+                "me.weishu.kernelsu", "com.rifsxd.ksunext", "io.github.rifsxd.ksunext",
+                "com.topjohnwu.magisk"
         };
+        for (String pkg : packages) {
+            try {
+                Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(launch);
+                    return;
+                }
+            } catch (Throwable ignored) { }
+        }
+        Toast.makeText(this,
+                "未找到 Root 管理器入口。请打开设备上的 KernelSU/Magisk 应用，在「超级用户」中允许 HyperPickup。",
+                Toast.LENGTH_LONG).show();
+    }
 
-        int passed = 0;
-        for (int i = 0; i < checks.size(); i++) {
-            Diagnostics.Check c = checks.get(i);
-            if (c.ok) passed++;
-            sb.append(c.ok ? "✓ " : "○ ")
-              .append("第 ").append(i + 1).append(" 步：").append(c.title)
-              .append(c.ok ? "（已通过）" : "")
-              .append("\n");
-            if (!c.ok && i < howTo.length) {
-                sb.append("    → ").append(howTo[i]).append("\n");
+    /** 跳转到系统的本应用通知权限页；旧系统回退到应用详情页。 */
+    private void openNotificationSettings() {
+        try {
+            Intent i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+            startActivity(i);
+        } catch (Throwable t) {
+            try {
+                Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + getPackageName()));
+                startActivity(i);
+            } catch (Throwable ignored) {
+                Toast.makeText(this, "无法打开系统应用设置", Toast.LENGTH_SHORT).show();
             }
         }
-        sb.append("\n当前进度：").append(passed).append(" / ").append(checks.size()).append(" 通过");
-
-        ScrollView sv = new ScrollView(this);
-        sv.setVerticalScrollBarEnabled(false);
-        TextView tv = UiKit.text(this, sb.toString(), 13f, UiKit.INK2);
-        tv.setLineSpacing(dp(4), 1.15f);
-        tv.setPadding(dp(4), dp(4), dp(4), dp(4));
-        sv.addView(tv);
-
-        UiKit.dialog(this, P, R.drawable.ic_rocket, "开始配置", null, sv, 72,
-                UiKit.primary("去诊断", () -> runTroubleshoot()),
-                UiKit.ghost("关闭", null)).show();
     }
 
     // ================================================================
