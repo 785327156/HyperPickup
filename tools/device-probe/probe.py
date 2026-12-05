@@ -29,7 +29,7 @@ import sys
 import time
 
 ADB = os.environ.get("ADB_PATH", "adb")
-PKG = "io.github.okaidev.pickupcode"
+PKG = "com.github.hyperpickup"
 PROVIDER = "content://%s.provider" % PKG
 SQ = "/data/local/tmp/pickup_sqlite/sqlite3"
 NOTES_DB = "/data/user/0/com.miui.notes/databases/todo.db"

@@ -38,7 +38,7 @@ public final class WidgetPin {
     private static final String TAG = "PICKUPDEBUG";
 
     /** 长按图标那条快捷方式带过来的 action */
-    public static final String ACTION_ADD_WIDGET = "io.github.okaidev.pickupcode.action.ADD_WIDGET";
+    public static final String ACTION_ADD_WIDGET = RuntimePaths.PKG + ".action.ADD_WIDGET";
 
     /** 小组件设置页的参数：进来后立刻发起一次「放到桌面」请求 */
     public static final String EXTRA_AUTO_PIN = "auto_pin";
@@ -191,7 +191,7 @@ public final class WidgetPin {
                 .authority("picker")
                 .path("/detail")
                 .appendQueryParameter("type", "3")
-                .appendQueryParameter("packageName", "io.github.okaidev.pickupcode")
+                .appendQueryParameter("packageName", RuntimePaths.PKG)
                 .appendQueryParameter("appName", "HyperPickup")
                 .appendQueryParameter("widgetName", "io.github.okaidev.pickupcode.PickupWidgetProvider")
                 .appendQueryParameter("implUniqueCode", "pickup_widget")

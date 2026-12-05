@@ -124,8 +124,8 @@ final class NegativeScreenLogPack {
         // ① Hook 进程落盘的持久日志：优先 PA 私有目录，再兜底模块私有目录与 /sdcard
         String[] logFiles = {
                 "/data/data/" + WidgetPin.PA_PACKAGE + "/files/pickup_pa.log",
-                "/data/data/io.github.okaidev.pickupcode/files/pickup_pa.log",
-                "/sdcard/Android/data/io.github.okaidev.pickupcode/files/pickup_pa.log",
+                "/data/data/" + RuntimePaths.PKG + "/files/pickup_pa.log",
+                "/sdcard/Android/data/" + RuntimePaths.PKG + "/files/pickup_pa.log",
         };
         for (String file : logFiles) {
             String[] r0 = Diagnostics.suExecPublic(

@@ -24,8 +24,8 @@
         android:shortcutLongLabel="@string/shortcut_add_widget_long"
         android:shortcutDisabledMessage="@string/shortcut_add_widget_disabled">
         <intent
-            android:action="io.github.okaidev.pickupcode.action.ADD_WIDGET"
-            android:targetPackage="io.github.okaidev.pickupcode"
+            android:action="com.github.hyperpickup.action.ADD_WIDGET"
+            android:targetPackage="com.github.hyperpickup"
             android:targetClass="io.github.okaidev.pickupcode.WidgetAddActivity" />
     </shortcut>
 

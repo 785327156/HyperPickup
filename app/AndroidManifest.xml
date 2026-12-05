@@ -64,7 +64,7 @@
              调用方由 CallerPolicy 按 UID/包名校验，见 TodoProvider.java -->
         <provider
             android:name=".TodoProvider"
-            android:authorities="io.github.okaidev.pickupcode.provider"
+            android:authorities="com.github.hyperpickup.provider"
             android:exported="true" />
 
         <!-- v3.0.0：全部页面使用无系统标题栏主题，避免与页面自绘头部重复 -->
@@ -188,7 +188,7 @@
             android:name=".PickupWidgetProvider$WidgetActionReceiver"
             android:exported="false">
             <intent-filter>
-                <action android:name="io.github.okaidev.pickupcode.widget.DONE" />
+                <action android:name="com.github.hyperpickup.widget.DONE" />
             </intent-filter>
         </receiver>
 
@@ -200,7 +200,7 @@
             android:name=".WidgetPinReceiver"
             android:exported="false">
             <intent-filter>
-                <action android:name="io.github.okaidev.pickupcode.action.WIDGET_PINNED" />
+                <action android:name="com.github.hyperpickup.action.WIDGET_PINNED" />
             </intent-filter>
         </receiver>
 

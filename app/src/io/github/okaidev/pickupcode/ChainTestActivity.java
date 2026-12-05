@@ -383,7 +383,7 @@ public class ChainTestActivity extends Activity {
                 // 所以现在测试事件和真实短信走完全相同的分支，包括速览「行动清单」和小组件。
                 extras.putBoolean("test", false);
                 android.os.Bundle res = getContentResolver().call(
-                        android.net.Uri.parse("content://io.github.okaidev.pickupcode.provider"),
+                        android.net.Uri.parse("content://" + RuntimePaths.PKG + ".provider"),
                         "onSms", null, extras);
                 String r = res == null ? null : res.getString("result");
                 wrote = (r == null) ? "" : r.replace("[", "").replace("]", "").trim();

@@ -21,7 +21,7 @@
 #  贴之前扫一眼，别把自己的取件地址贴出去。
 # =============================================================================
 
-PKG_APP=io.github.okaidev.pickupcode
+PKG_APP=com.github.hyperpickup
 SQLITE=/data/data/$PKG_APP/files/rt/sqlite3
 LIBS=/data/data/$PKG_APP/files/rt/lib
 LEGACY=/data/local/tmp/pickup_sqlite/sqlite3

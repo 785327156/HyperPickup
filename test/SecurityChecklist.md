@@ -6,8 +6,8 @@
 ## 0. 前置
 
 ```bash
-adb shell dumpsys package io.github.okaidev.pickupcode | grep -E 'versionCode|versionName'
-adb shell dumpsys package io.github.okaidev.pickupcode | grep -A3 'io.github.okaidev.pickupcode.provider'
+adb shell dumpsys package com.github.hyperpickup | grep -E 'versionCode|versionName'
+adb shell dumpsys package com.github.hyperpickup | grep -A3 'com.github.hyperpickup.provider'
 ```
 
 记录安装版本；确认 Provider 仍存在。
@@ -16,7 +16,7 @@ adb shell dumpsys package io.github.okaidev.pickupcode | grep -A3 'io.github.oka
 
 ```bash
 adb shell content call \
-  --uri content://io.github.okaidev.pickupcode.provider \
+  --uri content://com.github.hyperpickup.provider \
   --method onSms \
   --extra sender:s:attacker \
   --extra body:s:'取件码 1-2-3456，请到测试驿站取件'
@@ -33,7 +33,7 @@ adb shell content call \
 
 ```bash
 adb shell content call \
-  --uri content://io.github.okaidev.pickupcode.provider \
+  --uri content://com.github.hyperpickup.provider \
   --method markDone \
   --arg 1-2-3456
 ```
@@ -48,8 +48,8 @@ adb shell content call \
 
 ```bash
 adb shell am broadcast \
-  -a io.github.okaidev.pickupcode.action.ON_SMS \
-  -p io.github.okaidev.pickupcode \
+  -a com.github.hyperpickup.action.ON_SMS \
+  -p com.github.hyperpickup \
   --es sender attacker \
   --es body '取件码 1-2-3456'
 ```
@@ -62,7 +62,7 @@ adb shell am broadcast \
 ## 4. LauncherActivity 不再接受 done extra
 
 ```bash
-adb shell am start -n io.github.okaidev.pickupcode/.LauncherActivity \
+adb shell am start -n com.github.hyperpickup/.LauncherActivity \
   --es done 1-2-3456
 ```
 

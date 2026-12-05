@@ -33,7 +33,7 @@ public final class RuntimePaths {
     private RuntimePaths() { }
 
     /** 本模块包名（与 AndroidManifest 一致） */
-    public static final String PKG = "io.github.okaidev.pickupcode";
+    public static final String PKG = "com.github.hyperpickup";
 
     /**
      * 旧版部署目录：在应用数据目录之外，卸载不会清理。

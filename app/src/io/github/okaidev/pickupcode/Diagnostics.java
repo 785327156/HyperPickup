@@ -697,7 +697,7 @@ public class Diagnostics {
             sb.append("(未统计到——日志为空)");
         } else {
             for (String p : injected) sb.append("  ").append(p).append("\n");
-            boolean self = injected.contains("io.github.okaidev.pickupcode");
+            boolean self = injected.contains(RuntimePaths.PKG);
             boolean anyTarget = injected.contains("com.android.mms")
                     || injected.contains("com.android.phone")
                     || injected.contains("com.android.providers.telephony")

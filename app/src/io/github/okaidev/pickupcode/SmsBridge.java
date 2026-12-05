@@ -308,7 +308,7 @@ public class SmsBridge {
             extras.putString("body", body);
             extras.putLong("ts", System.currentTimeMillis());
             android.os.Bundle result = ctx.getContentResolver().call(
-                    android.net.Uri.parse("content://io.github.okaidev.pickupcode.provider"),
+                    android.net.Uri.parse("content://" + RuntimePaths.PKG + ".provider"),
                     "onSms", null, extras);
             int rc = result == null ? 0 : result.getInt("rc", 0);
             XposedEntry.log("EVENT dispatched (provider), rc=" + rc + " result=" + result);

@@ -16,7 +16,7 @@ import android.content.Intent;
 public class WidgetPinReceiver extends BroadcastReceiver {
 
     public static final String ACTION_PINNED =
-            "io.github.okaidev.pickupcode.action.WIDGET_PINNED";
+            RuntimePaths.PKG + ".action.WIDGET_PINNED";
 
     @Override
     public void onReceive(Context context, Intent intent) {

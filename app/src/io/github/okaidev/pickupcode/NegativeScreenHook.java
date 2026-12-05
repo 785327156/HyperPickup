@@ -29,7 +29,7 @@ import de.robv.android.xposed.XposedHelpers;
 final class NegativeScreenHook {
     private static final String TAG = "PickupNegative";
     private static final String PA = "com.miui.personalassistant";
-    private static final String SELF = "io.github.okaidev.pickupcode";
+    private static final String SELF = RuntimePaths.PKG;
     private static final String PROVIDER = SELF + ".NegativeScreenWidgetProvider";
     /**
      * 0.6.0：按卡片尺寸选对应比例的预览图。
@@ -219,7 +219,7 @@ final class NegativeScreenHook {
                                 Object val = b.get(key);
                                 dump.append(' ').append(key).append('=').append(val);
                                 String sv = String.valueOf(val);
-                                // 真机点击注入行：appPackage=io.github.okaidev.pickupcode；
+                                // 真机点击注入行：appPackage=com.github.hyperpickup；
                                 // 外部/am 启动：app_package 或 pickup_widget/title。
                                 if ((("appPackage".equals(key) || "app_package".equals(key)) && SELF.equals(sv))
                                         || sv.contains("PickupWidget")

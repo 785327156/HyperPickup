@@ -27,7 +27,7 @@ python probe.py ui
 
 ## 为什么用 ContentProvider 注入而不是发真短信
 
-模块暴露了 `content://io.github.okaidev.pickupcode.provider` 的 `onSms` 方法，
+模块暴露了 `content://com.github.hyperpickup.provider` 的 `onSms` 方法，
 内部走的判定与写入链路和真实短信**完全相同**（同一个 `TodoWriter.handle`），
 但不消耗真实短信、不污染短信库，适合反复回归。
 

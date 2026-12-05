@@ -20,7 +20,7 @@ public class NotiRelay {
 
     private static final String TAG = "PICKUPDEBUG";
     private static final Uri PROVIDER_URI =
-            Uri.parse("content://io.github.okaidev.pickupcode.provider");
+            Uri.parse("content://" + RuntimePaths.PKG + ".provider");
 
     /** 从 NMS 服务对象里反射取 system Context（调用 Provider 用） */
     private static Context nmsContext(Object svc) {

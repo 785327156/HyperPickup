@@ -15,7 +15,7 @@
 set -u
 
 ADB="${ADB:-D:/develop/android-sdk/platform-tools/adb.exe}"
-PKG=io.github.okaidev.pickupcode
+PKG=com.github.hyperpickup
 ACT="$PKG/.LauncherActivity"
 ROUNDS="${1:-60}"
 GAP="${2:-3}"

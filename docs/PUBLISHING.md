@@ -1,5 +1,7 @@
 # 对外发布指南（Publishing Guide）
 
+> **2026-12-05 包名迁移提示**：源码的 Android `applicationId` 已计划从 `io.github.okaidev.pickupcode` 切换为 `com.github.hyperpickup`。LSPosed 官方目录当前仍登记旧包名；新包若要继续通过该目录分发，需向目录维护方重新登记/确认迁移映射。历史上架记录仍按当时实际包名保留。
+
 > 本文件汇总本项目对外分发的全部渠道、材料与操作步骤。
 > 渠道事实核实日期：2026-09-03（modules.lsposed.org 在线核实）。
 > 作者：@O-kai ｜ 仓库：https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber

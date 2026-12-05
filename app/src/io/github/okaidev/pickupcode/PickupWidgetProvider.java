@@ -49,7 +49,7 @@ import java.util.List;
  */
 public class PickupWidgetProvider extends AppWidgetProvider {
 
-    static final String ACTION_DONE = "io.github.okaidev.pickupcode.widget.DONE";
+    static final String ACTION_DONE = RuntimePaths.PKG + ".widget.DONE";
     static final String EXTRA_ID = "record_id";
 
     private static final String TAG = "PICKUPDEBUG";

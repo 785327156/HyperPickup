@@ -13,4 +13,4 @@ TMP=/data/local/tmp/pickup_release.apk
 "$ADB" push "$APK" "$TMP" >/dev/null
 "$ADB" shell su -c "pm install -r -g $TMP"
 "$ADB" shell su -c "rm -f $TMP"
-"$ADB" shell dumpsys package io.github.okaidev.pickupcode | grep -E 'versionCode|versionName' | head -2
+"$ADB" shell dumpsys package com.github.hyperpickup | grep -E 'versionCode|versionName' | head -2

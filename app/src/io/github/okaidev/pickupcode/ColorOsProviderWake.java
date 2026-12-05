@@ -42,7 +42,7 @@ public class ColorOsProviderWake {
 
     private static final String TAG = "PICKUPDEBUG";
     private static final String EXT_CLASS = ColorOs.GATE_CLASS_NAME;
-    private static final String MODULE_PKG = "io.github.okaidev.pickupcode";
+    private static final String MODULE_PKG = RuntimePaths.PKG;
     private static final String[] GATES = {
             "interceptStartProvider",
             "hookHansProviderIfNeeded",

@@ -30,9 +30,9 @@ package io.github.okaidev.pickupcode;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 526;
+    static final int CURRENT_CODE = 527;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V0.7.0";
+    static final String CURRENT_VERSION = "V0.8.0";
 
     static final String REPO_URL = "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber";
 
@@ -72,9 +72,9 @@ final class ReleaseNotes {
      * 「版本轨迹」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
-            { "界面材质", "新增磨砂、玻璃、液态三档：磨砂最实、液态最透，卡片与页面透明度跟着变" },
-            { "自定义背景图", "外观里选一张自己的图铺在页面底层，配深浅遮罩保证文字看得清；可随时更换或移除" },
-            { "只作用于 App", "材质与背景图只改本应用界面，桌面与负一屏小组件各用各的样式，互不影响" },
+            { "新的应用包名", "应用 ID 改为 com.github.hyperpickup；旧包名安装与数据仍保留，需按新应用首次安装使用" },
+            { "跨进程链路同步", "通知、组件、系统进程 Hook、ContentProvider 与快捷方式已统一使用新应用 ID" },
+            { "代码命名空间兼容", "Java namespace 保持原值，模块类名与系统组件入口不随应用 ID 一起改名" },
     };
 
     private ReleaseNotes() { }

@@ -26,7 +26,7 @@ public class XposedEntry implements IXposedHookLoadPackage {
         // 模块自身进程：置位「本进程已被注入」内存标记 + 写文件佐证，然后返回
         // v3.0.1：内存标记是体检判定的首要依据——同进程同 ClassLoader 必然读得到，
         // 不像文件那样会被升级安装 / 清理数据删掉（那正是之前误报「未注入」的根因）。
-        if (pkg.equals("io.github.okaidev.pickupcode")) {
+        if (pkg.equals(RuntimePaths.PKG)) {
             try {
                 Diagnostics.markInjectedLive();
             } catch (Throwable ignored) { }

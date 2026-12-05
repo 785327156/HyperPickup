@@ -40,7 +40,7 @@ public class Repair {
             "/data/adb/vector/config/modules_config.db",
             "/data/adb/lsposed/config/modules_config.db",
     };
-    private static final String SELF = "io.github.okaidev.pickupcode";
+    private static final String SELF = RuntimePaths.PKG;
 
     /**
      * 作用域必需目标（v2.7.0 按 ROM 收敛）：
