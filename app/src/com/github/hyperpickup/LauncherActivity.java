@@ -4119,98 +4119,50 @@ public class LauncherActivity extends Activity {
     // ================================================================
 
     private void runTroubleshoot() {
-        Toast.makeText(this, "正在排查…（约 2-5 秒）", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "正在检查配置…（约 2-5 秒）", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            List<Diagnostics.Check> checks;
+            final List<Diagnostics.Check> checks;
             try {
                 checks = Diagnostics.healthCheck(this);
             } catch (Throwable t) {
-                showTroubleshootDialog("排查异常：" + t.getMessage(), null, null);
+                runOnUiThread(() -> UiKit.dialog(this, P, R.drawable.ic_alert,
+                        "配置检查失败", String.valueOf(t.getMessage()), null,
+                        UiKit.primary("知道了", null)));
                 return;
             }
-            Diagnostics.Check inject = findCheck(checks, "LSPosed 注入");
-            Diagnostics.Check root = findCheck(checks, "root 授权");
-            Diagnostics.Check scope = findCheck(checks, "LSPosed 作用域");
-            Diagnostics.Check notif = findCheck(checks, "通知权限");
-            Diagnostics.Check sqlite = findCheck(checks, "sqlite3 部署");
-            Diagnostics.Check notes = findCheck(checks, "待办库访问");
+            runOnUiThread(() -> showConfigurationResults(checks));
+        }, "hyperpickup-config-check").start();
+    }
 
-            if (inject == null || !inject.ok) {
-                String backendHint = NotesBackend.BACKEND_XIAOMI.equals(NotesBackend.detect(this))
-                        ? "（小米侧含 com.miui.notes；写入目标 App 无需勾选）"
-                        : NotesBackend.BACKEND_HONOR_TODO.equals(NotesBackend.detect(this))
-                        ? "（荣耀侧短信 App 是 com.hihonor.mms；写入目标 App 无需勾选）"
-                        : "（勾 3 项即可；写入目标 App 无需勾选）";
-                showTroubleshootDialog(
-                        "【第 1 步：让模块生效】\n\n"
-                        + "1. 打开 LSPosed 管理器 → 模块 → HyperPickup\n"
-                        + "2. 打开「启用模块」开关\n"
-                        + "3. 勾选作用域：必须包含「Android 系统」，再加 电话、短信、智能助手（负一屏）" + backendHint + "\n"
-                        + "4. 重启手机（必须）\n"
-                        + "5. 重启后打开本 App，再点一次「排查问题向导」", null, null);
-                return;
+    /** 汇总显示全部配置项，不在遇到第一个问题时就提前结束。 */
+    private void showConfigurationResults(List<Diagnostics.Check> checks) {
+        if (checks == null || checks.isEmpty()) {
+            UiKit.dialog(this, P, R.drawable.ic_alert, "配置检查", "没有取得检查结果，请稍后重试。", null,
+                    UiKit.primary("知道了", null));
+            return;
+        }
+        int passed = 0;
+        StringBuilder report = new StringBuilder();
+        for (Diagnostics.Check check : checks) {
+            if (check.ok) passed++;
+            report.append(check.ok ? "✓ 已配置：" : "✗ 未配置：")
+                    .append(check.title == null ? "配置项" : check.title);
+            if (!check.ok && check.detail != null && !check.detail.trim().isEmpty()) {
+                report.append("\n   ").append(check.detail.trim());
             }
-            if (root == null || !root.ok) {
-                showTroubleshootDialog(
-                        "【第 2 步：把 root 授权给本模块】\n\n"
-                        + "注入已成功 ✓，但 root 授权还没通过（体检红色叉的原因）。\n\n"
-                        + "1. 打开 Magisk → 超级用户 → 找到「HyperPickup」→ 打开开关\n"
-                        + "   （列表里没有的话：点一次本页任意按钮触发授权弹窗，弹窗选【允许】并勾选\"不再询问\"）\n"
-                        + "2. 授权后关掉本弹窗，页面会自动重新核查 → 再点「排查问题」继续",
-                        "打开 Magisk", "com.topjohnwu.magisk");
-                return;
-            }
-            if (scope != null && !scope.ok) {
-                showTroubleshootDialog(
-                        "【第 3 步：补齐作用域】\n\n" + nz(scope.detail)
-                        + "\n\n特别提醒：框架那一项叫「系统框架（system）」，"
-                        + "在列表置顶、带「推荐应用」标记；旧版 LSPosed 显示为「Android 系统（android）」，"
-                        + "两者指同一个进程，勾一个即可。\n补勾后务必【重启手机】",
-                        null, null);
-                return;
-            }
-            if (notif != null && !notif.ok) {
-                showTroubleshootDialog("【第 4 步：打开通知权限】\n\n" + nz(notif.detail)
-                        + "\n\n（不处理不影响写待办，但收不到取件码弹窗）", null, null);
-                return;
-            }
-            if (sqlite != null && !sqlite.ok
-                    && sqlite.detail != null && sqlite.detail.contains("一键部署")) {
-                runOnUiThread(() -> Toast.makeText(this,
-                        "检测到 sqlite3 未部署 → 自动安装中（如弹出授权请允许）…", Toast.LENGTH_SHORT).show());
-                new Thread(() -> {
-                    String res;
-                    try {
-                        res = Repair.deploySqlite3(this);
-                    } catch (Throwable t) {
-                        res = "部署异常：" + t.getMessage();
-                    }
-                    final String r2 = res;
-                    runOnUiThread(() -> {
-                        Toast.makeText(this, r2, Toast.LENGTH_LONG).show();
-                        refreshHealth();
-                    });
-                }).start();
-                return;
-            }
-            if (notes != null && !notes.ok) {
-                String target = NotesBackend.targetAppName(this);
-                showTroubleshootDialog("【第 5 步：待办库访问异常（" + target + "）】\n\n" + nz(notes.detail)
-                        + "\n\n先点「规则 → 链路测试」触发一次自动修复；仍失败 → "
-                        + "导出诊断报告 + 到 GitHub Issues 反馈", null, null);
-                return;
-            }
-            runOnUiThread(() -> UiKit.dialog(this, P, R.drawable.ic_check, "排查完成",
-                    "一切 OK！六项检查全部通过。\n\n"
-                            + "当前规则集：v" + PickupExtractor.getActiveRulesVersion() + "\n\n"
-                            + "如果还是收不到取件码：\n"
-                            + "1. 点「规则 → 链路测试」验证写入链路\n"
-                            + "2. 到「规则 → 漏抓记录」一键上报未识别短信\n"
-                            + "3. 仍异常 → 导出诊断报告 + GitHub Issues（我的项目）", null,
-                    UiKit.primary("导出诊断报告", this::exportDiag),
-                    UiKit.ghost("反馈给作者", this::showFeedbackChannels),
-                    UiKit.ghost("知道了", null)));
-        }).start();
+            report.append("\n\n");
+        }
+        String title = passed == checks.size() ? "配置已就绪" : "配置检查结果";
+        String subtitle = passed + " / " + checks.size() + " 项已配置";
+        ScrollView scroll = new ScrollView(this);
+        TextView body = UiKit.text(this, report.toString().trim(), 12.5f, UiKit.INK2);
+        body.setLineSpacing(dp(3), 1.05f);
+        body.setPadding(dp(3), dp(3), dp(3), dp(3));
+        scroll.addView(body);
+        UiKit.dialog(this, P, R.drawable.ic_shield, title, subtitle, scroll, 40,
+                UiKit.primary("打开配置", this::showSetupGuide),
+                UiKit.ghost("导出诊断", this::exportDiag),
+                UiKit.ghost("关闭", null));
     }
 
     private void showTroubleshootDialog(String msg, String actionLabel, String actionPkg) {
