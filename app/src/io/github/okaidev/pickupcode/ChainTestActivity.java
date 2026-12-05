@@ -77,7 +77,7 @@ public class ChainTestActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(20), dp(22), dp(20), dp(20));
-        root.setBackgroundColor(UiKit.palette(this).bg);
+        root.setBackgroundColor(UiKit.pageBgColor(this));
 
         TextView title = new TextView(this);
         title.setText("链路测试");
@@ -334,7 +334,7 @@ public class ChainTestActivity extends Activity {
         LinearLayout p = new LinearLayout(this);
         p.setOrientation(LinearLayout.VERTICAL);
         p.setPadding(dp(20), dp(22), dp(20), dp(20));
-        p.setBackgroundColor(UiKit.palette(this).bg);
+        p.setBackgroundColor(UiKit.pageBgColor(this));
         return p;
     }
 

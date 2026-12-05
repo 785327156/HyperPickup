@@ -30,9 +30,9 @@ package io.github.okaidev.pickupcode;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 525;
+    static final int CURRENT_CODE = 526;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V0.6.3";
+    static final String CURRENT_VERSION = "V0.7.0";
 
     static final String REPO_URL = "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber";
 
@@ -72,9 +72,9 @@ final class ReleaseNotes {
      * 「版本轨迹」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
-            { "规则页说清了", "认不出取件码时：先更新规则库，再写自建规则或用 AI 补漏，两条路径就在页面上" },
-            { "组件设置不再两套", "配色、背景色、透明度、字号收进「外观」；小组件页只留显示什么、显示几条" },
-            { "改样式不再互相覆盖", "以前在小部件页调字号会顺带固定透明度、选配色会清掉文字色，现在只有一处入口" },
+            { "界面材质", "新增磨砂、玻璃、液态三档：磨砂最实、液态最透，卡片与页面透明度跟着变" },
+            { "自定义背景图", "外观里选一张自己的图铺在页面底层，配深浅遮罩保证文字看得清；可随时更换或移除" },
+            { "只作用于 App", "材质与背景图只改本应用界面，桌面与负一屏小组件各用各的样式，互不影响" },
     };
 
     private ReleaseNotes() { }

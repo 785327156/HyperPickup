@@ -67,7 +67,7 @@ public class DonateActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(24), dp(28), dp(24), dp(8));
-        root.setBackgroundColor(UiKit.palette(this).bg);
+        root.setBackgroundColor(UiKit.pageBgColor(this));
 
         TextView title = new TextView(this);
         title.setText(DONATE_TITLE);
@@ -108,7 +108,7 @@ public class DonateActivity extends Activity {
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(UiKit.palette(this).bg);
+        page.setBackgroundColor(UiKit.pageBgColor(this));
         page.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f));
 

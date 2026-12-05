@@ -68,7 +68,7 @@ public final class WidgetAppearanceActivity extends Activity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(16), dp(18), dp(24));
-        root.setBackgroundColor(palette.bg);
+        root.setBackgroundColor(UiKit.pageBgColor(this));
 
         // v4.9.0：整页包进 ScrollView——预览被字号 / 内容撑大后，下方控件不再被
         // 推出屏幕或遮挡，改为页面可滚动查看（此前直接 setContentView(root)，

@@ -55,7 +55,7 @@ public class WidgetDiagActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(P.bg);
+        root.setBackgroundColor(UiKit.pageBgColor(this));
         root.addView(buildHeader(P));
 
         ScrollView sv = new ScrollView(this);

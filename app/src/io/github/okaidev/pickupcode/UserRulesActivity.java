@@ -67,7 +67,7 @@ public class UserRulesActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(14), dp(18), dp(24));
-        root.setBackgroundColor(P.bg);
+        root.setBackgroundColor(UiKit.pageBgColor(this));
 
         TextView title = new TextView(this);
         title.setText("用户自定义规则");

@@ -53,6 +53,9 @@ public class LauncherActivity extends Activity {
     private static final String CHANGELOG_URL = REPO_URL + "/blob/main/CHANGELOG.md";
     /** 黑名单默认关键词（恢复默认时回填用；唯一来源在 TodoWriter） */
     private static final String BLACKLIST_DEFAULT = TodoWriter.DEFAULT_BLACKLIST;
+
+    /** 0.6.3：自定义背景图走系统文件选择器 */
+    private static final int REQ_PICK_WALLPAPER = 2001;
     /** 默认待办模板（唯一来源在 TodoWriter，避免两处各抄一份） */
     private static final String TPL_DEFAULT = TodoWriter.TPL_DEFAULT;
     /** 缺作用域时的统一提示文案（Toast 与开关态共用一份，避免两处说法不一致） */
@@ -264,7 +267,7 @@ public class LauncherActivity extends Activity {
         // 页面骨架：头部（固定）+ 内容区（可滚动，随 Tab 切换）+ 底栏
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(P.bg);
+        page.setBackgroundColor(UiKit.pageBgColor(this));
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
@@ -389,7 +392,7 @@ public class LauncherActivity extends Activity {
 
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
-        sv.setBackgroundColor(P.bg);
+        sv.setBackgroundColor(UiKit.pageBgColor(this));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -2608,6 +2611,43 @@ public class LauncherActivity extends Activity {
             rebuildUi();
         }));
 
+        // 0.6.3：材质（磨砂 / 玻璃 / 液态）只改卡片与页面透明度、高光，不动深浅与配色。
+        wrap.addView(UiKit.spacer(this, 16));
+        wrap.addView(UiKit.text(this, "材质", 12.5f, UiKit.INK3));
+        String[] materials = {"磨砂", "玻璃", "液态"};
+        String[] materialIds = {UiKit.MATERIAL_FROSTED, UiKit.MATERIAL_GLASS, UiKit.MATERIAL_LIQUID};
+        int materialChecked = 1;
+        for (int i = 0; i < materialIds.length; i++) {
+            if (materialIds[i].equals(UiKit.material(this))) materialChecked = i;
+        }
+        wrap.addView(segmentRow(materials, materialChecked, w -> {
+            UiKit.setMaterial(this, materialIds[w]);
+            rebuildUi();
+        }));
+        wrap.addView(UiKit.text(this,
+                "磨砂最实、玻璃适中、液态最透；卡片和页面的透明度跟着变，深浅与配色不受影响。",
+                11.5f, UiKit.INK3));
+
+        // 自定义背景图：只在有图时叠遮罩，避免文字被杂色吃掉。
+        wrap.addView(UiKit.spacer(this, 16));
+        wrap.addView(UiKit.text(this, "背景图片", 12.5f, UiKit.INK3));
+        boolean hasWp = UiKit.hasWallpaper(this);
+        wrap.addView(segmentRow(
+                hasWp ? new String[]{"更换图片", "移除"} : new String[]{"选择图片"},
+                -1, w -> {
+                    if (hasWp && w == 1) {
+                        UiKit.clearWallpaper(this);
+                        Toast.makeText(this, "背景图片已移除", Toast.LENGTH_SHORT).show();
+                        rebuildUi();
+                    } else {
+                        pickWallpaper();
+                    }
+                }));
+        wrap.addView(UiKit.text(this,
+                hasWp ? "当前已设置。图片会压暗/提亮后铺在页面底层，卡片会透出一点。"
+                        : "从相册选一张，会复制一份到应用私有目录；卸载应用时一起删除。",
+                11.5f, UiKit.INK3));
+
         // v4.2.1：底栏效果从中枢页独立行搬进来——同为视觉样式，跟主题/配色放一起。
         wrap.addView(UiKit.spacer(this, 16));
         wrap.addView(UiKit.text(this, "底栏效果", 12.5f, UiKit.INK3));
@@ -3816,7 +3856,37 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_PICK_WALLPAPER) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                applyWallpaper(data.getData());
+            }
+            return;
+        }
         recordManager.onActivityResult(requestCode, resultCode, data);
+    }
+
+    /** 打开系统文件选择器挑一张背景图 */
+    private void pickWallpaper() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("image/*");
+        try {
+            startActivityForResult(i, REQ_PICK_WALLPAPER);
+        } catch (Throwable t) {
+            Toast.makeText(this, "没有可用的图片选择器", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** 导入选中的图片；失败时保留原背景并说明原因 */
+    private void applyWallpaper(android.net.Uri uri) {
+        try {
+            UiKit.importWallpaper(this, uri);
+            Toast.makeText(this, "背景图片已更新", Toast.LENGTH_SHORT).show();
+            rebuildUi();
+        } catch (Throwable t) {
+            String msg = t.getMessage() == null ? "读取失败" : t.getMessage();
+            Toast.makeText(this, "背景图设置失败：" + msg, Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override

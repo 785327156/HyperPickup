@@ -5,15 +5,20 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.net.Uri;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -183,18 +188,166 @@ public final class UiKit {
     private static final String PREFS = "dedup";
     private static final String KEY_PALETTE = "ui_palette";
     private static final String KEY_BLUR = "ui_nav_blur";
+    private static final String KEY_MATERIAL = "ui_material";
+    private static final String KEY_WALLPAPER = "ui_wallpaper";
+
+    /** 界面材质：磨砂更实、玻璃居中、液态更透。只影响卡片与页面透明度/高光，不改深浅与配色。 */
+    public static final String MATERIAL_FROSTED = "frosted";
+    public static final String MATERIAL_GLASS = "glass";
+    public static final String MATERIAL_LIQUID = "liquid";
+
+    public static String material(Context ctx) {
+        String v = prefs(ctx).getString(KEY_MATERIAL, MATERIAL_GLASS);
+        if (MATERIAL_FROSTED.equals(v) || MATERIAL_LIQUID.equals(v)) return v;
+        return MATERIAL_GLASS;
+    }
+
+    public static void setMaterial(Context ctx, String value) {
+        if (!MATERIAL_FROSTED.equals(value) && !MATERIAL_LIQUID.equals(value)) {
+            value = MATERIAL_GLASS;
+        }
+        prefs(ctx).edit().putString(KEY_MATERIAL, value).apply();
+    }
+
+    public static String materialLabel(Context ctx) {
+        String m = material(ctx);
+        if (MATERIAL_FROSTED.equals(m)) return "磨砂";
+        if (MATERIAL_LIQUID.equals(m)) return "液态";
+        return "玻璃";
+    }
+
+    // ==================== 自定义背景图片 ====================
+
+    /** 解码缓存：切页面时不必每次重新读盘。 */
+    private static Bitmap WP_CACHE;
+    private static String WP_CACHE_PATH;
+
+    /** 背景图存应用私有目录，随应用卸载一起消失。 */
+    private static java.io.File wallpaperFile(Context c) {
+        return new java.io.File(c.getFilesDir(), "ui_wallpaper.jpg");
+    }
+
+    public static boolean hasWallpaper(Context ctx) {
+        try {
+            return prefs(ctx).getString(KEY_WALLPAPER, "").length() > 0
+                    && wallpaperFile(ctx).isFile();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * 导入一张自定义背景图：按屏幕宽度采样后压成 JPEG 存私有目录。
+     * <p>不保留原图——原图动辄十几 MB，当背景用不到那个精度。
+     */
+    public static void importWallpaper(Context ctx, Uri uri) throws Exception {
+        if (uri == null) throw new IllegalArgumentException("没有选到图片");
+        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (java.io.InputStream in = ctx.getContentResolver().openInputStream(uri)) {
+            BitmapFactory.decodeStream(in, null, bounds);
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw new IllegalArgumentException("这张图读不出尺寸，换一张试试");
+        }
+        int targetW = Math.min(1440, ctx.getResources().getDisplayMetrics().widthPixels * 2);
+        int sample = 1;
+        while (bounds.outWidth / (sample * 2) >= targetW) sample *= 2;
+
+        android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+        opts.inSampleSize = sample;
+        Bitmap bmp;
+        try (java.io.InputStream in = ctx.getContentResolver().openInputStream(uri)) {
+            bmp = BitmapFactory.decodeStream(in, null, opts);
+        }
+        if (bmp == null) throw new IllegalArgumentException("这张图解码失败，换一张试试");
+
+        java.io.File out = wallpaperFile(ctx);
+        java.io.File dir = out.getParentFile();
+        if (dir != null && !dir.exists()) dir.mkdirs();
+        try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
+            bmp.compress(Bitmap.CompressFormat.JPEG, 88, fos);
+        } finally {
+            bmp.recycle();
+        }
+        WP_CACHE = null;
+        WP_CACHE_PATH = null;
+        prefs(ctx).edit().putString(KEY_WALLPAPER, out.getAbsolutePath()).apply();
+    }
+
+    public static void clearWallpaper(Context ctx) {
+        try {
+            java.io.File f = wallpaperFile(ctx);
+            if (f.isFile()) f.delete();
+        } catch (Throwable ignored) { }
+        WP_CACHE = null;
+        WP_CACHE_PATH = null;
+        prefs(ctx).edit().remove(KEY_WALLPAPER).apply();
+    }
+
+    /** 读背景图（带缓存）。文件失效时返回 null，调用方退回渐变底色。 */
+    private static Bitmap loadedWallpaper(Context ctx) {
+        if (!hasWallpaper(ctx)) return null;
+        String path = wallpaperFile(ctx).getAbsolutePath();
+        if (WP_CACHE != null && path.equals(WP_CACHE_PATH)) return WP_CACHE;
+        try {
+            Bitmap b = BitmapFactory.decodeFile(path);
+            if (b == null) return null;
+            // 近似模糊：缩到 1/12 再拉回原尺寸。既保留色彩氛围，又消掉原图的文字与棱角，
+            // 否则背景里的字会和前景文字叠在一起看花眼。
+            Bitmap soft = b;
+            try {
+                int w = Math.max(1, b.getWidth() / 12);
+                int h = Math.max(1, b.getHeight() / 12);
+                Bitmap small = Bitmap.createScaledBitmap(b, w, h, true);
+                soft = Bitmap.createScaledBitmap(small, b.getWidth(), b.getHeight(), true);
+                if (small != b) small.recycle();
+            } catch (Throwable ignored) { }
+            WP_CACHE = soft;
+            WP_CACHE_PATH = path;
+            return soft;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
+     * 页面根背景色：有背景图时给半透明遮罩，让图透出来又能压住杂色；没有就返回主题底色。
+     * <p>页面根 View 必须用这个值，否则不透明底色会把窗口背景图整块盖掉。
+     */
+    public static int pageBgColor(Context ctx) {
+        if (!hasWallpaper(ctx)) return palette(ctx).bg;
+        // 有背景图时页面层完全透明：遮罩只在窗口层叠一次，
+        // 两层半透明叠起来会把图压成一片灰白，也会让明暗不可控。
+        return 0x00000000;
+    }
 
     /** 玻璃变体缓存（每套配色 × 深浅算一次）。 */
     private static final java.util.Map<String, Palette> GLASS_CACHE = new java.util.HashMap<>();
 
-    /** v4.8.0：页面底色半透明化——窗口渐变透出，玻璃卡叠上去有层次。 */
-    static Palette glassify(Palette p, boolean dark) {
-        String key = p.id + (dark ? "#dark" : "#light");
+    /** v4.8.0：页面底色半透明化——窗口渐变透出，玻璃卡叠上去有层次。
+     *  0.6.3：透明度按材质取，磨砂更实、液态更透。 */
+    static Palette glassify(Palette p, boolean dark, String material, boolean wallpaper) {
+        String key = p.id + (dark ? "#dark" : "#light") + "#" + material + (wallpaper ? "#wp" : "");
         Palette g = GLASS_CACHE.get(key);
         if (g == null) {
+            float pageAlpha;
+            float cardAlpha;
+            if (MATERIAL_FROSTED.equals(material)) {
+                pageAlpha = dark ? 0.94f : 0.92f;
+                cardAlpha = 0.86f;
+            } else if (MATERIAL_LIQUID.equals(material)) {
+                pageAlpha = dark ? 0.74f : 0.70f;
+                cardAlpha = 0.46f;
+            } else {
+                pageAlpha = dark ? 0.86f : 0.80f;
+                cardAlpha = 0.60f;
+            }
+            // 有背景图时卡片至少 0.62：再透卡片边界就看不见了，文字会和图的纹理糊在一起。
+            if (wallpaper) cardAlpha = Math.max(cardAlpha, 0.62f);
             g = new Palette(p.id, p.name,
-                    alpha(p.bg, dark ? 0.86f : 0.80f),
-                    alpha(p.card, 0.60f), p.cardSoft, p.track,
+                    alpha(p.bg, pageAlpha),
+                    alpha(p.card, cardAlpha), p.cardSoft, p.track,
                     p.hero, p.heroWarn, p.heroInk, p.heroSubInk,
                     p.heroWarnInk, p.heroWarnSubInk,
                     p.accent, p.accentDeep, p.accentInk, p.accentSoft, p.accentTint,
@@ -209,7 +362,7 @@ public final class UiKit {
         Palette base = MIST;
         for (Palette p : ALL) if (p.id.equals(id)) { base = p; break; }
         Palette picked = isDark(ctx) ? darkOf(base) : base;
-        return GLASS ? glassify(picked, isDark(ctx)) : picked;
+        return GLASS ? glassify(picked, isDark(ctx), material(ctx), hasWallpaper(ctx)) : picked;
     }
 
     /** 深色变体缓存（每套配色算一次即可） */
@@ -307,14 +460,24 @@ public final class UiKit {
         // 半透明玻璃卡叠在上面才有层次（纯平底色会把玻璃感吃掉）。
         if (!wallpaper && GLASS) {
             try {
-                Palette p = palette(a);
-                int top = p.bg;
-                int bot = shade(p.bg, dark ? 1.22f : 0.93f);
-                android.graphics.drawable.GradientDrawable wbg =
-                        new android.graphics.drawable.GradientDrawable(
-                                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                                new int[]{top, bot});
-                a.getWindow().setBackgroundDrawable(wbg);
+                Bitmap wp = loadedWallpaper(a);
+                if (wp != null) {
+                    // 自定义背景图：图铺满 + 一层半透明遮罩，保证卡片和文字的对比度。
+                    BitmapDrawable bd = new BitmapDrawable(a.getResources(), wp);
+                    bd.setGravity(Gravity.FILL);
+                    LayerDrawable ld = new LayerDrawable(new Drawable[]{
+                            bd, new ColorDrawable(dark ? 0xC0101216 : 0xBFF6F7F9)});
+                    a.getWindow().setBackgroundDrawable(ld);
+                } else {
+                    Palette p = palette(a);
+                    int top = p.bg;
+                    int bot = shade(p.bg, dark ? 1.22f : 0.93f);
+                    android.graphics.drawable.GradientDrawable wbg =
+                            new android.graphics.drawable.GradientDrawable(
+                                    android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                                    new int[]{top, bot});
+                    a.getWindow().setBackgroundDrawable(wbg);
+                }
             } catch (Throwable ignored) { }
         }
         applySystemBars(a);
@@ -465,27 +628,38 @@ public final class UiKit {
     public static final boolean GLASS = true;
 
     /** 玻璃底色（半透明）：深色下偏冷黑，浅色下偏雾白。 */
-    static int glassFill(Palette p, boolean dark) {
+    static int glassFill(Palette p, boolean dark, String material) {
+        if (MATERIAL_FROSTED.equals(material)) {
+            return dark ? alpha(p.card, 0.88f) : alpha(0xFFFFFFFF, 0.86f);
+        }
+        if (MATERIAL_LIQUID.equals(material)) {
+            return dark ? alpha(p.card, 0.42f) : alpha(0xFFFFFFFF, 0.38f);
+        }
         return dark ? alpha(p.card, 0.62f) : alpha(0xFFFFFFFF, 0.58f);
     }
 
     /** 玻璃高光：顶部的斜向提亮。 */
-    static int glassHi(boolean dark) {
+    static int glassHi(boolean dark, String material) {
+        if (MATERIAL_FROSTED.equals(material)) return dark ? 0x1AFFFFFF : 0x70FFFFFF;
+        if (MATERIAL_LIQUID.equals(material)) return dark ? 0x4DFFFFFF : 0xD9FFFFFF;
         return dark ? 0x2EFFFFFF : 0xA6FFFFFF;
     }
 
     /** 玻璃描边：一圈极细的亮边。 */
-    static int glassStroke(boolean dark) {
+    static int glassStroke(boolean dark, String material) {
+        if (MATERIAL_FROSTED.equals(material)) return dark ? 0x24FFFFFF : 0x40FFFFFF;
+        if (MATERIAL_LIQUID.equals(material)) return dark ? 0x40FFFFFF : 0x80FFFFFF;
         return dark ? 0x2EFFFFFF : 0x59FFFFFF;
     }
 
     /** 液态玻璃面板：斜向高光渐变 + 半透明底 + 细亮描边。 */
     public static GradientDrawable glassBg(Context ctx, Palette p, float radiusDp) {
         boolean dark = isDark(ctx);
+        String material = material(ctx);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{glassHi(dark), glassFill(p, dark)});
+                new int[]{glassHi(dark, material), glassFill(p, dark, material)});
         g.setCornerRadius(dp(ctx, radiusDp));
-        g.setStroke(Math.max(1, dp(ctx, 1f)), glassStroke(dark));
+        g.setStroke(Math.max(1, dp(ctx, 1f)), glassStroke(dark, material));
         return g;
     }
 

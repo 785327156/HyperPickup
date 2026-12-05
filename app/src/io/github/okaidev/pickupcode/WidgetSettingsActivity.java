@@ -120,7 +120,7 @@ public class WidgetSettingsActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(P.bg);
+        root.setBackgroundColor(UiKit.pageBgColor(this));
         root.addView(buildHeader());
         rootView = root;
 
