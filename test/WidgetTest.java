@@ -1,4 +1,4 @@
-import io.github.okaidev.pickupcode.WidgetPrefs;
+import com.github.hyperpickup.WidgetPrefs;
 
 /**
  * v4.0.2 小组件逻辑离线单测。

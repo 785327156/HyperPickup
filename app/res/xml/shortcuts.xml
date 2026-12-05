@@ -26,7 +26,7 @@
         <intent
             android:action="com.github.hyperpickup.action.ADD_WIDGET"
             android:targetPackage="com.github.hyperpickup"
-            android:targetClass="io.github.okaidev.pickupcode.WidgetAddActivity" />
+            android:targetClass="com.github.hyperpickup.WidgetAddActivity" />
     </shortcut>
 
 </shortcuts>

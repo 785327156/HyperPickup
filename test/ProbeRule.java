@@ -45,7 +45,7 @@ public class ProbeRule {
         URLClassLoader cl = new URLClassLoader(
                 new URL[]{tmp.toUri().toURL(), Paths.get(androidJar).toUri().toURL()});
 
-        Class<?> k = cl.loadClass("io.github.okaidev.pickupcode.PickupExtractor");
+        Class<?> k = cl.loadClass("com.github.hyperpickup.PickupExtractor");
         Class<?> ctxCls = cl.loadClass("android.content.Context");
         k.getMethod("init", ctxCls).invoke(null, new Object[]{null});
 

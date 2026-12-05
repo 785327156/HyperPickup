@@ -42,7 +42,7 @@ public class ProbeTierD {
 
         URLClassLoader cl = new URLClassLoader(
                 new URL[]{tmp.toUri().toURL(), Paths.get(androidJar).toUri().toURL()});
-        Class<?> k = cl.loadClass("io.github.okaidev.pickupcode.PickupExtractor");
+        Class<?> k = cl.loadClass("com.github.hyperpickup.PickupExtractor");
         k.getMethod("init", cl.loadClass("android.content.Context")).invoke(null, new Object[]{null});
 
         Object r = k.getMethod("activeRules").invoke(null);

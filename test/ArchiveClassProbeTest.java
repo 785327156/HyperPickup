@@ -1,4 +1,4 @@
-package io.github.okaidev.pickupcode;
+package com.github.hyperpickup;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;

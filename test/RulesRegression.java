@@ -156,7 +156,7 @@ public class RulesRegression {
                 {"EXTRA_FEATURE_WORDS", "extraFeatureWords"},
         };
         StringBuilder sb = new StringBuilder();
-        sb.append("package io.github.okaidev.pickupcode;\n\n");
+        sb.append("package com.github.hyperpickup;\n\n");
         sb.append("public final class GeneratedRules {\n");
         sb.append("    private GeneratedRules() { }\n\n");
         sb.append("    public static final int VERSION = ")
@@ -194,7 +194,7 @@ public class RulesRegression {
         // 拖进依赖链，于是整条链编译失败。这里显式编译一个只保留常量的替身，
         // 命令行里给的文件优先于 sourcepath 里的同名类。
         Files.write(tmp.resolve("NotiHook.java"), (
-                "package io.github.okaidev.pickupcode;\n"
+                "package com.github.hyperpickup;\n"
                 + "public final class NotiHook {\n"
                 + "    public static final String[] BUILTIN_PKGS = new String[0];\n"
                 + "    public static final java.util.Map<String, String> PKG_LABELS"
@@ -207,7 +207,7 @@ public class RulesRegression {
         // 拖进依赖链，于是整条链编译失败。这里显式编译一个只保留常量的替身，
         // 命令行里给的文件优先于 sourcepath 里的同名类。
         Files.write(tmp.resolve("NotiHook.java"), (
-                "package io.github.okaidev.pickupcode;\n"
+                "package com.github.hyperpickup;\n"
                 + "public final class NotiHook {\n"
                 + "    public static final String[] BUILTIN_PKGS = new String[0];\n"
                 + "    public static final java.util.Map<String, String> PKG_LABELS"
@@ -256,12 +256,12 @@ public class RulesRegression {
         }
 
         URLClassLoader cl = new URLClassLoader(new URL[]{tmp.toUri().toURL(), Paths.get(androidJar).toUri().toURL()});
-        Class<?> k = cl.loadClass("io.github.okaidev.pickupcode.PickupExtractor");
+        Class<?> k = cl.loadClass("com.github.hyperpickup.PickupExtractor");
         Method init = k.getMethod("init", cl.loadClass("android.content.Context"));
         Method extract = k.getMethod("extract", String.class);
         Method lookLike = k.getMethod("lookLikePickupSms", String.class);
         Method place = k.getMethod("extractPlace", String.class);
-        Method smoke = k.getMethod("runSmokeTest", cl.loadClass("io.github.okaidev.pickupcode.ExtractorRules"));
+        Method smoke = k.getMethod("runSmokeTest", cl.loadClass("com.github.hyperpickup.ExtractorRules"));
 
         // init(null) 不做任何事（回退默认规则）
         init.invoke(null, new Object[]{null});
@@ -269,7 +269,7 @@ public class RulesRegression {
         java.io.PrintStream out = new java.io.PrintStream(new java.io.FileOutputStream("reg-result.txt"), true, "UTF-8");
 
         System.out.println("== SMOKE TEST (built-in default rules) ==");
-        Object defaultRules = cl.loadClass("io.github.okaidev.pickupcode.ExtractorRules")
+        Object defaultRules = cl.loadClass("com.github.hyperpickup.ExtractorRules")
                 .getMethod("createDefault").invoke(null);
         boolean smokeOk = (boolean) smoke.invoke(null, defaultRules);
         System.out.println("SmokeTest on defaults: " + (smokeOk ? "PASS" : "FAIL"));

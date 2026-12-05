@@ -49,8 +49,8 @@ public class PkgInputTest {
 
         URLClassLoader cl = new URLClassLoader(
                 new URL[]{tmp.toUri().toURL(), Paths.get(androidJar).toUri().toURL()});
-        Class<?> k = cl.loadClass("io.github.okaidev.pickupcode.PkgInput");
-        Class<?> rCls = cl.loadClass("io.github.okaidev.pickupcode.PkgInput$Result");
+        Class<?> k = cl.loadClass("com.github.hyperpickup.PkgInput");
+        Class<?> rCls = cl.loadClass("com.github.hyperpickup.PkgInput$Result");
         Method parse = k.getMethod("parse", String.class,
                 cl.loadClass("android.content.Context"), boolean.class);
         Method toStore = rCls.getMethod("toStorageString");

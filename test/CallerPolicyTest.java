@@ -1,4 +1,4 @@
-package io.github.okaidev.pickupcode;
+package com.github.hyperpickup;
 
 /**
  * 纯 JVM 测试：CallerPolicy 的包名白名单。
@@ -7,7 +7,7 @@ package io.github.okaidev.pickupcode;
  * 运行：
  *   javac -encoding UTF-8 -cp %ANDROID_JAR% -d test/out \
  *     app/src/io/github/okaidev/pickupcode/CallerPolicy.java test/CallerPolicyTest.java
- *   java -cp test/out io.github.okaidev.pickupcode.CallerPolicyTest
+ *   java -cp test/out com.github.hyperpickup.CallerPolicyTest
  */
 public class CallerPolicyTest {
 

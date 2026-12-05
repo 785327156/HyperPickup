@@ -23,4 +23,4 @@ SRC="$ROOT/app/src/io/github/okaidev/pickupcode"
 javac --release 11 -encoding UTF-8 -d "$OUT/classes" \
     "$OUT/stubs/android/os/Build.java" "$OUT/stubs/android/util/Log.java" \
     "$SRC/ArchiveClassProbe.java" "$SRC/ColorOs.java" "$ROOT/test/ArchiveClassProbeTest.java"
-java -Xmx256m -cp "$OUT/classes" io.github.okaidev.pickupcode.ArchiveClassProbeTest "$@"
+java -Xmx256m -cp "$OUT/classes" com.github.hyperpickup.ArchiveClassProbeTest "$@"

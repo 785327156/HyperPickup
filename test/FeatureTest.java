@@ -1,8 +1,8 @@
-import io.github.okaidev.pickupcode.AppLabels;
-import io.github.okaidev.pickupcode.NotesFormat;
-import io.github.okaidev.pickupcode.PaletteMath;
-import io.github.okaidev.pickupcode.PureColor;
-import io.github.okaidev.pickupcode.RuleIntegrity;
+import com.github.hyperpickup.AppLabels;
+import com.github.hyperpickup.NotesFormat;
+import com.github.hyperpickup.PaletteMath;
+import com.github.hyperpickup.PureColor;
+import com.github.hyperpickup.RuleIntegrity;
 
 import java.util.Calendar;
 import java.util.TimeZone;

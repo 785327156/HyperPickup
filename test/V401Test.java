@@ -1,5 +1,5 @@
-import io.github.okaidev.pickupcode.AppVersion;
-import io.github.okaidev.pickupcode.Retention;
+import com.github.hyperpickup.AppVersion;
+import com.github.hyperpickup.Retention;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -186,17 +186,17 @@ public class V401Test {
      */
     static void statusTests() {
         check("初始状态是待取",
-                io.github.okaidev.pickupcode.PickupRecord.STATUS_PENDING
-                        .equals(new io.github.okaidev.pickupcode.PickupRecord().status),
-                new io.github.okaidev.pickupcode.PickupRecord().status);
+                com.github.hyperpickup.PickupRecord.STATUS_PENDING
+                        .equals(new com.github.hyperpickup.PickupRecord().status),
+                new com.github.hyperpickup.PickupRecord().status);
         check("新建记录 isPending 为真",
-                new io.github.okaidev.pickupcode.PickupRecord().isPending(),
+                new com.github.hyperpickup.PickupRecord().isPending(),
                 "新建记录应当是待取");
         // 状态常量是公开的，界面与 DAO 都靠它对齐
         check("状态常量与 DAO 的 SQL 一致",
-                "PENDING".equals(io.github.okaidev.pickupcode.PickupRecord.STATUS_PENDING)
+                "PENDING".equals(com.github.hyperpickup.PickupRecord.STATUS_PENDING)
                         && "PICKED_UP".equals(
-                        io.github.okaidev.pickupcode.PickupRecord.STATUS_PICKED_UP),
+                        com.github.hyperpickup.PickupRecord.STATUS_PICKED_UP),
                 "状态常量不对");
     }
 

@@ -132,7 +132,7 @@ cd test
 mkdir -p out-security
 javac -encoding UTF-8 -cp "$ANDROID_JAR" -d out-security \
   ../app/src/io/github/okaidev/pickupcode/CallerPolicy.java CallerPolicyTest.java
-java -cp out-security io.github.okaidev.pickupcode.CallerPolicyTest
+java -cp out-security com.github.hyperpickup.CallerPolicyTest
 ```
 
 **预期**：末行 `TOTAL: PASS=11 FAIL=0`。
@@ -151,7 +151,7 @@ APP=../app/build/intermediates/javac/debug/classes
 CP="libs/org.json.jar:$APP:$ANDROID_JAR"
 
 javac -encoding UTF-8 -nowarn -cp "$CP" -d $OUT UserRulesTest.java
-java -cp "$OUT:$CP" io.github.okaidev.pickupcode.UserRulesTest
+java -cp "$OUT:$CP" com.github.hyperpickup.UserRulesTest
 ```
 
 前提是先跑过一次 `./gradlew assembleDebug`（或至少 `compileDebugJavaWithJavac`）产出 `app/build/intermediates`。
@@ -170,7 +170,7 @@ rm -rf $OUT && mkdir -p $OUT/src/io/github/okaidev/pickupcode $OUT/cls
 SRC=../app/src/io/github/okaidev/pickupcode
 cp $SRC/MissedSmsStore.java $SRC/AiRuleAssistant.java $OUT/src/io/github/okaidev/pickupcode/
 # 桩：只保留被 formatReport 引用的规则版本号方法
-printf 'package io.github.okaidev.pickupcode;\npublic final class PickupExtractor {\n'
+printf 'package com.github.hyperpickup;\npublic final class PickupExtractor {\n'
 printf '    public static int getActiveRulesVersion() { return 15; }\n}\n' \
   > $OUT/src/io/github/okaidev/pickupcode/PickupExtractor.java
 CP="$ANDROID_JAR:libs/org.json.jar"

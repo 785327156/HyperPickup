@@ -122,7 +122,7 @@ done
 # 于是「规则依赖链」整条编译失败。这里放一个只保留常量的替身，
 # 并把拷贝目录放在 sourcepath 最前面，让它优先命中。
 cat > "$OUT/src/io/github/okaidev/pickupcode/NotiHook.java" <<'PICKUP_STUB_EOF'
-package io.github.okaidev.pickupcode;
+package com.github.hyperpickup;
 
 public final class NotiHook {
     public static final String[] BUILTIN_PKGS = new String[0];
@@ -189,7 +189,7 @@ done
 
 for T in TierExclusionTest CallerPolicyTest UserRulesTest; do
   echo "----- $T -----"
-  run_java "io.github.okaidev.pickupcode.$T"
+  run_java "com.github.hyperpickup.$T"
 done
 
 echo "----- FeatureTest -----"
@@ -205,7 +205,7 @@ echo "----- WidgetTest -----"
 run_java "WidgetTest"
 
 echo "----- NotiEventWindowTest -----"
-run_java "io.github.okaidev.pickupcode.NotiEventWindowTest"
+run_java "com.github.hyperpickup.NotiEventWindowTest"
 
 echo "----- HonorSqlTest（荣耀表结构自适应 SQL）-----"
 run_java "HonorSqlTest"

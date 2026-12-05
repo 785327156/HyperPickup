@@ -1,5 +1,5 @@
-import io.github.okaidev.pickupcode.ExtractorRules;
-import io.github.okaidev.pickupcode.PickupExtractor;
+import com.github.hyperpickup.ExtractorRules;
+import com.github.hyperpickup.PickupExtractor;
 
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;

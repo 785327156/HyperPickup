@@ -9,8 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import io.github.okaidev.pickupcode.ExtractorRules;
-import io.github.okaidev.pickupcode.PickupExtractor;
+import com.github.hyperpickup.ExtractorRules;
+import com.github.hyperpickup.PickupExtractor;
 
 /**
  * 规则实验台（脱机）。

@@ -46,7 +46,7 @@
 
 - Android `applicationId` 从 `io.github.okaidev.pickupcode` 改为 `com.github.hyperpickup`。
 - 更新 Provider authority、应用自有广播 action、快捷方式目标包名、Hook 自包名判断、私有数据目录及设备探测/安装脚本。
-- Java `namespace` 与类包名仍为 `io.github.okaidev.pickupcode`，不影响模块入口类路径。
+- Java `namespace`、源码类包名与模块组件类路径也统一改为 `com.github.hyperpickup`。
 - 这是 Android 的全新应用身份：不会覆盖旧包安装，也不会自动迁移旧应用私有数据；旧版可继续保留。
 - 新包名尚需确认 LSPosed 官方模块目录的重新登记/映射，旧目录记录仍指向旧应用 ID。
 - 版本 0.8.0 / 527。

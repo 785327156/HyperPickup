@@ -46,10 +46,10 @@ for T in FullReg ChannelParity PkgInputTest; do
   echo ""
 done
 
-# These tests live in package io.github.okaidev.pickupcode
+# These tests live in package com.github.hyperpickup
 for T in TierExclusionTest CallerPolicyTest; do
   echo "===== $T ====="
-  "$JDK/bin/java.exe" -cp "$CP" "io.github.okaidev.pickupcode.$T" 2>&1 | tail -8
+  "$JDK/bin/java.exe" -cp "$CP" "com.github.hyperpickup.$T" 2>&1 | tail -8
   echo ""
 done
 

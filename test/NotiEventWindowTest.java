@@ -1,4 +1,4 @@
-package io.github.okaidev.pickupcode;
+package com.github.hyperpickup;
 
 /**
  * {@link NotiEventWindow} 的单测（v4.0.2 第八轮，随 PR #14 引入）。

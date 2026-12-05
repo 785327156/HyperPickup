@@ -1,4 +1,4 @@
-import io.github.okaidev.pickupcode.MissedSmsStore;
+import com.github.hyperpickup.MissedSmsStore;
 
 import java.lang.reflect.Method;
 
@@ -77,7 +77,7 @@ public final class AiPrivacyTest {
     }
 
     private static void safeErrorCases() throws Exception {
-        Method m = Class.forName("io.github.okaidev.pickupcode.AiRuleAssistant")
+        Method m = Class.forName("com.github.hyperpickup.AiRuleAssistant")
                 .getDeclaredMethod("safeError", Throwable.class);
         m.setAccessible(true);
 

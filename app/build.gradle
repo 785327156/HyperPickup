@@ -81,7 +81,7 @@ tasks.register('generateRules') {
         }
 
         def sb = new StringBuilder()
-        sb.append('package io.github.okaidev.pickupcode;\n\n')
+        sb.append('package com.github.hyperpickup;\n\n')
         sb.append('/**\n')
         sb.append(' * 【自动生成，请勿手工编辑】由构建任务 generateRules 从 rules/rules.json 生成。\n')
         sb.append(' *\n')
@@ -159,7 +159,7 @@ def digestSha256(String text) {
 }
 
 android {
-    namespace 'io.github.okaidev.pickupcode'
+    namespace 'com.github.hyperpickup'
     compileSdk 34
 
     defaultConfig {

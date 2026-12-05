@@ -217,7 +217,7 @@
 
 ### P2-12　第三方 App 越权（验证 C8，安全项）
 1. 在设备上装任意一个能发广播/调用 Provider 的测试 App（或用 `adb shell am`）。
-2. 判定：❌ 不通过——`content://io.github.okaidev.pickupcode.provider` 可被外部以 `method=markDone&arg=取` 调用并把待办批量标记完成。
+2. 判定：❌ 不通过——`content://com.github.hyperpickup.provider` 可被外部以 `method=markDone&arg=取` 调用并把待办批量标记完成。
 
 ---
 

@@ -28,8 +28,8 @@ public final class AiDraftParseTest {
     }
 
     public static void main(String[] args) throws Exception {
-        Class<?> k = Class.forName("io.github.okaidev.pickupcode.AiRuleAssistant");
-        analysisCls = Class.forName("io.github.okaidev.pickupcode.AiRuleAssistant$Analysis");
+        Class<?> k = Class.forName("com.github.hyperpickup.AiRuleAssistant");
+        analysisCls = Class.forName("com.github.hyperpickup.AiRuleAssistant$Analysis");
         parse = k.getDeclaredMethod("parseResponse", String.class);
         parse.setAccessible(true);
 
