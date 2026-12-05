@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- v2.5.1：唯一联网行为 = 检查更新（3 天一次，GitHub Releases API），无其他网络访问 -->
+    <!-- 网络权限用于自动/手动更新检查，以及用户主动配置并确认的 AI 漏抓分析请求。 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- v4.2.1：取件提醒已移除，随之撤销 RECEIVE_BOOT_COMPLETED 与 SCHEDULE_EXACT_ALARM 两个权限 -->
     <!--
@@ -28,7 +28,7 @@
 
         <!--
           v4.4：允许看到「有桌面入口」的应用。
-          用户可以在「通知提取 → 添加自定义来源 → 从已安装选择」里挑任意 App 加进白名单。
+          用户可以在「短信 → 通知取件提取 → 添加自定义来源 → 从已安装选择」里挑选 App 加进白名单。
           Android 11+ 的包可见性机制下，不声明这条 queries，queryIntentActivities 只能看到
           上面显式列出的两个包，列表会是空的——这正是「点从已安装选择什么也读不到」的原因。
           这里只声明「能查询 LAUNCHER 类应用」，不是 QUERY_ALL_PACKAGES 那种全量权限，

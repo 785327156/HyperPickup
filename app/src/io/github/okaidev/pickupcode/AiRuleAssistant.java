@@ -66,7 +66,13 @@ public final class AiRuleAssistant {
         String url = endpoint == null ? "" : endpoint.trim();
         String mdl = model == null ? "" : model.trim();
         if (!url.isEmpty()) {
-            URL parsed = new URL(url);
+            URL parsed;
+            try {
+                parsed = new URL(url);
+            } catch (java.net.MalformedURLException e) {
+                throw new IllegalArgumentException(
+                        "接口地址格式不对，需要完整的 HTTPS 地址，例如 https://api.example.com/v1/chat/completions");
+            }
             if (!"https".equalsIgnoreCase(parsed.getProtocol())
                     || parsed.getUserInfo() != null) {
                 throw new IllegalArgumentException("接口地址必须使用 HTTPS，且不能把密钥写进 URL");
@@ -286,11 +292,18 @@ public final class AiRuleAssistant {
     }
     private static String safeError(Throwable t) {
         // 不回显异常原文：某些 HTTP 栈会把完整 URL/请求头带进异常文本。
+        // 只放行本类自己构造、固定格式的提示，避免第三方异常文本顺带泄漏接口地址。
         String type = t == null ? "未知错误" : t.getClass().getSimpleName();
-        if (t instanceof IllegalStateException && t.getMessage() != null
-                && (t.getMessage().contains("API Key") || t.getMessage().contains("密钥")
-                || t.getMessage().contains("HTTP "))) {
-            return clip(t.getMessage(), 160);
+        if (t instanceof IllegalStateException && t.getMessage() != null) {
+            String msg = t.getMessage();
+            if (msg.matches("模型服务 HTTP [0-9]{3}")
+                    || msg.equals("API Key 尚未配置")
+                    || msg.equals("API Key 密文无效，请重新保存配置")
+                    || msg.equals("本机加密密钥丢失，请重新填写 API Key")
+                    || msg.equals("AI 补漏识别尚未启用")
+                    || msg.equals("请先配置接口地址、模型和 API Key")) {
+                return clip(msg, 160);
+            }
         }
         return "请求失败（" + type + "），请检查接口地址、模型配置与网络";
     }

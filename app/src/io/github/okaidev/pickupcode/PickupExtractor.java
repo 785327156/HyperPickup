@@ -36,8 +36,6 @@ public class PickupExtractor {
     // 当前活跃规则对象（原子替换）
     private static volatile ExtractorRules activeRules = ExtractorRules.createDefault();
 
-    // 排除形态固定正则
-    private static final Pattern P_TIME = Pattern.compile("\\d{1,2}:\\d{2}");
     private static final Pattern P_PHONE = Pattern.compile("1[3-9]\\d{9}");
 
     // 内置冒烟沙箱样本（用于在热更新应用前在端侧本地回归）

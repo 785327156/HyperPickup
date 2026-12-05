@@ -24,7 +24,9 @@
 | `GenCorpus.java` | 从 `sms-cases.txt` 导出公开语料集（码与「是否反例」以权威集为准，来源与地点取引擎实际输出） |
 | `DataTest.java` | 4.0 数据层单测：保留期策略、导出/导入格式往返与坏输入、规则完整性校验 |
 | `FeatureTest.java` | 4.0 新功能单测：四套配色 × 明暗的对比度不变量、每日提醒调度、历史导入解析 |
-| `../tools/run_all_tests.sh` | **全量离线回归的单一入口**（11 套，431 项断言） |
+| `AiPrivacyTest.java` | **AI 出站隐私边界（17 项）**：`MissedSmsStore.sanitize` 的手机号/链接掩码与已知边界（姓名、订单号、取件码不脱敏）显式断言，以及 `AiRuleAssistant.safeError` 只放行自家固定提示、第三方异常里的 URL 不回显。纯 JVM，不联网 |
+| `AiDraftParseTest.java` | **AI 响应解析（36 项）**：markdown 围栏剥离、`codes` 数组兼容、漏回正则时按候选 literal 生成 `Pattern.quote` 兜底并验证能命中原文、元字符转义、超长码拒绝、字段裁剪（来源 100／地点 160／解释 500）、捕获组钳制、坏响应拒绝。纯 JVM，不联网 |
+| `..\/tools\/run_all_tests.sh` | **全量离线回归的单一入口**（13 套；断言总数随用例增减，以各套末行 PASS\/FAIL 为准） |
 | `../tools/soak.sh` | **真机浸泡测试**：反复走关键路径，盯崩溃 / ANR / 内存增长 / 本地库完整性 |
 
 > 真机验证（识别 → 写入待办全链路）用 `tools/device-probe/probe.py`，见该目录 README。
@@ -137,26 +139,54 @@ java -cp out-security io.github.okaidev.pickupcode.CallerPolicyTest
 
 ### 用户规则安全测试
 
-`UserRulesTest` 直接引用 `UserRules`，需要先把项目源码编译到临时目录：
+`UserRulesTest` 依赖 `UserRules` 及 `Repair`/`Diagnostics`/`TodoWriter` 一长串类，逐个列源文件很容易漏
+（`RuntimePaths`、`ColorOs`、`RootShell` 就是这么漏掉的）。直接拿上一次构建的中间产物当 classpath 更稳：
 
 ```bash
 cd test
-SRC=../app/src/io/github/okaidev/pickupcode
-OUT=./out
-mkdir -p $OUT
+OUT=./out-userrules
+rm -rf $OUT && mkdir -p $OUT
+APP=../app/build/intermediates/javac/debug/classes
+# org.json.jar 必须排在 android.jar 前面：android.jar 里的 org.json 是空壳，调用即抛 Stub!
+CP="libs/org.json.jar:$APP:$ANDROID_JAR"
 
-# 1) 编译项目源码（android.jar 提供 org.json 与 Android API 声明）
-javac -encoding UTF-8 -nowarn -cp "$ANDROID_JAR" -d $OUT \
-  $SRC/UserRules.java $SRC/Repair.java $SRC/Diagnostics.java \
-  $SRC/TodoWriter.java $SRC/PickupExtractor.java $SRC/ExtractorRules.java \
-  $SRC/MissedSmsStore.java $SRC/NotesBackend.java
-
-# 2) 编译并运行测试
-javac -encoding UTF-8 -nowarn -cp "$ANDROID_JAR;$OUT" -d $OUT UserRulesTest.java
-java -cp "$OUT;$ANDROID_JAR" io.github.okaidev.pickupcode.UserRulesTest
+javac -encoding UTF-8 -nowarn -cp "$CP" -d $OUT UserRulesTest.java
+java -cp "$OUT:$CP" io.github.okaidev.pickupcode.UserRulesTest
 ```
 
-**预期**：末行输出 `总计: PASS=45 FAIL=0`
+前提是先跑过一次 `./gradlew assembleDebug`（或至少 `compileDebugJavaWithJavac`）产出 `app/build/intermediates`。
+
+**预期**：末行输出 `总计: PASS=47 FAIL=0`（含 AI 草稿空期望被拒的两条断言）
+
+### AI 出站隐私边界测试
+
+`AiPrivacyTest` 只测两个纯逻辑点：外发前的手机号/链接掩码边界，以及错误提示会不会把接口地址带回界面。
+不需要联网、不需要设备，只需要 `android.jar` 的声明和 `test/libs/org.json.jar`：
+
+```bash
+cd test
+OUT=/tmp/aipriv
+rm -rf $OUT && mkdir -p $OUT/src/io/github/okaidev/pickupcode $OUT/cls
+SRC=../app/src/io/github/okaidev/pickupcode
+cp $SRC/MissedSmsStore.java $SRC/AiRuleAssistant.java $OUT/src/io/github/okaidev/pickupcode/
+# 桩：只保留被 formatReport 引用的规则版本号方法
+printf 'package io.github.okaidev.pickupcode;\npublic final class PickupExtractor {\n'
+printf '    public static int getActiveRulesVersion() { return 15; }\n}\n' \
+  > $OUT/src/io/github/okaidev/pickupcode/PickupExtractor.java
+CP="$ANDROID_JAR:libs/org.json.jar"
+javac -encoding UTF-8 -nowarn -sourcepath $OUT/src -cp "$CP" -d $OUT/cls \
+  $OUT/src/io/github/okaidev/pickupcode/*.java
+javac -encoding UTF-8 -nowarn -cp "$OUT/cls:$CP" -d $OUT/cls AiPrivacyTest.java
+java -cp "$OUT/cls:$CP" AiPrivacyTest
+```
+
+**预期**：末行 `AiPrivacyTest: PASS=17 FAIL=0`。
+
+`AiDraftParseTest` 用同一条编译命令（同样拷 `AiRuleAssistant.java` + 桩），编译后直接 `java -cp "$OUT/cls:$CP" AiDraftParseTest`，**预期**：末行 `AiDraftParseTest: PASS=36 FAIL=0`。注意 `CP` 里 `libs/org.json.jar` 必须排在 `android.jar` 前面，否则命中 android.jar 的空壳 `org.json`，运行时抛 `Stub!`。
+
+断言里刻意保留了三条「已知边界」用例（姓名、11 位订单号、取件码本身不脱敏）。
+它们是现状而不是理想值：以后扩大脱敏范围时，这三条会先变成红，提醒同步改文案和这里的断言。
+
 
 ---
 

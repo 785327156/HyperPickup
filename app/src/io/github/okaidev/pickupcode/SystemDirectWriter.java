@@ -39,9 +39,6 @@ public class SystemDirectWriter {
 
     /** 开关标志文件（可变副本，设置页写入）：/data/local/tmp/pickup_sqlite/enable_sys_direct_write */
     private static final String FLAG_TMP = "/data/local/tmp/pickup_sqlite/enable_sys_direct_write";
-    /** APK 内只读默认值文件（构建产物，内容恒为 "0" 或不存在 = 关） */
-    private static final String FLAG_ASSET = "enable_sys_direct_write";
-
     /**
      * 开关探测缓存。
      *

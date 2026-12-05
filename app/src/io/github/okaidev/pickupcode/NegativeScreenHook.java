@@ -31,10 +31,6 @@ final class NegativeScreenHook {
     private static final String PA = "com.miui.personalassistant";
     private static final String SELF = "io.github.okaidev.pickupcode";
     private static final String PROVIDER = SELF + ".NegativeScreenWidgetProvider";
-    /** PA 详情卡预览图 URL（Glide 走 PA 进程加载，authority 需指向本应用资源）。 */
-    private static final String PREVIEW_URL =
-            "android.resource://" + SELF + "/drawable/widget_preview";
-
     /**
      * 0.6.0：按卡片尺寸选对应比例的预览图。
      *

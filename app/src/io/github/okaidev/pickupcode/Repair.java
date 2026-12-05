@@ -77,19 +77,6 @@ public class Repair {
         return "com.android.mms";   // 都查不到（极少见）→ 回落 AOSP 包名，至少不误伤老逻辑
     }
 
-    /** 当前默认桌面的包名（系统层查询，不写死小米） */
-    private static String launcherPackage(Context ctx) {
-        try {
-            android.content.Intent i = new android.content.Intent(
-                    android.content.Intent.ACTION_MAIN)
-                    .addCategory(android.content.Intent.CATEGORY_HOME);
-            android.content.pm.ResolveInfo ri = ctx.getPackageManager()
-                    .resolveActivity(i, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
-            if (ri != null && ri.activityInfo != null) return ri.activityInfo.packageName;
-        } catch (Throwable ignored) { }
-        return null;
-    }
-
     private static boolean isInstalled(Context ctx, String pkg) {
         try {
             ctx.getPackageManager().getPackageInfo(pkg, 0);
@@ -606,8 +593,6 @@ public class Repair {
     private static final String[] COL_ID = {"id", "_id", "mid", "module_id"};
     private static final String[] COL_MODREF = {"module_id", "mid", "module", "module_pkg_name",
             "module_package_name"};
-    private static final String[] COL_USER = {"user_id", "userId", "uid"};
-
     public static LsposedStatus lsposedStatus(Context ctx) {
         LsposedStatus st = new LsposedStatus();
         st.dbReadable = false;
@@ -925,8 +910,6 @@ public class Repair {
         } catch (Throwable ignored) { }
         return null;
     }
-
-
 
     private static String join(java.util.List<String> l, String sep) {
         StringBuilder sb = new StringBuilder();

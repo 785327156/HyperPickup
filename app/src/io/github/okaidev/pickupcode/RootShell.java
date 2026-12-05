@@ -57,7 +57,6 @@ public final class RootShell {
             "/data/adb/ksu/bin/su", "/data/adb/ap/bin/su", "/data/adb/magisk/su"
     };
 
-    private static final long READ_POLL_MS = 30;
     private static final long DEFAULT_TIMEOUT_MS = 20_000;
 
     private static final Object LOCK = new Object();

@@ -343,14 +343,6 @@ public class NotesBackend {
         return BACKEND_COLOROS_TODO;
     }
 
-    private static String resolveByPackage(Context ctx) {
-        boolean hasMiuiNotes = false;
-        try {
-            hasMiuiNotes = ctx.getPackageManager().getPackageInfo(PKG_XIAOMI, 0) != null;
-        } catch (Throwable t) { }
-        return (hasMiuiNotes || isMiuiRom()) ? BACKEND_XIAOMI : BACKEND_COLOROS_TODO;
-    }
-
     /**
      * 用户查看结果应打开的 App 包名（通知「查看待办」跳转用）。
      *

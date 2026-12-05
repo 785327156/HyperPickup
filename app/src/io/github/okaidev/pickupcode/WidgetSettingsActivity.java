@@ -14,58 +14,23 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * 玻璃组件中枢：字号档位、是否显示地点、最多条数。
+ * 小组件的内容设置页：显示什么（取件码 / 地点）、最多几条，外加「外观」入口。
+ *
+ * <p>0.6.3 起样式只有一处入口——配色、背景色、透明度、字号都收进
+ * {@link WidgetAppearanceActivity}。本页只留内容项，避免两页写同一份参数互相覆盖。
+ * 文件里残留的配色 / 色阶 / 字号控件方法暂未删除，控件为 null 时相关刷新方法会自行跳过。
  *
  * 改动即时生效（写 WidgetPrefs 后立刻刷小组件），不需要「保存」按钮。
  */
 public class WidgetSettingsActivity extends Activity {
 
     private UiKit.Palette P;
-    private LinearLayout fontSeg;
     private LinearLayout rowsSeg;
     /** v4.0.2：预览改成动态行列表（支持「含已完成」模式下多画一行完成的） */
     private LinearLayout previewRows;
     /** 预览的外框：主题/透明度变化时要换背景 */
-    private LinearLayout previewBox;
     private TextView previewTitle;
 
-    /**
-     * 挑颜色时的临时配色：只影响预览，不写盘。
-     *
-     * <p>用户点一个色块先看效果，点「确定」才真正保存 —— 否则每点一下组件就变一下，
-     * 退出后桌面还留着他不要的颜色。
-     */
-    private String tempPalette;
-    private int tempColor;
-
-    /** 配色展开区的容器与箭头 */
-    private LinearLayout paletteBox;
-    /** 配色按钮那一行（单色 + 四套彩色）：选中态会变，需要就地重画 */
-    private LinearLayout paletteRow;
-    private LinearLayout settingsCard;
-    private LinearLayout bgSeg;
-
-    /**
-     * 透明度七块所在的容器。
-     *
-     * <p>v4.2.1：从「每次点都 recreate 整页」改成「只重画这一条」。
-     * 色块底色跟着深/浅主题走，主题一变这条就得重画，但整页不用动。
-     */
-    private LinearLayout alphaStrip;
-    /** 「透明度」标题右边那行当前档位（实底/微透…），改档位时要就地改字 */
-    private TextView alphaHeadValue;
-    /** 预览里那张卡片：主题/透明度一变就换背景 drawable */
-    private android.widget.FrameLayout previewCard;
-
-    /** 「配色」行右边那行小字（色点 + 名称/色值），选色时要实时改 */
-    private TextView paletteValueText;
-    /** 页内展开的色盘（不弹窗，免得盖住下面的实时预览） */
-    private LinearLayout colorPanel;
-    private final java.util.List<View> colorCells = new java.util.ArrayList<>();
-    /** 透明度七块上的文字，颜色跟着配色走 */
-    private final java.util.List<TextView> alphaChips = new java.util.ArrayList<>();
-    private TextView paletteArrow;
-    private boolean paletteOpen;
     private TextView previewCount;
     private UiKit.Switch placeSwitch;
     private UiKit.Switch codeSwitch;
@@ -197,31 +162,13 @@ public class WidgetSettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         appearanceLp.setMargins(dp(16), dp(10), dp(16), 0);
         LinearLayout appearanceLink = UiKit.row(this, P, R.drawable.ic_palette,
-                "外观", "独立调节字号、文字色与液态玻璃背景",
+                "外观", "皮肤、颜色、字号、透明度、高光与圆角都在这里",
                 UiKit.chevron(this, P));
         appearanceLink.setOnClickListener(v -> startActivity(
                 new Intent(this, WidgetAppearanceActivity.class)));
         box.addView(appearanceLink, appearanceLp);
-        TextView resetStyle = UiKit.text(this, "重置组件样式", 12, P.muteInk);
-        resetStyle.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        resetStyle.setPadding(0, dp(8), dp(8), dp(8));
-        resetStyle.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                .setTitle("恢复桌面组件默认样式")
-                .setMessage("只恢复桌面组件外观；负一屏的独立样式不会改变。")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("恢复", (d, w) -> {
-                    WidgetAppearancePrefs.reset(this, WidgetAppearancePrefs.DESKTOP);
-                    applyToWidget();
-                    rebuildSegments();
-                    refreshPreview();
-                    refreshPaletteTint();
-                    fillAlphaStrip();
-                    Toast.makeText(this, "桌面样式已恢复", Toast.LENGTH_SHORT).show();
-                }).show());
-        LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        resetLp.setMargins(dp(16), dp(2), dp(16), 0);
-        box.addView(resetStyle, resetLp);
+        // 0.6.3：原「重置组件样式」与外观页的「恢复当前组件默认样式」是同一个动作
+        // （都调 WidgetAppearancePrefs.reset），这里删掉，只留外观页那一处。
 
         // v4.2.1：添加入口 + 一句场景说明（用户原话：把中间那些废话全删掉）。
         //
@@ -373,322 +320,6 @@ public class WidgetSettingsActivity extends Activity {
         }, "placement-resume").start();
     }
 
-    /** 文字色：深色主题白字、浅色主题深字（与组件里的 fg() 同一套口径） */
-    private int fg(int alpha) {
-        return (alpha << 24) | (PickupWidgetProvider.isLightTheme(this) ? 0x1C1C1E : 0xFFFFFF);
-    }
-
-    /**
-     * 选一个颜色（只改预览，确定才落盘）。
-     *
-     * <p>以前是弹窗，弹窗会把下面的实时预览整块盖住 —— 组件拉到最大时预览本就
-     * 只剩一条窄带，再盖住就完全看不到效果了。现在色盘在「配色」下面就地展开，
-     * 预览始终露在外面，点一个色就能看见一个色。
-     */
-    private void pickTempColor(int color) {
-        tempPalette = "custom";
-        tempColor = color;
-        paintColorCells(colorCells, tempColor);
-        refreshPreview();        // 只动预览，不落盘
-        refreshPaletteTint();    // 配色行的小字和透明度文字跟着变
-    }
-
-    private void paintColorCells(java.util.List<View> cells, int selected) {
-        for (View v : cells) {
-            int color = (int) v.getTag();
-            android.graphics.drawable.GradientDrawable d =
-                    new android.graphics.drawable.GradientDrawable();
-            d.setCornerRadius(dp(10));
-            d.setColor(color);
-            if (color == selected) d.setStroke(dp(3), P.accentInk);
-            else d.setStroke(Math.max(1, dp(1)), 0x22888888);
-            v.setBackground(d);
-        }
-    }
-
-    /** 展开/收起色盘（不弹窗，预览一直在下面露着） */
-    private void toggleColorPanel() {
-        if (colorPanel == null) return;
-        boolean open = colorPanel.getVisibility() != View.VISIBLE;
-        if (settingsCard != null) {
-            android.transition.TransitionManager.beginDelayedTransition(
-                    settingsCard, new android.transition.AutoTransition().setDuration(180));
-        }
-        colorPanel.setVisibility(open ? View.VISIBLE : View.GONE);
-        if (open) {
-            // 打开时按「当前自定义色」把色盘画好，但**不**改预览：
-            // 用户还没点，没理由让预览先跳到一个他没选的颜色。
-            paintColorCells(colorCells, WidgetPrefs.customColor(this));
-        } else if (tempPalette != null) {
-            tempPalette = null;
-            refreshPreview();
-            refreshPaletteTint();
-        }
-    }
-
-    /** 确定：写盘、刷新桌面组件、收起色盘（不重建整页） */
-    private void confirmTempColor() {
-        if (tempPalette != null) {
-            WidgetPrefs.setCustomColor(this, tempColor);
-            WidgetPrefs.setPalette(this, "custom");
-            WidgetAppearancePrefs.clearTextColor(this, WidgetAppearancePrefs.DESKTOP);
-            WidgetAppearancePrefs.setPalette(this, WidgetAppearancePrefs.DESKTOP, "custom");
-        }
-        tempPalette = null;
-        applyToWidget();
-        // 收起色盘和配色区 —— 和原来 recreate 之后折叠态一致，也是「选完了」的反馈
-        if (colorPanel != null) colorPanel.setVisibility(View.GONE);
-        paletteOpen = false;
-        if (paletteBox != null) paletteBox.setVisibility(View.GONE);
-        refreshPaletteRow();
-        refreshPaletteTint();
-        refreshPreview();
-    }
-
-    /** 七段色阶条：每块直接用该档的底色画出来，点到哪块就是哪档 */
-    private View buildAlphaStrip() {
-        alphaStrip = new LinearLayout(this);
-        alphaStrip.setOrientation(LinearLayout.HORIZONTAL);
-        fillAlphaStrip();
-        return alphaStrip;
-    }
-
-    /**
-     * 重画七块色阶（不重建整页）。
-     *
-     * <p>选中的描边、色块本身的底色、文字色都跟「当前档位 + 深/浅主题 + 配色」有关，
-     * 这三样任何一个变了都调这里。以前是整页 {@code recreate()}，页面会闪一下、
-     * 滚动位置也会被重置。
-     */
-    private void fillAlphaStrip() {
-        if (alphaStrip == null) return;
-        int cur = WidgetPrefs.alphaIndex(this);
-        int[] steps = WidgetPrefs.ALPHA_STEPS;
-
-        // 浅色主题下色块是白的，铺在白页面上从实底到全透几乎没差别（真机反馈）。
-        // 给整条铺一块**与主题相反**的底色，透明度差异立刻能看出来。
-        boolean lightUi = PickupWidgetProvider.isLightTheme(this);
-        android.graphics.drawable.GradientDrawable trough =
-                new android.graphics.drawable.GradientDrawable();
-        trough.setCornerRadius(dp(13));
-        trough.setColor(lightUi ? 0xFF3A3A3E : 0xFFE8E8EC);
-        alphaStrip.setBackground(trough);
-        alphaStrip.setPadding(dp(4), dp(4), dp(4), dp(4));
-
-        alphaStrip.removeAllViews();
-        alphaChips.clear();
-        for (int i = 0; i < steps.length; i++) {
-            boolean on = i == cur;
-            // 字色取当前配色的主色（和上面「配色」那行同一个色），
-            // 但按各自色块的实际底色提亮/压暗，保证七块都看得清。
-            TextView t = UiKit.text(this, WidgetPrefs.ALPHA_NAMES[i], 10.5f,
-                    readableOn(paletteTint(), alphaChipBg(steps[i])));
-            t.setGravity(Gravity.CENTER);
-            t.setIncludeFontPadding(false);
-
-            android.graphics.drawable.GradientDrawable bg =
-                    new android.graphics.drawable.GradientDrawable();
-            bg.setCornerRadius(dp(9));
-            bg.setColor(alphaChipColor(steps[i]));
-            // 全透明那块在页面底色上看不见，给个细边把形状勾出来
-            bg.setStroke(steps[i] == 0 ? Math.max(1, dp(1)) : 0, 0x33888888);
-            if (on) bg.setStroke(dp(2), P.accentInk);
-            t.setBackground(bg);
-
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(dp(2), 0, dp(2), 0);
-            t.setPadding(0, dp(10), 0, dp(10));
-
-            final int idx = i;
-            t.setOnClickListener(v -> pickAlpha(idx));
-            alphaChips.add(t);
-            alphaStrip.addView(t, lp);
-        }
-    }
-
-    /**
-     * 换透明度档位（v4.2.1：就地更新，不重建整页）。
-     *
-     * <p>原来这里 {@code WidgetPrefs.setAlphaPct → applyToWidget → recreate}，
-     * 整页销毁重建一次：预览区会闪、会抖，滚动位置还被重置。
-     * 真正需要变的只有「这一条七块 + 预览卡片的背景图」。
-     */
-    private void pickAlpha(int idx) {
-        if (idx < 0 || idx >= WidgetPrefs.ALPHA_STEPS.length) return;
-        if (WidgetPrefs.alphaIndex(this) == idx) return;   // 点的是当前档，什么都不用做
-        WidgetPrefs.setAlphaPct(this, WidgetPrefs.ALPHA_STEPS[idx]);
-        WidgetAppearancePrefs.clearGlassAlpha(this, WidgetAppearancePrefs.DESKTOP);
-        applyToWidget();
-        applyPreviewCardBackground();
-        if (alphaHeadValue != null) {
-            alphaHeadValue.setText(WidgetPrefs.ALPHA_NAMES[WidgetPrefs.alphaIndex(this)]);
-        }
-        // 这一拍正在分发这条里某个色块的点击事件，重画要延后
-        if (alphaStrip != null) alphaStrip.post(this::fillAlphaStrip);
-    }
-
-    /** 预览卡片换背景（深/浅 × 七档透明度，全在 drawable 里） */
-    private void applyPreviewCardBackground() {
-        if (previewCard == null) return;
-        previewCard.setBackgroundResource(PickupWidgetProvider.backgroundRes(this));
-    }
-
-    /** 色阶块本身的底色：就是该档不透明度叠在主题底色上的样子 */
-    private int alphaChipColor(int pct) {
-        int a = Math.round(Math.max(0, Math.min(100, pct)) / 100f * 255f);
-        return (a << 24) | (PickupWidgetProvider.isLightTheme(this) ? 0xFFFFFF : 0x1B1B1B);
-    }
-
-    private int paletteIndex() {
-        String p = currentPaletteKey();
-        if ("rainbow".equals(p)) return 1;
-        if ("sunset".equals(p)) return 2;
-        if ("aurora".equals(p)) return 3;
-        if ("sakura".equals(p)) return 4;
-        if ("custom".equals(p)) return 5;
-        return 0;
-    }
-
-    private String paletteKey(int idx) {
-        switch (idx) {
-            case 1: return "rainbow";
-            case 2: return "sunset";
-            case 3: return "aurora";
-            case 4: return "sakura";
-            case 5: return "custom";
-            default: return "single";
-        }
-    }
-
-    /** 当前生效的配色名（挑色时用临时值，让预览/文案先跟着走） */
-    private String currentPaletteKey() {
-        return tempPalette != null ? tempPalette : WidgetPrefs.palette(this);
-    }
-
-    private int currentCustomColor() {
-        return (tempPalette != null && "custom".equals(tempPalette))
-                ? tempColor : WidgetPrefs.customColor(this);
-    }
-
-    /**
-     * 「配色」行下面那行小字。
-     *
-     * <p>选了具体颜色之后显示的是**颜色本身**（色点 + 色值），不再是「单色」两个字：
-     * 「单色」只说明「只有一种颜色」，不说明是哪一种，用户看不出自己选了什么。
-     */
-    private String paletteLabel() {
-        String key = currentPaletteKey();
-        if ("rainbow".equals(key)) return "雨后彩虹";
-        if ("sunset".equals(key)) return "夏日夕阳";
-        if ("aurora".equals(key)) return "极光夜空";
-        if ("sakura".equals(key)) return "樱花初雪";
-        if ("custom".equals(key)) {
-            return String.format("#%06X", currentCustomColor() & 0xFFFFFF);
-        }
-        return "单色";
-    }
-
-    /** 文案前面加一个该配色的色点 */
-    private CharSequence paletteSubText() {
-        int[] pal = PickupWidgetProvider.rampOf(currentPaletteKey(), currentCustomColor());
-        int dot = (pal != null && pal.length > 0) ? (pal[0] | 0xFF000000) : fg(0xFF);
-        android.text.SpannableString sp =
-                new android.text.SpannableString("■ " + paletteLabel());
-        sp.setSpan(new android.text.style.ForegroundColorSpan(dot), 0, 1,
-                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        return sp;
-    }
-
-    /** row(...) 里那一列：0=标题，1=副标题 */
-    private TextView findRowSubText(LinearLayout row) {
-        for (int i = 0; i < row.getChildCount(); i++) {
-            View v = row.getChildAt(i);
-            if (!(v instanceof LinearLayout)) continue;
-            LinearLayout col = (LinearLayout) v;
-            if (col.getChildCount() >= 2 && col.getChildAt(1) instanceof TextView) {
-                return (TextView) col.getChildAt(1);
-            }
-        }
-        return null;
-    }
-
-    /** 配色主色（单色时就是主题文字色） */
-    private int paletteTint() {
-        int[] pal = PickupWidgetProvider.rampOf(currentPaletteKey(), currentCustomColor());
-        if (pal != null && pal.length > 0) return pal[0] | 0xFF000000;
-        return PickupWidgetProvider.isLightTheme(this) ? 0xFF1C1C1E : 0xFFFFFFFF;
-    }
-
-    /** 配色/临时色一变，配色行小字和透明度七块的字色一起跟着变 */
-    private void refreshPaletteTint() {
-        if (paletteValueText != null) paletteValueText.setText(paletteSubText());
-        int[] steps = WidgetPrefs.ALPHA_STEPS;
-        for (int i = 0; i < alphaChips.size() && i < steps.length; i++) {
-            alphaChips.get(i).setTextColor(readableOn(paletteTint(), alphaChipBg(steps[i])));
-        }
-    }
-
-    /** 某档透明度色块叠在底衬上的实际颜色 */
-    private int alphaChipBg(int pct) {
-        boolean light = PickupWidgetProvider.isLightTheme(this);
-        int base = light ? 0xFFFFFF : 0x1B1B1B;
-        int trough = light ? 0xFF3A3A3E : 0xFFE8E8EC;
-        float a = Math.max(0, Math.min(100, pct)) / 100f;
-        int r = Math.round(((base >> 16) & 0xFF) * a + ((trough >> 16) & 0xFF) * (1 - a));
-        int g = Math.round(((base >> 8) & 0xFF) * a + ((trough >> 8) & 0xFF) * (1 - a));
-        int bl = Math.round((base & 0xFF) * a + (trough & 0xFF) * (1 - a));
-        return 0xFF000000 | (r << 16) | (g << 8) | bl;
-    }
-
-    /**
-     * 让文字色在给定底色上看得清：色相不变，只调明度。
-     *
-     * <p>不直接写死黑/白 —— 那样「文字跟着配色走」就断了；
-     * 也不原样用 —— 浅色板（樱花、白色单色）压在浅底上会看不见。
-     */
-    private static int readableOn(int fg, int bg) {
-        float[] hsv = new float[3];
-        android.graphics.Color.colorToHSV(fg | 0xFF000000, hsv);
-        int out = fg | 0xFF000000;
-        boolean darker = relLum(bg) > 0.45f;
-        for (int i = 0; i < 18 && contrast(out, bg) < 2.6f; i++) {
-            hsv[2] = Math.max(0.05f, Math.min(1f, hsv[2] + (darker ? -0.06f : 0.06f)));
-            out = android.graphics.Color.HSVToColor(hsv);
-        }
-        return out;
-    }
-
-    private static float relLum(int c) {
-        float[] f = new float[3];
-        for (int i = 0; i < 3; i++) {
-            float v = ((c >> (16 - i * 8)) & 0xFF) / 255f;
-            f[i] = v <= 0.03928f ? v / 12.92f : (float) Math.pow((v + 0.055f) / 1.055f, 2.4f);
-        }
-        return 0.2126f * f[0] + 0.7152f * f[1] + 0.0722f * f[2];
-    }
-
-    private static float contrast(int a, int b) {
-        float la = relLum(a) + 0.05f;
-        float lb = relLum(b) + 0.05f;
-        return Math.max(la, lb) / Math.min(la, lb);
-    }
-
-    private int themeIndex() {
-        String t = WidgetPrefs.theme(this);
-        return "light".equals(t) ? 1 : "system".equals(t) ? 2 : 0;
-    }
-
-    private String themeLabel() {
-        int i = themeIndex();
-        if (i == 1) return "浅色";
-        if (i == 2) {
-            return "跟随系统（当前"
-                    + (PickupWidgetProvider.isLightTheme(this) ? "浅色" : "深色") + "）";
-        }
-        return "深色";
-    }
-
     private View buildHeader() {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -793,62 +424,16 @@ public class WidgetSettingsActivity extends Activity {
     /**
      * 中枢卡片（v4.2）：所有「组件长什么样」的选项合并成一张。
      *
-     * <p>之前是「外观 / 字号 / 显示 / 显示内容」四张卡片，每张都带自己的标题、
-     * 内边距和卡片间距，一屏里四个块把页面撑得很长；而它们本质上都在调同一件事。
-     * 现在用细分割线分段，一张卡片到底，页面上只留「中枢」和「预览」两个区域。
+     * <p>0.6.3：只剩「显示」与「显示内容」两段；样式项全部交给外观页。
      */
     private View buildSettingsCard() {
         LinearLayout card = UiKit.card(this, P);
         card.setPadding(dp(16), dp(12), dp(16), dp(14));
-        settingsCard = card;
 
-        // ---- 配色：点一下就地展开，不弹窗 ----
-        LinearLayout paletteHead = UiKit.row(this, P, R.drawable.ic_palette, "配色",
-                paletteSubText(), UiKit.chevron(this, P));
-        paletteValueText = findRowSubText(paletteHead);
-        paletteHead.setOnClickListener(v -> togglePalette());
-        card.addView(paletteHead);
-
-        paletteBox = new LinearLayout(this);
-        paletteBox.setOrientation(LinearLayout.VERTICAL);
-        paletteBox.setVisibility(View.GONE);
-        paletteBox.addView(buildPaletteChips());
-        card.addView(paletteBox);
-
-        // ---- 组件背景色（原来是「主题」，放在透明度上面）----
-        card.addView(UiKit.divider(this, P));
-        card.addView(sectionHead("组件背景色", null));
-        bgSeg = new LinearLayout(this);
-        bgSeg.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.setMargins(0, 0, 0, dp(4));
-        card.addView(bgSeg, blp);
-
-        // ---- 透明度 ----
-        card.addView(UiKit.divider(this, P));
-        LinearLayout alphaHead = (LinearLayout) sectionHead("透明度",
-                WidgetPrefs.ALPHA_NAMES[WidgetPrefs.alphaIndex(this)]);
-        // 右边那个「实底/微透…」要能就地改字（以前靠 recreate 重画）
-        if (alphaHead.getChildCount() > 1
-                && alphaHead.getChildAt(1) instanceof TextView) {
-            alphaHeadValue = (TextView) alphaHead.getChildAt(1);
-        }
-        card.addView(alphaHead);
-        card.addView(buildAlphaStrip());
-
-        // ---- 字号 ----
-        card.addView(UiKit.divider(this, P));
-        card.addView(sectionHead("字号", "码和地点一起缩放"));
-        fontSeg = new LinearLayout(this);
-        fontSeg.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        flp.setMargins(0, 0, 0, dp(4));
-        card.addView(fontSeg, flp);
-
+        // 0.6.3：配色 / 组件背景色 / 透明度 / 字号统一收到「外观」页（WidgetAppearanceActivity），
+        // 本页只负责「显示什么、显示几条」。两页各写一份参数的旧结构会互相覆盖
+        // （改字号顺带固化透明度、选配色清掉文字色），这里不再提供第二处入口。
         // ---- 显示 ----
-        card.addView(UiKit.divider(this, P));
         codeSwitch = new UiKit.Switch(this, P, WidgetPrefs.showCode(this));
         codeSwitch.setOnToggle(on -> {
             WidgetPrefs.setShowCode(this, on);
@@ -874,7 +459,7 @@ public class WidgetSettingsActivity extends Activity {
 
         // ---- 显示内容 ----
         card.addView(UiKit.divider(this, P));
-        card.addView(sectionHead("显示内容", "条数由组件高度决定"));
+        card.addView(sectionHead("显示内容", "选待取或含已取件 · 条数由组件高度决定"));
         rowsSeg = new LinearLayout(this);
         rowsSeg.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
@@ -883,196 +468,6 @@ public class WidgetSettingsActivity extends Activity {
         card.addView(rowsSeg, rlp);
 
         return card;
-    }
-
-    /** 展开/收起配色区，带一次高度过渡，不做成弹窗 */
-    private void togglePalette() {
-        paletteOpen = !paletteOpen;
-        if (settingsCard != null) {
-            android.transition.TransitionManager.beginDelayedTransition(
-                    settingsCard, new android.transition.AutoTransition()
-                            .setDuration(180));
-        }
-        paletteBox.setVisibility(paletteOpen ? View.VISIBLE : View.GONE);
-        if (!paletteOpen) {
-            if (colorPanel != null) colorPanel.setVisibility(View.GONE);
-            if (tempPalette != null) {
-                tempPalette = null;
-                refreshPreview();
-                refreshPaletteTint();
-            }
-        }
-    }
-
-    /**
-     * 配色按钮行：单色（含自定义）+ 四套彩色。
-     *
-     * <p>一行五个太挤时按权重让「单色」窄一点（它只有两个字），
-     * 四套彩色各占一份 —— 4 个字刚好放得下。
-     */
-    private View buildPaletteChips() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-
-        paletteRow = new LinearLayout(this);
-        paletteRow.setOrientation(LinearLayout.HORIZONTAL);
-        paletteRow.setPadding(0, dp(2), 0, dp(8));
-        fillPaletteRow();
-        box.addView(paletteRow);
-
-        box.addView(buildColorPanel());
-        return box;
-    }
-
-    /** 铺满配色按钮行（可重复调用：选中态变了只重画这一行） */
-    private void fillPaletteRow() {
-        if (paletteRow == null) return;
-        paletteRow.removeAllViews();
-        String cur = currentPaletteKey();
-        boolean single = "single".equals(cur) || "custom".equals(cur);
-        addPaletteChip(paletteRow, "单色", null, single, 0.72f, this::toggleColorPanel);
-        addPaletteChip(paletteRow, "雨后彩虹", new int[]{0xFFFF9EC4, 0xFFC6A8FF},
-                "rainbow".equals(cur), 1f, () -> selectPalette("rainbow"));
-        addPaletteChip(paletteRow, "夏日夕阳", new int[]{0xFFFFB067, 0xFFFFD54A},
-                "sunset".equals(cur), 1f, () -> selectPalette("sunset"));
-        addPaletteChip(paletteRow, "极光夜空", new int[]{0xFF7BE0A6, 0xFFC9A2FF},
-                "aurora".equals(cur), 1f, () -> selectPalette("aurora"));
-        addPaletteChip(paletteRow, "樱花初雪", new int[]{0xFFFFC2D8, 0xFFDCC6EC},
-                "sakura".equals(cur), 1f, () -> selectPalette("sakura"));
-    }
-
-    /**
-     * 重画配色按钮行（延后一拍）。
-     *
-     * <p>调用点常常正处在「这一行里某个按钮的点击回调」中，
-     * 直接 removeAllViews 会把正在分发事件的视图摘掉。等这一轮分发完再动。
-     */
-    private void refreshPaletteRow() {
-        if (paletteRow == null) return;
-        paletteRow.post(this::fillPaletteRow);
-    }
-
-    /**
-     * 页内色盘（点「单色」时从按钮行下面展开）。
-     *
-     * <p>不做弹窗：弹窗正好压在实时预览上，把「边调边看」这件事废掉了。
-     * 展开在页面里，预览始终在下面露着，选一个色就能看到预览跟着变。
-     */
-    private View buildColorPanel() {
-        colorPanel = new LinearLayout(this);
-        colorPanel.setOrientation(LinearLayout.VERTICAL);
-        colorPanel.setVisibility(View.GONE);
-
-        TextView hint = UiKit.text(this, "点一个颜色先看效果，确定后才会保存", 11.5f, P.muteInk);
-        hint.setPadding(dp(2), 0, dp(2), dp(7));
-        colorPanel.addView(hint);
-
-        final int[] colors = {
-                0xFFFFFFFF, 0xFFE5E5EA, 0xFFC7C7CC, 0xFF8E8E93, 0xFF3A3A3C, 0xFF1C1C1E,
-                0xFFFFC2D8, 0xFFFF9EC4, 0xFFFF8A80, 0xFFFF6B6B, 0xFFE64980, 0xFFBE4BDB,
-                0xFFFFD98E, 0xFFFFB067, 0xFFFFD54A, 0xFF9BE7C4, 0xFF51CF66, 0xFF20C997,
-                0xFF8FC7FF, 0xFF4DABF7, 0xFF5C7CFA, 0xFFC6A8FF, 0xFF845EF7, 0xFFA9A2FF,
-        };
-        colorCells.clear();
-        for (int r = 0; r < 4; r++) {
-            LinearLayout line = new LinearLayout(this);
-            line.setOrientation(LinearLayout.HORIZONTAL);
-            for (int c = 0; c < 6; c++) {
-                final int color = colors[r * 6 + c];
-                View cell = new View(this);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(34), 1f);
-                lp.setMargins(dp(3), dp(3), dp(3), dp(3));
-                cell.setTag(color);
-                colorCells.add(cell);
-                cell.setOnClickListener(v -> pickTempColor(color));
-                line.addView(cell, lp);
-            }
-            colorPanel.addView(line);
-        }
-        paintColorCells(colorCells, WidgetPrefs.customColor(this));
-
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setGravity(Gravity.END);
-        actions.setPadding(0, dp(10), 0, dp(2));
-
-        TextView cancel = UiKit.text(this, "取消", 13f, P.muteInk);
-        cancel.setGravity(Gravity.CENTER);
-        cancel.setPadding(dp(20), dp(9), dp(20), dp(9));
-        cancel.setBackground(UiKit.bg(P.chipBg, this, 10));
-        cancel.setOnClickListener(v -> toggleColorPanel());
-
-        TextView ok = UiKit.text(this, "确定", 13f, P.onAccent);
-        ok.setGravity(Gravity.CENTER);
-        ok.setPadding(dp(26), dp(9), dp(26), dp(9));
-        ok.setBackground(UiKit.bg(P.accent, this, 10));
-        ok.setOnClickListener(v -> confirmTempColor());
-
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.setMargins(0, 0, dp(8), 0);
-        actions.addView(cancel, clp);
-        actions.addView(ok);
-        colorPanel.addView(actions);
-
-        return colorPanel;
-    }
-
-    private void addPaletteChip(LinearLayout row, String label, int[] gradient,
-                                boolean selected, float weight, Runnable onClick) {
-        LinearLayout chip = new LinearLayout(this);
-        chip.setGravity(Gravity.CENTER);
-        chip.setPadding(0, dp(11), 0, dp(11));
-
-        android.graphics.drawable.GradientDrawable bg =
-                new android.graphics.drawable.GradientDrawable();
-        bg.setCornerRadius(dp(11));
-        int labelColor;
-        if (gradient == null) {
-            bg.setColor(0x11000000);
-            bg.setStroke(Math.max(1, dp(1)), 0x22888888);
-            labelColor = P.navInk;
-        } else {
-            bg.setOrientation(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT);
-            bg.setColors(gradient);
-            labelColor = 0xFFFFFFFF;
-        }
-        if (selected) bg.setStroke(dp(2), P.accentInk);
-        chip.setBackground(bg);
-
-        TextView t = UiKit.text(this, label, 10f, labelColor);
-        t.setGravity(Gravity.CENTER);
-        t.setMaxLines(1);
-        if (gradient != null) {
-            t.setShadowLayer(Math.max(2f, dp(2)), 0, dp(1), 0x99000000);
-        }
-        chip.addView(t);
-
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, weight);
-        lp.setMargins(dp(1.5f), 0, dp(1.5f), 0);
-        chip.setOnClickListener(v -> onClick.run());
-        row.addView(chip, lp);
-    }
-
-    /**
-     * 四套预设：点一下直接生效。
-     *
-     * <p>v4.2.1：不再 {@code recreate()}。整页重建会让预览闪一下、滚动位置回顶，
-     * 而实际要变的只有「配色行的小字 + 配色按钮的选中态 + 透明度七块的字色 + 预览行」。
-     */
-    private void selectPalette(String key) {
-        WidgetPrefs.setPalette(this, key);
-        WidgetAppearancePrefs.clearTextColor(this, WidgetAppearancePrefs.DESKTOP);
-        WidgetAppearancePrefs.setPalette(this, WidgetAppearancePrefs.DESKTOP, key);
-        applyToWidget();
-        // 之前可能正停在「挑自定义色」的临时态上：这次选了预设，临时值要作废，
-        // 否则 currentPaletteKey() 还返回临时色，预览会继续画那个颜色。
-        tempPalette = null;
-        if (colorPanel != null) colorPanel.setVisibility(View.GONE);
-        refreshPaletteRow();
-        refreshPaletteTint();
-        refreshPreview();
     }
 
     /** 分段小标题：左标题、右当前值（都为正文色，靠字号区分层级） */
@@ -1111,15 +506,13 @@ public class WidgetSettingsActivity extends Activity {
      * 没组件是「添加到桌面」。位置信息不再单独占一行。
      */
     /**
-     * 预览用的行颜色：优先取「正在挑但还没确定」的配色。
+     * 预览用的行颜色。
      *
      * <p>和 {@code PickupWidgetProvider.rowColor} 同一套规则，区别只在于数据源。
+     * 0.6.3 起样式统一在外观页调，这里不再有「临时挑色」的中间态，直接读已保存值。
      */
     private int previewRowColor(int index, int alpha) {
-        String key = tempPalette != null ? tempPalette : WidgetPrefs.palette(this);
-        int custom = tempPalette != null && "custom".equals(tempPalette)
-                ? tempColor : WidgetPrefs.customColor(this);
-        int[] pal = PickupWidgetProvider.rampOf(key, custom);
+        int[] pal = PickupWidgetProvider.rampOf(WidgetPrefs.palette(this), WidgetPrefs.customColor(this));
         int rgb;
         if (pal == null) {
             rgb = PickupWidgetProvider.isLightTheme(this) ? 0x1C1C1E : 0xFFFFFF;
@@ -1245,7 +638,6 @@ public class WidgetSettingsActivity extends Activity {
         final float corner = Math.max(4f, dp(20) * k);
         android.widget.FrameLayout card = new android.widget.FrameLayout(this);
         card.setBackgroundResource(PickupWidgetProvider.backgroundRes(this));
-        previewCard = card;   // 主题/透明度变了就地换背景，不用重建整页
         card.setClipToOutline(true);
         card.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override
@@ -1265,7 +657,6 @@ public class WidgetSettingsActivity extends Activity {
         content.setPadding(padPx, padPx, padPx, padPx);
         card.addView(content, new android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        previewBox = content;
         previewScale = k;
         // 三条示例要能塞进卡片：按「可用高度 ÷ 3 行」反推行高比例
         int rowAvail = cardH - padPx * 2 - (int) (dp(34) * k);   // 减去内边距和标题行
@@ -1482,15 +873,6 @@ public class WidgetSettingsActivity extends Activity {
         refreshPreview();
     }
 
-    /** 状态栏高度：整屏铺满后，标题栏要自己让出这一段 */
-    private int statusBarHeight() {
-        try {
-            int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
-            if (id > 0) return getResources().getDimensionPixelSize(id);
-        } catch (Throwable ignored) { }
-        return dp(28);
-    }
-
     /** 预览里加一行（picked = true 表示完成那一行：划掉 + 变灰 + 无 ✓） */
     private void addPreviewRow(int index, boolean picked) {
         addPreviewRow(index, picked, picked ? "09-8-7654" : "12-3-4567",
@@ -1555,42 +937,8 @@ public class WidgetSettingsActivity extends Activity {
         }
     }
 
+    /** 只重建「显示内容」这一段的选中态；字号、背景色已由外观页接管。 */
     private void rebuildSegments() {
-        if (fontSeg != null) {
-            fontSeg.removeAllViews();
-            int level = WidgetPrefs.fontLevel(this);
-            addSeg(fontSeg, "小", level == WidgetPrefs.FONT_SMALL, () -> {
-                WidgetPrefs.setFontLevel(this, WidgetPrefs.FONT_SMALL);
-                WidgetAppearancePrefs.setFontSp(this, WidgetAppearancePrefs.DESKTOP, 14);
-                WidgetAppearancePrefs.setGlassAlpha(this, WidgetAppearancePrefs.DESKTOP, WidgetPrefs.alphaPct(this));
-                rebuildSegments();
-                refreshPreview();
-                applyToWidget();
-            });
-            addSeg(fontSeg, "标准", level == WidgetPrefs.FONT_NORMAL, () -> {
-                WidgetPrefs.setFontLevel(this, WidgetPrefs.FONT_NORMAL);
-                WidgetAppearancePrefs.setFontSp(this, WidgetAppearancePrefs.DESKTOP, 17);
-                WidgetAppearancePrefs.setGlassAlpha(this, WidgetAppearancePrefs.DESKTOP, WidgetPrefs.alphaPct(this));
-                rebuildSegments();
-                refreshPreview();
-                applyToWidget();
-            });
-            addSeg(fontSeg, "大", level == WidgetPrefs.FONT_LARGE, () -> {
-                WidgetPrefs.setFontLevel(this, WidgetPrefs.FONT_LARGE);
-                WidgetAppearancePrefs.setFontSp(this, WidgetAppearancePrefs.DESKTOP, 20);
-                WidgetAppearancePrefs.setGlassAlpha(this, WidgetAppearancePrefs.DESKTOP, WidgetPrefs.alphaPct(this));
-                rebuildSegments();
-                refreshPreview();
-                applyToWidget();
-            });
-        }
-        if (bgSeg != null) {
-            bgSeg.removeAllViews();
-            String t = WidgetPrefs.theme(this);
-            addSeg(bgSeg, "深色", "dark".equals(t), () -> pickTheme("dark"));
-            addSeg(bgSeg, "浅色", "light".equals(t), () -> pickTheme("light"));
-            addSeg(bgSeg, "跟随系统", "system".equals(t), () -> pickTheme("system"));
-        }
         if (rowsSeg != null) {
             rowsSeg.removeAllViews();
             // v4.0.2：「显示内容」——行动清单（默认）/ 含已完成（含完成）
@@ -1608,30 +956,6 @@ public class WidgetSettingsActivity extends Activity {
                 applyToWidget();
             });
         }
-    }
-
-    /**
-     * 换组件背景色（深色 / 浅色 / 跟随系统）—— 就地更新，不重建整页（v4.2.1）。
-     *
-     * <p>原来这里 {@code setTheme} 之后直接 {@code recreate()}：整页销毁重建，
-     * 预览要重新解一次背景图、dock 的底边距还要等一帧才补上，
-     * 表现就是「点一下，下面闪一下、抖一下，页面还跳回最顶上」。
-     *
-     * <p>其实跟主题有关的只有四处：分段按钮的选中态、透明度七块的底色
-     * （浅色底 vs 深色底）、预览卡片的背景 drawable、预览里的文字色。
-     * 逐个就地换掉，页面的滚动位置和预览图都不用动。
-     */
-    private void pickTheme(String key) {
-        if (key == null || key.equals(WidgetPrefs.theme(this))) return;
-        WidgetPrefs.setTheme(this, key);
-        WidgetAppearancePrefs.setTheme(this, WidgetAppearancePrefs.DESKTOP, key);
-        applyToWidget();
-        fillAlphaStrip();          // 七块色阶的底色/字色跟着深浅走
-        applyPreviewCardBackground();
-        refreshPreview();          // 预览行按新主题重新取色
-        refreshPaletteTint();      // 「配色」小字里的色点（单色时取主题文字色）
-        // 这一拍正在分发 bgSeg 里某个按钮的点击事件，重建这一段要延后
-        if (bgSeg != null) bgSeg.post(this::rebuildSegments);
     }
 
     private void addSeg(LinearLayout parent, String label, boolean selected, Runnable onClick) {

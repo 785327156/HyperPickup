@@ -209,15 +209,6 @@ public class DonateActivity extends Activity {
         return gd;
     }
 
-    private TextView errorLabel(String msg) {
-        TextView err = new TextView(this);
-        err.setText("" + msg);
-        err.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        err.setTextColor(UiKit.DANGER);
-        err.setPadding(0, dp(8), 0, dp(8));
-        return err;
-    }
-
     /**
      * 长按二维码 → 保存到系统相册（v4.9.0）。
      *

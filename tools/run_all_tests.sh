@@ -9,10 +9,12 @@
 #   PkgInputTest     包名/发送方输入校验（8 项）
 #   TierExclusionTest 语义排除红线（21 项）
 #   CallerPolicyTest IPC 调用方白名单（11 项）
-#   UserRulesTest    用户自定义规则安全（45 项）
+#   UserRulesTest    用户自定义规则安全（47 项，含 AI 草稿空期望被拒）
 #   RulesRegression  内置规则副本回归（39 码 + 13 地点）
 #   RuleLab          规则源 rules/rules.json 直跑（39 项）
 #   FeatureTest      4.0 新功能单测（配色/提醒/导入解析）
+#   AiPrivacyTest    AI 出站脱敏与错误回显（17 项）
+#   AiDraftParseTest AI 响应解析与草稿兜底（36 项）
 #   规则单源一致性    三副本逐字段比对
 #
 # 退出码非 0 表示有失败项。
@@ -90,7 +92,8 @@ echo "===== javac：测试源码 ====="
   test/FullReg.java test/ChannelParity.java test/PkgInputTest.java \
   test/TierExclusionTest.java test/CallerPolicyTest.java \
   test/UserRulesTest.java test/FeatureTest.java test/DataTest.java test/V401Test.java \
-  test/WidgetTest.java test/NotiEventWindowTest.java test/HonorSqlTest.java 2> "$OUT/javac.log"
+  test/WidgetTest.java test/NotiEventWindowTest.java test/HonorSqlTest.java \
+  test/AiPrivacyTest.java test/AiDraftParseTest.java 2> "$OUT/javac.log"
 if [ $? -ne 0 ]; then
   echo "javac FAILED:"
   head -30 "$OUT/javac.log"
@@ -206,6 +209,12 @@ run_java "io.github.okaidev.pickupcode.NotiEventWindowTest"
 
 echo "----- HonorSqlTest（荣耀表结构自适应 SQL）-----"
 run_java "HonorSqlTest"
+
+echo "----- AiPrivacyTest（AI 出站脱敏与错误回显）-----"
+run_java "AiPrivacyTest"
+
+echo "----- AiDraftParseTest（AI 响应解析与草稿兜底）-----"
+run_java "AiDraftParseTest"
 
 echo ""
 echo "===== 规则单源一致性 ====="

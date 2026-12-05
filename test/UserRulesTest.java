@@ -40,6 +40,17 @@ public class UserRulesTest {
         vr = UserRules.verify(badExpect);
         check("期望不符 → 拒绝并指出差异", !vr.ok && vr.message.contains("9999"));
 
+        // AI 草稿的期望值由入口留空，逼用户自己核对；空期望必须被自测拒绝。
+        UserRules.Rule emptyExpect = rule("空期望", "取件码([0-9-]+)");
+        emptyExpect.testCases.add(new UserRules.TestCase("取件码1234", ""));
+        vr = UserRules.verify(emptyExpect);
+        check("空期望 → 拒绝（AI 草稿不能自证）", !vr.ok && vr.message.contains("1234"));
+
+        // 只有正则真的匹配空串时，空期望才算通过——锁住这个边界，别改成无条件放行。
+        UserRules.Rule emptyMatch = rule("匹配空串", "取件码([0-9]*)");
+        emptyMatch.testCases.add(new UserRules.TestCase("取件码", ""));
+        check("正则在样本上匹配空串时，空期望可通过", UserRules.verify(emptyMatch).ok);
+
         UserRules.Rule good = rule("正常规则", "取件码([0-9-]+)");
         good.testCases.add(new UserRules.TestCase("您的取件码1234已到店", "1234"));
         vr = UserRules.verify(good);

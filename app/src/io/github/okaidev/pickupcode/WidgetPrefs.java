@@ -23,7 +23,6 @@ public final class WidgetPrefs {
     private static final String PREFS = "pickup_widget";
     private static final String KEY_FONT = "font_scale";
     private static final String KEY_SHOW_PLACE = "show_place";
-    private static final String KEY_MAX_ROWS = "max_rows";
     /** v4.0.3 第二轮：正向开关。旧的 hide_code 只用于迁移 */
     private static final String KEY_SHOW_CODE = "show_code";
     @Deprecated
@@ -42,10 +41,6 @@ public final class WidgetPrefs {
         return v < 0 || v > 2 ? FONT_NORMAL : v;
     }
 
-    public static void setFontLevel(Context ctx, int level) {
-        prefs(ctx).edit().putInt(KEY_FONT, Math.max(FONT_SMALL, Math.min(FONT_LARGE, level))).apply();
-    }
-
     /** Clear legacy desktop visual overrides when restoring desktop appearance defaults. */
     static void resetLegacyAppearance(Context ctx) {
         prefs(ctx).edit().remove(KEY_FONT).remove(PickupWidgetProvider.KEY_THEME)
@@ -61,10 +56,6 @@ public final class WidgetPrefs {
         return prefs(ctx).getString(PickupWidgetProvider.KEY_THEME, "dark");
     }
 
-    public static void setTheme(Context ctx, String v) {
-        prefs(ctx).edit().putString(PickupWidgetProvider.KEY_THEME, v).apply();
-    }
-
     /**
      * 七档透明度（定稿方案）：实底 92 / 微透 84 / 轻透 76 / 半透 62 /
      * 偏透 48 / 很透 30 / 全透 0，数值是底色的不透明度百分比。
@@ -73,8 +64,6 @@ public final class WidgetPrefs {
      * 而用户在壁纸上根本判断不出 37 和 42 的差别，只会困惑。七档每档都有名字。
      */
     public static final int[] ALPHA_STEPS = {92, 84, 76, 62, 48, 30, 0};
-
-    public static final String[] ALPHA_NAMES = {"实底", "微透", "轻透", "半透", "偏透", "很透", "全透"};
 
     /**
      * 当前透明度百分比。
@@ -101,24 +90,6 @@ public final class WidgetPrefs {
         }
     }
 
-    /** 当前透明度档位下标 0~6（对应 {@link #ALPHA_STEPS}） */
-    public static int alphaIndex(Context ctx) {
-        int pct = alphaPct(ctx);
-        for (int i = 0; i < ALPHA_STEPS.length; i++) {
-            if (ALPHA_STEPS[i] == pct) return i;
-        }
-        return 0;
-    }
-
-    public static void setAlphaPct(Context ctx, int pct) {
-        prefs(ctx).edit().putString(PickupWidgetProvider.KEY_ALPHA, String.valueOf(pct)).apply();
-    }
-
-    /** 旧接口：只用于兼容，内部转成百分比 */
-    public static String alpha(Context ctx) {
-        return String.valueOf(alphaPct(ctx));
-    }
-
     // ==================== 配色（v4.2） ====================
 
     /**
@@ -136,10 +107,6 @@ public final class WidgetPrefs {
         return "single";
     }
 
-    public static void setPalette(Context ctx, String v) {
-        prefs(ctx).edit().putString("widget_palette", v == null ? "single" : v).apply();
-    }
-
     /**
      * 自定义配色的主色。
      *
@@ -148,10 +115,6 @@ public final class WidgetPrefs {
      */
     public static int customColor(Context ctx) {
         return prefs(ctx).getInt("widget_custom_color", 0xFF845EF7);
-    }
-
-    public static void setCustomColor(Context ctx, int color) {
-        prefs(ctx).edit().putInt("widget_custom_color", color).apply();
     }
 
     public static float fontScale(Context ctx) {
@@ -171,38 +134,6 @@ public final class WidgetPrefs {
 
     public static void setShowPlace(Context ctx, boolean on) {
         prefs(ctx).edit().putBoolean(KEY_SHOW_PLACE, on).apply();
-    }
-
-    /**
-     * 地点现在是否真的会显示。
-     *
-     * <p>地点是取件码的附属信息：码都不显示了，地点无所依附。
-     * 所以真正的生效条件是「显示取件码 且 显示取件地点」。
-     * 单看 {@link #showPlace} 只代表用户在下级开关上的选择，可能被上级压制。
-     */
-    public static boolean showPlaceEffective(Context ctx) {
-        return showCode(ctx) && showPlace(ctx);
-    }
-
-    /**
-     * 最多显示条数。
-     *
-     * <p>v4.0.2：<b>不再作为硬上限</b>。用户原话：
-     * 「最多可显示条数不应该有太明显的限制框架，我们只需要根据小组件的实际大小
-     * 来展示就可以了。组件够大，展示的内容就多，反正用户会自己调整大小，
-     * 他自己能感知得到。」
-     *
-     * <p>所以现在条数完全由组件高度决定（见 PickupWidgetProvider.rowsFor），
-     * 这个值只作为「用户手动设定的上限」，0 表示不限。
-     * 保留这个设置是为了兼容旧数据与将来可能的降级需求。
-     */
-    public static int maxRows(Context ctx) {
-        int v = prefs(ctx).getInt(KEY_MAX_ROWS, 0);
-        return v <= 0 ? 0 : Math.min(20, v);
-    }
-
-    public static void setMaxRows(Context ctx, int rows) {
-        prefs(ctx).edit().putInt(KEY_MAX_ROWS, Math.max(0, Math.min(20, rows))).apply();
     }
 
     /**
@@ -269,7 +200,6 @@ public final class WidgetPrefs {
     /** 单行高度（dp）——固定值，内容多少都不变，与布局 v3 对齐 */
     public static final int ROW_DP = 36;
     /** 兼容旧名（补位动画位移量要用） */
-    public static final int ROW_MIN_DP = ROW_DP;
 
     /**
      * 是否显示取件码（默认显示）。

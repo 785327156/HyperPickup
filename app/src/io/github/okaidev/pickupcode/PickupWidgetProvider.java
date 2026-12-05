@@ -339,10 +339,6 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    static String alphaKey(Context ctx) {
-        return WidgetPrefs.alpha(ctx);
-    }
-
     static int layoutId(Context ctx) {
         return layoutId(ctx, false);
     }
@@ -782,11 +778,6 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         int lim = Math.min(limit, items.size());
         for (int i = 0; i < lim; i++) if (items.get(i).isUnpicked()) n++;
         return n;
-    }
-
-    private static String escapeHtml(String s) {
-        if (s == null) return "";
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     /**

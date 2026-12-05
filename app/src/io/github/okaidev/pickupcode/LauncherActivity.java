@@ -29,11 +29,13 @@ import java.util.List;
 /**
  * 主界面（v4.0.0 视觉重构，按 prototype/index.html 落地）
  *
- * 结构：固定头部（标题 + 版本副标题）+ 内容区 + 悬浮磨砂底栏（速览 / 应用 / 规则 / 中枢）。
- *  - 速览：状态卡（体检结论）→ 双统计卡 → 项目版本信息 → 是否有新版本 → 反馈入口
- *  - 应用：通知来源 6 个 App（官方图标）+ 自定义来源 + 写入目标 / 环境适配下拉
- *  - 规则：识别内核 / 我的规则 / 黑名单（可展开编辑）/ 工具（链路测试、盲区档案、排查、诊断）
- *  - 中枢：提取与写入（写入目标、待办模板、通知取件、冻结免疫直写）/ 个性化（外观、模糊效果、语言）/ 常规 / 帮助与关于
+ * 结构：固定头部（标题 + 版本副标题）+ 内容区 + 悬浮磨砂底栏（速览 / 短信 / 规则 / 设置）。
+ *  - 速览：首屏待取件 → 状态卡（体检结论）→ 链路测试 → 更多选项（简介模式）
+ *  - 短信：通知取件提取开关 + 内置来源 + 自定义来源（添加/移除）
+ *  - 规则：用户自定义规则（子页面）、黑名单关键词
+ *  - 设置：工具（规则库、写入目标、链路测试、AI 补漏识别、AI 本机学习、体检与诊断）
+ *          / 偏好（视图模式、小组件、外观、通知、包裹状态、更新开关）
+ *          / 关于（版本、源码仓库、漏抓记录、作者主页、酷安主页、反馈、打赏、清理）
  *
  * 交互约定：所有编辑类操作都在页面内「就地展开」（不用 AlertDialog 承载 EditText——
  * 历史实测部分 ROM 上 dialog window 会吞掉触摸事件），选择类操作用系统单选弹窗。
@@ -41,12 +43,6 @@ import java.util.List;
 public class LauncherActivity extends Activity {
 
     private static final String PREFS = "dedup";
-    /** v4.0.3：上次运行过的 versionCode（用来判断「这次是升级」） */
-    private static final String KEY_SEEN_VERSION_CODE = "seen_version_code";
-    /** v4.0.3：上次运行过的点分版本名（只用于提示文案） */
-    private static final String KEY_SEEN_VERSION_NAME = "seen_version_name";
-    /** v4.2.1：用户点掉「建议重启」叉叉的版本码（分级提醒用） */
-    private static final String KEY_REBOOT_DISMISSED = "reboot_notice_dismissed";
     private static final String KEY_SYS_DIRECT = "sys_direct_write";
     private static final String REPO_URL = "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber";
     private static final String ISSUES_URL = REPO_URL + "/issues";
@@ -54,13 +50,9 @@ public class LauncherActivity extends Activity {
     private static final String AUTHOR_URL = "https://github.com/785327156";
     /** 作者酷安主页（0.5.2）。 */
     private static final String COOLAPK_URL = "https://www.coolapk.com/u/1083447";
-    /** 兼容旧调用点：原先指向上游作者的社区主页，现统一指向本派生仓库。 */
-    private static final String LEGACY_AUTHOR_URL = REPO_URL;
     private static final String CHANGELOG_URL = REPO_URL + "/blob/main/CHANGELOG.md";
     /** 黑名单默认关键词（恢复默认时回填用；唯一来源在 TodoWriter） */
     private static final String BLACKLIST_DEFAULT = TodoWriter.DEFAULT_BLACKLIST;
-    /** 来源识别覆盖的快递公司数（菜鸟 / 丰巢 / 京东 / 顺丰 / 中通 / 圆通 / 韵达 / 申通 / 邮政） */
-    private static final int IDENTIFY_SOURCES = 9;
     /** 默认待办模板（唯一来源在 TodoWriter，避免两处各抄一份） */
     private static final String TPL_DEFAULT = TodoWriter.TPL_DEFAULT;
     /** 缺作用域时的统一提示文案（Toast 与开关态共用一份，避免两处说法不一致） */
@@ -160,8 +152,6 @@ public class LauncherActivity extends Activity {
      */
     private volatile boolean lastHealthFull;
 
-    // ==================== 应用 ====================
-    private TextView backendValue, envValue, extraSummary;
     /** v4.6：「落点配置」整行（用于切换后就地刷新） */
     private LinearLayout backendRowRef;
     /** v4.6：该行右侧值视图的容器（放「自动/手动 · 目标名」组合 View） */
@@ -611,7 +601,7 @@ public class LauncherActivity extends Activity {
             case 1:
                 return "从 App 通知里提取取件码 · 短信通道不受此限制";
             case 2:
-                return "官方规则之外的自定义识别规则 · 一般无需改动";
+                return "自建规则 · 黑名单 · 漏识别补漏";
             case 3:
                 return "外观 · 更新 · 关于";
             default:
@@ -677,14 +667,6 @@ public class LauncherActivity extends Activity {
         // 内容越长（行动清单卡片 + 写入格式编辑器都展开）越容易撞上。
         sv.setPadding(dp(18), dp(4), dp(18), bottomSafePadding(NAV_CONTENT_BOTTOM_DP));
         return sv;
-    }
-
-    // ================================================================
-    //  速览
-    // ================================================================
-
-    private View buildHomeTab() {
-        return buildHomeContent(false);
     }
 
     /**
@@ -848,117 +830,6 @@ public class LauncherActivity extends Activity {
                 "没找到 LSPosed 管理器入口——从 LSPosed 的通知或快捷方式打开，"
                         + "再进「模块 → HyperPickup → 作用域」",
                 Toast.LENGTH_LONG).show();
-    }
-
-    private boolean systemHookFresh(long lastUpdateTime) {
-        if (lastUpdateTime <= 0) return false;
-        try {
-            long uptime = android.os.SystemClock.elapsedRealtime();
-            long bootWallClock = System.currentTimeMillis() - uptime;
-            // 留 5 秒余量：安装动作与开机时间都可能被取整
-            return bootWallClock > lastUpdateTime + 5_000L;
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
-    private void maybeAddUpgradeNotice(LinearLayout box) {
-        final int cur = AppVersion.code(this);
-        if (cur <= 0) return;
-        final String curName = AppVersion.dotted(this);
-
-        android.content.SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
-        final int seen = sp.getInt(KEY_SEEN_VERSION_CODE, 0);
-        final String seenName = sp.getString(KEY_SEEN_VERSION_NAME, "");
-
-        // v4.0.3：首次安装也要提示。
-        //
-        // 用户原话：「只要安装了 4.0.3 版本的 APP，安装完之后就要弹出来一次重启提示。
-        // 因为很多其他用户可能是 3.1.0 版本，不是非得是 4.0.2 升级到 4.0.3。」
-        // 而且首次安装本来也必须重启——LSPosed 只在进程启动时注入，
-        // 不重启的话用户会以为「装完就能用」，结果什么都抓不到。
-        boolean upgraded = false;
-        long lastUpdateTime = 0L;
-        try {
-            android.content.pm.PackageInfo pi = getPackageManager()
-                    .getPackageInfo(getPackageName(), 0);
-            upgraded = pi.lastUpdateTime - pi.firstInstallTime > 60_000L;
-            lastUpdateTime = pi.lastUpdateTime;
-        } catch (Throwable ignored) { }
-        // v4.2.1 分级提醒（用户确认的方案）：
-        //   · 已重启（开机晚于安装）→ 一律不显示，并清掉 dismissed；
-        //   · 一般升级 + 用户点过叉 → 不再显示（尊重主动关闭）；
-        //   · 关键升级（NEEDS_REBOOT，改了 system_server 代码）+ 点过叉 → 仍显示
-        //     —— 属于「重要性高、值得多次提醒」的场景，副标题说明「重启后自动消失」。
-        // 「要不要反复提醒」由 ReleaseNotes.NEEDS_REBOOT 一个字段表达，以后发版只改它。
-        final int dismissed = sp.getInt(KEY_REBOOT_DISMISSED, 0);
-        if (systemHookFresh(lastUpdateTime)) {
-            sp.edit().putInt(KEY_SEEN_VERSION_CODE, cur)
-                    .putString(KEY_SEEN_VERSION_NAME, curName)
-                    .putInt(KEY_REBOOT_DISMISSED, 0).apply();
-            return;
-        }
-        if (dismissed == cur && !ReleaseNotes.NEEDS_REBOOT) return;
-        final boolean firstInstall = seen == 0 && !upgraded;
-
-        final String head;
-        if (seen != 0 && seenName != null && !seenName.isEmpty()) {
-            head = "V" + seenName + " → V" + curName;
-        } else {
-            // seen==0：可能是真·首次安装，也可能是从没写过这个键的旧版本升上来（版本跳跃）
-            head = (upgraded ? "已更新到 V" : "已安装 V") + curName;
-        }
-
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(UiKit.bg(P.chipBg, this, 14));
-        card.setPadding(dp(14), dp(11), dp(8), dp(11));
-
-        ImageView ic = UiKit.icon(this, R.drawable.ic_refresh, 18, P.accentInk);
-        card.addView(ic);
-
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        clp.setMargins(dp(10), 0, dp(6), 0);
-
-        TextView t = UiKit.text(this, head + " · 建议重启一次", 13f, P.accentInk);
-        t.setTypeface(null, Typeface.BOLD);
-        col.addView(t);
-
-        // v4.2.1：升级提示说清「哪些已生效、哪些要重启才换」，措辞通用，
-        // 不再写死某一版的具体改动（之前写 4.2.0 的小组件/作用域，升到 4.2.1 就不准了）。
-        // 关键升级（NEEDS_REBOOT）多说一句「重启后这条自动消失」，
-        // 让用户理解关掉叉叉后还会再出现是设计如此，不是 bug。
-        TextView sub = UiKit.text(this,
-                firstInstall
-                        ? "LSPosed 要在重启后才会注入本模块；首次使用请先勾选作用域，"
-                        + "尤其带「推荐应用」标记的「系统框架」那项"
-                        : "界面、搜索、规则已生效，只有短信和通知的识别代码要重启才换。"
-                        + (ReleaseNotes.NEEDS_REBOOT ? "重启后这条自动消失。" : ""),
-                11.5f, P.label);
-        sub.setLineSpacing(dp(1), 1f);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.setMargins(0, dp(3), 0, 0);
-        col.addView(sub, slp);
-        card.addView(col, clp);
-
-        TextView close = UiKit.text(this, "✕", 13f, P.muteInk);
-        close.setGravity(Gravity.CENTER);
-        close.setPadding(dp(10), dp(8), dp(10), dp(8));
-        close.setOnClickListener(v -> {
-            // v4.2.1 分级提醒：记下用户主动关闭的版本。
-            // 一般升级：下次不再显示（尊重主动关闭）；
-            // 关键升级（NEEDS_REBOOT）：仍会显示，因为这是「重要性高」的重启提醒。
-            sp.edit().putInt(KEY_REBOOT_DISMISSED, cur).apply();
-            box.removeView(card);
-        });
-        card.addView(close);
-
-        box.addView(card, UiKit.cardLp(this, 12));
     }
 
     /**
@@ -1208,12 +1079,6 @@ public class LauncherActivity extends Activity {
         recreate();
     }
 
-    /** 简洁模式 → 进阶模式：同一 Activity 重建，数据与当前 Tab 都不受影响。 */
-    private void switchToFullMode() {
-        UiMode.set(this, UiMode.ADVANCED);
-        recreate();
-    }
-
     /**
      * 模式切换确认弹窗（v4.0.1）。
      *
@@ -1241,24 +1106,6 @@ public class LauncherActivity extends Activity {
                     recreate();
                 }),
                 UiKit.ghost("取消", null));
-    }
-
-    private View statCard(String label, String value, String hint) {
-        LinearLayout c = UiKit.card(this, P);
-        c.setPadding(dp(16), dp(13), dp(16), dp(14));
-        c.addView(UiKit.text(this, label, 14.5f, UiKit.INK));
-        TextView v = UiKit.text(this, value, 22f, UiKit.INK);
-        v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        vlp.setMargins(0, dp(5), 0, 0);
-        c.addView(v, vlp);
-        TextView hintView = UiKit.text(this, hint, 11.5f, UiKit.INK3);
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp.setMargins(0, dp(2), 0, 0);
-        c.addView(hintView, hlp);
-        return c;
     }
 
     private LinearLayout.LayoutParams weighted(float w, float leftMarginDp) {
@@ -1307,7 +1154,7 @@ public class LauncherActivity extends Activity {
     /** 0.6.0：本机学习状态副标题。 */
     private String aiLearningSub() {
         int n = AiLearningStore.count(this);
-        if (n == 0) return "还没有确认样本 · 每次标记取件自动积累";
+        if (n == 0) return "还没有确认样本 · 在首页或列表取件后自动积累";
         java.util.List<AiLearningStore.Candidate> cands = AiLearningStore.candidates(this);
         return n + " 条确认样本 · " + cands.size() + " 个驿站可生成规则草稿";
     }
@@ -1322,8 +1169,9 @@ public class LauncherActivity extends Activity {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
         TextView explain = UiKit.text(this,
-                "每次点「✓ 取件」都会把该记录的取件码、驿站与来源短信记为本机学习样本。"
-                        + "样本只存这台手机、不上传，90 天自动过期。"
+                "在首页或列表里标记取件成功后，会把该记录的取件码、驿站与来源短信记为本机学习样本。"
+                        + "从通知或小组件按码取件不记录，测试记录也不记录。"
+                        + "样本只存这台手机、不上传，90 天自动过期、最多 200 条。"
                         + "同一驿站至少 3 条不同确认后，才会生成可审核的规则草稿。",
                 12f, UiKit.INK3);
         explain.setLineSpacing(dp(2), 1f);
@@ -1368,7 +1216,7 @@ public class LauncherActivity extends Activity {
                 UiKit.ghost("清除全部样本", () -> UiKit.dialog(this, P, R.drawable.ic_ban,
                         "清除学习样本",
                         "将删除本机全部 " + entries.size() + " 条学习样本。\n\n"
-                                + "已启用或已保存的规则不受影响，只是不再继续学习。",
+                                + "已启用或已保存的规则不受影响；此后新确认的取件会重新积累。",
                         null,
                         UiKit.primary("确认清除", () -> {
                             AiLearningStore.clear(this);
@@ -1891,41 +1739,6 @@ public class LauncherActivity extends Activity {
         dlg[0].show();
     }
 
-
-    private String envLabel() {
-        String b = NotesBackend.detect(this);
-        if (NotesBackend.BACKEND_COLOROS_TODO.equals(b)
-                || NotesBackend.BACKEND_COLOROS_NOTE.equals(b)) return "ColorOS 16";
-        if (NotesBackend.BACKEND_HONOR_TODO.equals(b)) return "荣耀 MagicOS";
-        return "小米 / 红米";
-    }
-
-    private String envDetail() {
-        String b = NotesBackend.detect(this);
-        if (NotesBackend.BACKEND_COLOROS_TODO.equals(b)
-                || NotesBackend.BACKEND_COLOROS_NOTE.equals(b)) return "一加 / OPPO / realme · 已适配";
-        if (NotesBackend.BACKEND_HONOR_TODO.equals(b)) return "HONOR · MagicOS · 已适配";
-        return "MIUI · HyperOS · 已适配";
-    }
-
-    private void showEnvPicker() {
-        CharSequence[] items = {
-                "小米 / 红米（MIUI · HyperOS）— 已适配",
-                "ColorOS 16（一加 / OPPO / realme）— 已适配",
-                "荣耀（MagicOS 7+）— 已适配",
-                "其他 ROM（OriginOS / Flyme / HarmonyOS …）— 可写自定义规则"
-        };
-        int checked = 0;
-        if ("ColorOS 16".equals(envLabel())) checked = 1;
-        else if ("荣耀 MagicOS".equals(envLabel())) checked = 2;
-        UiKit.chooser(this, P, R.drawable.ic_phone, "环境适配", items, checked, w -> {
-            if (w == 3) {
-                Toast.makeText(this, "其他 ROM 可通过「规则 → 我的规则」为各驿站单独写规则；"
-                        + "写入目标需社区适配", Toast.LENGTH_LONG).show();
-            }
-        });
-    }
-
     // ================================================================
     //  规则
     // ================================================================
@@ -1936,30 +1749,38 @@ public class LauncherActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         sv.addView(box);
 
-        // 4.2：识别内核已移到速览，本页只放「引擎」。
-        // 加一段说明：这里是高级用户的自定义场景，普通用户一般不需要动。
-        // v4.6：删掉「这里是高级用户的自定义场景」这句空话与随后的空行（用户要求）
+        // 0.6.3：说明只讲「什么情况下需要动手」，并直接给出两条路径；
+        // 旧版「不需要在这里添加任何东西」与下方入口自相矛盾，已删除。
         TextView advNote = UiKit.text(this,
-                "内置的官方规则已覆盖菜鸟、京东、顺丰、丰巢、驿收发等主流驿站的"
-                        + "常见取件短信写法，绝大多数情况开箱即用，不需要在这里添加任何东西。\n\n"
-                        + "只有当你遇到「官方规则认不出、但确实是取件短信」的情况时，"
-                        + "才需要在这里为那个驿站单独写一条规则。\n\n"
-                        + "如果不确定怎么填，建议先到「首页 → 状态卡 → 进入诊断」走一遍，"
-                        + "比自行修改更稳妥。",
+                "官方规则已覆盖菜鸟、京东、顺丰、丰巢、驿收发等主流驿站，通常不用改。\n\n"
+                        + "收到取件短信却没认出来：先在下方「规则库」更新一次；仍然认不出，"
+                        + "再为那个驿站写一条规则，或用「AI 补漏识别」分析一条漏抓短信、生成草稿。",
                 12.5f, UiKit.INK3);
         advNote.setLineSpacing(dp(3), 1.15f);
         advNote.setBackground(UiKit.bg(P.cardSoft, this, 14));
         advNote.setPadding(dp(15), dp(13), dp(15), dp(13));
         box.addView(advNote, UiKit.cardLp(this, 12));
 
+        // ---------- 2) 规则库 + AI 补漏两个行动入口 ----------
+        box.addView(UiKit.groupLabel(this, P, "漏识别时"));
+        LinearLayout fixCard = UiKit.card(this, P);
+        LinearLayout ruleRow = toolRow(R.drawable.ic_rules,
+                "规则库 v" + PickupExtractor.getActiveRulesVersion(),
+                "认不出时先更新官方规则 · 点击检查", v -> checkRulesManually());
+        fixCard.addView(ruleRow);
+        fixCard.addView(UiKit.divider(this, P));
+        fixCard.addView(toolRow(R.drawable.ic_notebook, "AI 补漏识别",
+                aiRuleAssistantSub(), v -> showAiSettingsDialog()));
+        box.addView(fixCard, UiKit.cardLp(this, 0f));
+
         // v4.6：整张卡片可点击进入子页面；「新建规则」不再暴露在外（用户要求：
         // 新建/测试/停用/删除/编辑 全部收进「用户自定义引擎」页面内操作）
-        box.addView(UiKit.groupLabel(this, P, "我的规则"));
+        box.addView(UiKit.groupLabel(this, P, "自定义规则"));
         LinearLayout urCard = UiKit.card(this, P);
         urSubView = UiKit.text(this, userRuleSummary(), 12.5f, UiKit.INK3);
         urBadgeView = UiKit.badgeMute(this, P, "未启用");
         LinearLayout urRow = UiKit.row(this, P, R.drawable.ic_rules,
-                "用户自定义规则", null, urBadgeView);
+                "自建规则", null, urBadgeView);
         urRow.setOnClickListener(v -> openUserRules());
         urCard.addView(urRow);
         urCard.addView(urSubView);
@@ -1969,8 +1790,14 @@ public class LauncherActivity extends Activity {
         urCard.setOnClickListener(v -> openUserRules());
         box.addView(urCard, UiKit.cardLp(this, 0f));
 
-        box.addView(UiKit.groupLabel(this, P, "过滤与兜底"));
+        box.addView(UiKit.groupLabel(this, P, "黑名单"));
         LinearLayout blCard = UiKit.card(this, P);
+        TextView blHint = UiKit.text(this,
+                "短信正文含这些词就整条跳过识别（验证码、银行、账单这类常混进假取件码）",
+                11.5f, UiKit.INK3);
+        blHint.setLineSpacing(dp(2), 1.05f);
+        blHint.setPadding(dp(2), dp(4), dp(2), dp(6));
+        blCard.addView(blHint);
         blPreview = UiKit.text(this, "", 12.5f, UiKit.INK3);
         blPreview.setLineSpacing(dp(1), 1.0f);
         LinearLayout blHead = UiKit.row(this, P, R.drawable.ic_ban, "黑名单关键词", null,
@@ -2140,7 +1967,7 @@ public class LauncherActivity extends Activity {
         // 记录关了它没有内容，Provider 也已经被停用，点进去只会一脸问号。
         if (LocalRecord.isOn(this)) {
             perCard.addView(toolRow(R.drawable.ic_home, "小组件",
-                    "字号、显示内容与隐私",
+                    "显示什么、显示几条 · 样式在「外观」里",
                     v -> startActivity(new Intent(this, WidgetSettingsActivity.class))));
         }
 
@@ -2239,25 +2066,6 @@ public class LauncherActivity extends Activity {
         box.addView(aboutCard, UiKit.cardLp(this, 0f));
 
         return sv;
-    }
-
-    /**
-     * 版本轨迹的数据与展示规则统一放在 {@link ReleaseNotes}（v4.2.0 起）。
-     *
-     * <p>只在「新安装」和「更新后第一次打开」弹一次：按 versionCode 记，
-     * 同版本不再打扰；装回旧版本也不会重复弹（码不一样就会弹一次，
-     * 这反而符合直觉——版本确实变了）。
-     */
-
-    private void maybeShowWhatsNew() {
-        if (isFinishing() || isDestroyed()) return;
-        android.content.SharedPreferences sp =
-                getSharedPreferences("pickup_whats_new", MODE_PRIVATE);
-        int seen = sp.getInt("seen_version_code", 0);
-        int now = AppVersion.code(this);
-        if (seen == now) return;
-        sp.edit().putInt("seen_version_code", now).apply();
-        showWhatsNew(true);
     }
 
     /**
@@ -2490,47 +2298,6 @@ public class LauncherActivity extends Activity {
         if (col == null || col.getChildCount() < 2) return;
         TextView sub = (TextView) col.getChildAt(1);
         if (sub != null) sub.setText(updateLabel());
-    }
-
-    /**
-     * 「记录保留期」行的副标题。
-     *
-     * <p>v4.0.1：唯一来源在 {@link RecordManager#retentionSubText()}——
-     * 中枢页与「管理本地记录」弹窗都要显示这句话，各写一份迟早漂移。
-     */
-    private String retentionLabel() {
-        return recordManager.retentionSubText();
-    }
-
-    /** v4.3：快速上手弹窗（原先是页面底部一大段裸露文字） */
-    private void showUsageDialog() {
-        String text =
-                "1. 在 LSPosed 里启用本模块，作用域必勾「系统框架」\n"
-                        + "   （置顶、带推荐标记那一项；旧版叫「Android 系统」）\n"
-                        + "   再加：电话、短信、电话和短信存储\n"
-                        + "   「笔记」和「Android 系统」可勾可不勾（后者与「系统框架」重复）\n\n"
-                        + "2. 收到取件短信后自动保存：系统待办里一码一条、新码置顶，\n"
-                        + "   App 内「待取」同步出现，小组件跟着刷新\n\n"
-                        + "3. 点通知可直接打开待办；通知上「取件」可一键勾选\n\n"
-                        + "4. 需要 root（Magisk / KernelSU）授权一次；\n"
-                        + "   sqlite3 缺失时首页会出现「一键部署」按钮\n\n"
-                        + "5. 首次使用可点首页的「链路测试」验证整条链路\n\n"
-                        + "6. 交流反馈：GitHub Issues（我的项目）";
-        ScrollView sv = new ScrollView(this);
-        sv.setVerticalScrollBarEnabled(false);
-        TextView tv = UiKit.text(this, text, 13f, UiKit.INK2);
-        tv.setLineSpacing(dp(4), 1.15f);
-        tv.setPadding(dp(4), dp(4), dp(4), dp(4));
-        sv.addView(tv);
-        UiKit.dialog(this, P, R.drawable.ic_book, "快速上手", null, sv, 70,
-                UiKit.primary("知道了", null)).show();
-    }
-
-    private View dividerWithTopPadding() {
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.addView(UiKit.divider(this, P));
-        return wrap;
     }
 
     private static String modeLabel(int mode) {
@@ -2911,7 +2678,7 @@ public class LauncherActivity extends Activity {
     }
 
     private static String missedSub(int n) {
-        return "当前 " + n + " 条 · 一键脱敏复制上报";
+        return "当前 " + n + " 条 · 可复制上报或交 AI 分析";
     }
 
     /** 就地改某一行的副标题（行结构固定：图标 / 文字列 / 右侧箭头） */
@@ -3049,12 +2816,16 @@ public class LauncherActivity extends Activity {
 
     private void showAgreementDialog() {
         UiKit.dialog(this, P, R.drawable.ic_file, "用户协议与隐私说明",
-                "· 本项目以 MIT License 开源，仅供学习交流；使用即表示你自行承担相应风险。\n\n"
-                        + "· 隐私：模块不申请短信权限，不收集、不上传任何个人信息；短信内容仅在本机内存中解析，"
-                        + "写入的是你自己的待办。\n\n"
-                        + "· 联网：仅在「自动更新」开启时访问 GitHub Releases 与规则热更新，"
-                        + "可在设置里关闭，关闭后完全离线。\n\n"
-                        + "· 风险提示：需要 root 与 LSPosed 环境；「冻结免疫直写」会给系统进程授权 root，"
+                "· 本项目以 MIT License 开源，仅供学习交流；使用前请了解 Root 与 LSPosed 的工作方式。\n\n"
+                        + "· 本地处理：短信与通知内容由已启用的系统 Hook 在设备上提取；AI 本机学习样本保存在本机。"
+                        + "模块不申请 READ_SMS/短信读取权限。\n\n"
+                        + "· 可选 AI 联网：设置并启用「AI 补漏识别」后，只有你逐条选择漏抓样本并确认，"
+                        + "才会把本机掩码手机号与链接后的正文、发送方发给你配置的 HTTPS 服务。"
+                        + "其他个人信息不保证自动脱敏；请先检查确认预览。AI 服务按其自身政策处理收到的内容。\n\n"
+                        + "· 更新联网：「更新」开关仅控制自动检查；关闭后停止自动检查，但仍可手动检查。"
+                        + "它不关闭 AI 服务请求；如需停止 AI 联网，请关闭 AI 补漏识别或清除其配置。\n\n"
+                        + "· 风险提示：「冻结免疫直写」会给系统进程授权 root；仅在理解后启用。\n"
+                        + "· 清除说明：清除 AI 配置会清除本地配置并尝试删除加密 Key；漏抓样本和 AI 本机学习样本需分别在各自页面清除。\n"
                         + "请自行评估后再开启。", null,
                 UiKit.primary("我知道了", null),
                 UiKit.ghost("完整协议", () -> openUrl(REPO_URL + "/blob/main/LICENSE")));
@@ -3461,26 +3232,6 @@ public class LauncherActivity extends Activity {
         // 组合 View 是 backendAcc 里的子项，用新的替换旧的
         backendValueHolder.removeAllViews();
         backendValueHolder.addView(fresh);
-    }
-
-    private static String backendAppName(String value) {
-        if (NotesBackend.BACKEND_XIAOMI.equals(value)) return "小米笔记";
-        if (NotesBackend.BACKEND_HONOR_TODO.equals(value)) return "荣耀日历";
-        if (NotesBackend.BACKEND_COLOROS_TODO.equals(value)) return "ColorOS 日历";
-        if (NotesBackend.BACKEND_COLOROS_NOTE.equals(value)) return "ColorOS 便签";
-        return "";
-    }
-
-    private boolean isPackageInstalled(String pkg) {
-        if (pkg == null || pkg.isEmpty()) return false;
-        try {
-            getPackageManager().getPackageInfo(pkg, 0);
-            return true;
-        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
-            return false;
-        } catch (Throwable t) {
-            return true;   // 探测本身出错时按「已安装」放行，不因查询异常挡住用户
-        }
     }
 
     /**
@@ -4001,7 +3752,7 @@ public class LauncherActivity extends Activity {
             int total = UserRules.loadAll(this).size();
             int enabled = 0;
             for (UserRules.Rule r : UserRules.loadAll(this)) if (r.enabled) enabled++;
-            if (total == 0) return "官方规则没覆盖到的短信？可为自家驿站单独写一条";
+            if (total == 0) return "还没有自建规则 · 点此新建";
             return "共 " + total + " 条，已启用 " + enabled + " 条｜" + (on ? "已开启" : "已关闭");
         } catch (Throwable t) {
             return "为自家驿站 / 学校自提柜写专属提取规则";
@@ -4196,19 +3947,25 @@ public class LauncherActivity extends Activity {
             MissedSmsStore.Sample sample = samples.get(i);
             String text = MissedSmsStore.sanitize(sample.body);
             if (text.length() > 76) text = text.substring(0, 76) + "…";
-            labels[i] = (sample.sender == null || sample.sender.isEmpty() ? "短信" : sample.sender)
-                    + " · " + text;
+            String sender = MissedSmsStore.sanitize(sample.sender);
+            if (sender.length() > 40) sender = sender.substring(0, 40) + "…";
+            labels[i] = (sender.isEmpty() ? "短信" : sender) + " · " + text;
         }
         UiKit.chooser(this, P, R.drawable.ic_rules, "选择一条漏抓短信", labels, -1,
                 index -> confirmAiSend(samples.get(index)));
     }
 
     private void confirmAiSend(MissedSmsStore.Sample sample) {
-        String preview = MissedSmsStore.sanitize(sample.body);
-        if (preview.length() > 600) preview = preview.substring(0, 600) + "…";
-        String message = "将把下方所选短信的脱敏正文与脱敏发送方发给你配置的 AI 服务；手机号与链接会先在本机掩码。"
-                + "用途仅限分析取件码、来源、地点并生成规则草稿。\n\n短信（脱敏预览）：" + preview
-                + "\n\n结果仅作草稿；确认后仍需通过本地自测才可保存。";
+        String sender = MissedSmsStore.sanitize(sample.sender);
+        String body = MissedSmsStore.sanitize(sample.body);
+        if (sender.length() > 160) sender = sender.substring(0, 160);
+        if (body.length() > 4000) body = body.substring(0, 4000);
+        String message = "将把下方预览中的内容发送到你配置的 AI 服务。手机号与链接会在本机掩码；"
+                + "其他个人信息不保证自动识别脱敏。\n"
+                + "用途：分析取件码、来源和地点并生成规则草稿；结果不会自动保存或启用规则。\n\n"
+                + "发送方（脱敏后）：\n" + (sender.isEmpty() ? "（空）" : sender)
+                + "\n\n短信正文（脱敏后，最多 4000 字）：\n" + (body.isEmpty() ? "（空）" : body)
+                + "\n\n确认发送后仍需你检查候选并通过本地自测才可保存。";
         UiKit.dialog(this, P, R.drawable.ic_alert, "确认发送所选样本", message, null,
                 UiKit.primary("发送并分析", () -> runAiAnalysis(sample)),
                 UiKit.ghost("取消", null));
@@ -4283,7 +4040,7 @@ public class LauncherActivity extends Activity {
                     Toast.LENGTH_LONG).show();
         });
         LinearLayout swRow = UiKit.row(this, P, R.drawable.ic_notebook, "记录疑似漏抓短信",
-                "开启后会把未识别成功的短信片段存到本机；30 天后自动过期", sw);
+                "未识别的短信片段存本机、30 天过期；关闭只停新增，已有记录仍在", sw);
         wrap.addView(swRow);
         wrap.addView(UiKit.spacer(this, 12));
 
@@ -4695,12 +4452,6 @@ public class LauncherActivity extends Activity {
                 UiKit.primary("继续测试", this::openChainTest),
                 blocking.isEmpty() ? UiKit.ghost("取消", null) : UiKit.ghost("去排查", this::runTroubleshoot),
                 UiKit.ghost("知道了", null));
-    }
-
-    private boolean isBlockingCheck(String title) {
-        if (title == null) return false;
-        return title.contains("root") || title.contains("Root")
-                || title.contains("sqlite3") || title.contains("笔记库");
     }
 
     private void openChainTest() {
