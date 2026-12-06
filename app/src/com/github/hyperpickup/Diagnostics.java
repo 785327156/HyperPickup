@@ -149,34 +149,6 @@ public class Diagnostics {
                         + "表现为改了设置不生效。修复：再点一次「点击体检」会自动修正");
     }
 
-    /**
-     * ColorOS 的 Provider 唤醒门禁（v4.0.3，仅 ColorOS 显示）。
-     *
-     * <p>{@link ColorOsProviderWake} 的生效前提是「系统里真的有
-     * {@code ContentProviderHelperExtImpl} 这个类」。它在 system_server 里找不到
-     * 就静默跳过——静默本身是对的（HyperOS 上本该没有），但对 ColorOS 用户来说，
-     * 「静默跳过」和「生效了但没触发」从外面看完全一样，没法区分。
-     *
-     * <p>所以这里读取 JAR 中的 .class / DEX 类定义，做一次不需要 root 的静态检查：
-     * 类在 → 只说明适配目标还在；未定位到 → 可能读不到、已预优化或类路径改变，
-     * 不能据此断言 Hook 没有安装，更不能代表实际唤醒结果。
-     */
-    private static Check checkColorOsWake() {
-        ColorOs.GateScan scan = ColorOs.scanGateJars();
-        if (scan.jarPath != null) {
-            return new Check("ColorOS 唤醒", true,
-                    "已定位 Provider 门禁类（" + scan.jarPath + "）✓ 适配目标存在。"
-                            + "这是静态检查，不代表 Hook 已安装或冻结后唤醒已通过；"
-                            + "实际状态请结合本次开机的 WAKE 日志与冻结后唤醒测试确认");
-        }
-        return new Check("ColorOS 唤醒", false,
-                (scan.complete ? "未在可扫描 JAR 的类定义中定位到 "
-                        : "部分系统 JAR 无法读取或解析，暂未定位到 ")
-                        + ColorOs.GATE_CLASS_SIMPLE + "。"
-                        + "可能是系统预优化、DEX 格式或类路径差异；"
-                        + "不能仅据此判定唤醒放行失效。请结合本次开机的 WAKE 日志复核，"
-                        + "必要时导出诊断报告供开发者适配");
-    }
 
     /** 从 ls -Z 的输出里取第一个标签，供提示用 */
     private static String guessLabel(String lsOut) {
@@ -209,11 +181,6 @@ public class Diagnostics {
             // 不对账的话会出现「显示开着、实际关闭」的静默失效。
             try { Repair.ensureNotiFlagFile(ctx); } catch (Throwable ignored) { }
             out.add(checkConfigLabels());                   // v4.0.2 第十轮：SELinux 标签
-            // v4.0.3：只在 ColorOS / OPPO 系上加这一项。
-            // 别的系统根本没有这个门禁类，给所有人显示只会多一条无关的红字。
-            if (ColorOs.isColorOs()) {
-                out.add(checkColorOsWake());
-            }
         } else {
             out.add(new Check("sqlite3 部署", false, "需要先有 root 才能检测（见上一项）"));
             out.add(new Check("待办库访问", false, "需要先有 root 才能检测（见上一项）"));
@@ -466,13 +433,7 @@ public class Diagnostics {
     private static Check checkNotesDb(Context ctx) {
         String db = NotesBackend.dbPath(ctx);
         String backend = NotesBackend.detect(ctx);
-        // v4.1.0：荣耀有 task.db / calendar.db 两个候选库，表名也不固定，
-        // 通用分支的「一个路径 + 一个表名」模型套不上，单独一条探测。
-        if (NotesBackend.BACKEND_HONOR_TODO.equals(backend)) {
-            return checkHonorDb(ctx, backend);
-        }
-        String table = NotesBackend.BACKEND_COLOROS_TODO.equals(backend) ? "Tasks"
-                : NotesBackend.BACKEND_COLOROS_NOTE.equals(backend) ? "rich_notes" : "todo";
+        String table = "todo";
         String dbFile = db.substring(db.lastIndexOf('/') + 1);
         // v4.0.5：先判文件在不在。sqlite3 打开一个不存在的路径会「创建」空库，
         // 然后必然报 no such table——把「路径不对」误报成「表不存在」，
@@ -522,45 +483,6 @@ public class Diagnostics {
         return new Check("待办库访问", false, "探测失败：" + tail(e, 140));
     }
 
-    /**
-     * 荣耀专属体检项（v4.1.0）：把两个候选库的真实表/列写进报告。
-     *
-     * <p>为什么不能套通用分支：荣耀的待办库是 {@code task.db}（不是 calendar.db），
-     * 表名也未必叫 {@code Tasks}，一条「路径 + 表名」的探针根本不成立。
-     *
-     * <p>判绿的条件是「找到一个有正文列 + 有完成列的待办表」——缺一样，
-     * 写入或标记完成就会降级；这时候报告里的列名就是适配依据。
-     */
-    private static Check checkHonorDb(Context ctx, String backend) {
-        java.util.Map<String, HonorSql.Schema> probes;
-        try {
-            probes = HonorWriter.probeAll(ctx, backend);
-        } catch (Throwable t) {
-            return new Check("待办库访问", false, "探测异常：" + tail(String.valueOf(t), 140));
-        }
-        StringBuilder all = new StringBuilder();
-        String bestDb = null;
-        HonorSql.Schema best = null;
-        for (java.util.Map.Entry<String, HonorSql.Schema> e : probes.entrySet()) {
-            String name = e.getKey().substring(e.getKey().lastIndexOf('/') + 1);
-            HonorSql.Schema s = e.getValue();
-            all.append(name).append(" → ").append(s.describe()).append("\n");
-            if (best == null && s.usable() && s.textColumn() != null && s.doneColumn() != null) {
-                best = s;
-                bestDb = e.getKey();
-            }
-        }
-        if (best == null) {
-            return new Check("待办库访问", false,
-                    "两个候选库里都没有能写待办的表。\n" + all
-                            + "把这几行发给开发者即可适配（不影响短信与通知抓取）");
-        }
-        String count = TodoWriter.runSqlForPath(ctx, backend, bestDb, HonorSql.countSql(best));
-        String countText = count == null ? "读不到条数" : count.trim();
-        return new Check("待办库访问", true,
-                best.describe() + "，当前 " + countText + " 条 ✓（库：" 
-                        + bestDb.substring(bestDb.lastIndexOf('/') + 1) + "）");
-    }
 
     /** 扫一遍常见的待办库路径（只读）。用来在「默认路径不存在」时给出线索。 */
     private static String discoverTodoDbs() {
@@ -610,14 +532,6 @@ public class Diagnostics {
         String miOs = prop("ro.mi.os.version.name");
         if (miOs != null && !miOs.isEmpty()) sb.append("澎湃OS: ").append(miOs).append("\n");
         else if (miui != null && !miui.isEmpty()) sb.append("MIUI: ").append(miui).append("\n");
-        // v2.7.0：多 ROM 支持——ColorOS 版本与当前写入后端一并写入报告
-        String oplus = prop("ro.build.version.oplusRom");
-        if (oplus != null && !oplus.isEmpty()) sb.append("ColorOS: ").append(oplus).append("\n");
-        // v4.1.0：荣耀（MagicOS）——版本号取自 ro.build.version.magic，老机型回落 EMUI
-        if (Honor.isHonor()) {
-            sb.append("荣耀: ").append(Honor.describe()).append("\n");
-            sb.append("荣耀待办库: ").append(Honor.dbHint()).append("\n");
-        }
         sb.append("写入后端: ").append(NotesBackend.detect(ctx)).append("（")
           .append(NotesBackend.targetAppName(ctx)).append("）\n");
         sb.append("Magisk: ").append(prop("magisk.version") ).append("\n");
@@ -943,8 +857,6 @@ public class Diagnostics {
             dev.put("build", Build.DISPLAY);
             putIf(dev, "miOs", prop("ro.mi.os.version.name"));
             putIf(dev, "miui", prop("ro.miui.ui.version.name"));
-            putIf(dev, "colorOs", prop("ro.build.version.oplusRom"));
-            putIf(dev, "magicOs", Honor.isHonor() ? Honor.magicVersion() : "");
             putIf(dev, "magisk", prop("magisk.version"));
             root.put("device", dev);
 

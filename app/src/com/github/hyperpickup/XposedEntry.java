@@ -26,9 +26,7 @@ final class XposedEntry {
         return first;
     }
     private static final String[] LAUNCHER_PKGS = {
-            "com.miui.home", "com.hihonor.home", "com.android.launcher3",
-            "com.google.android.apps.nexuslauncher", "com.coloros.launcher",
-            "com.oppo.launcher", "com.bbk.launcher2", "com.sec.android.app.launcher"
+            "com.miui.home"
     };
 
     private XposedEntry() { }
@@ -72,20 +70,6 @@ final class XposedEntry {
         hookReceiverModern(runtime, cl, "com.android.mms.transaction.BeidouSmsReceiver", "S6", false);
         hookReceiverModern(runtime, cl, "com.android.mms.receiver.SmsReceiver", "S9", false);
         hookReceiverModern(runtime, cl, "com.android.mms.receiver.SmsDeliverReceiver", "S10", false);
-        hookReceiverModern(runtime, cl, "com.oplus.mms.datamodel.SmsReceivedReceiver", "S11", false);
-    }
-
-    static void hookHonorMmsModern(ModernHookRuntime runtime, ClassLoader cl) {
-        if (!enter("HMMS")) return;
-        int count = 0;
-        for (int i = 0; i < Honor.MMS_RECEIVER_CANDIDATES.length; i++) {
-            if (hookReceiverModern(runtime, cl, Honor.MMS_RECEIVER_CANDIDATES[i], "H" + i, true)) count++;
-        }
-        for (String name : new String[]{"com.android.mms.transaction.SmsReceiverService",
-                "com.hihonor.mms.transaction.SmsReceiverService"}) {
-            count += hookArguments(runtime, cl, name, "handleSmsMessage", "H-SVC", false);
-        }
-        log(runtime, Log.INFO, "HONOR modern mms hooks=" + count);
     }
 
     static void hookTelephonyModern(ModernHookRuntime runtime, ClassLoader cl, String pkg,

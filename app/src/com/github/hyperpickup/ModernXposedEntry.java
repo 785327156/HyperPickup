@@ -37,8 +37,6 @@ public final class ModernXposedEntry extends XposedModule {
         catch (Throwable t) { runtime.log(Log.ERROR, "PICKUPDEBUG", "telephony hook setup failed", t); }
         try { NotiHook.installModern(runtime, loader); }
         catch (Throwable t) { runtime.log(Log.ERROR, "PICKUPDEBUG", "notification hook setup failed", t); }
-        try { ModernColorOsProviderWake.install(runtime, loader); }
-        catch (Throwable t) { runtime.log(Log.ERROR, "PICKUPDEBUG", "provider wake hook setup failed", t); }
     }
 
     private static void dispatchPackage(ModernHookRuntime runtime, String pkg, ClassLoader loader,
@@ -54,8 +52,6 @@ public final class ModernXposedEntry extends XposedModule {
                 ModernNegativeScreenHook.installModern(runtime, loader);
             } else if ("com.android.mms".equals(pkg)) {
                 XposedEntry.hookMmsAppModern(runtime, loader);
-            } else if (Honor.PKG_MMS.equals(pkg)) {
-                XposedEntry.hookHonorMmsModern(runtime, loader);
             } else if ("com.android.providers.telephony".equals(pkg)) {
                 XposedEntry.hookSmsProviderModern(runtime, loader);
             } else if ("com.android.phone".equals(pkg) || "android".equals(pkg)

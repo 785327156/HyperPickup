@@ -247,12 +247,6 @@ public class LauncherActivity extends Activity {
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1001);
         }
-        // v4.1.0：荣耀侧优先用 CalendarProvider 写待办（这条路不需要 root），
-        // 首次打开时问一次日历权限。用户拒绝也不影响后续的 root 直写路径，
-        // 所以这里不拦、不提示、不重复弹。
-        if (NotesBackend.BACKEND_HONOR_TODO.equals(NotesBackend.detect(this))) {
-            Honor.requestCalendarPermission(this, 1002);
-        }
 
         // 4.0 双模式：首次启动先让用户选「简洁 / 完整」。
         // 简洁模式不是另一个 Activity，而是同一套速览组件的单页形态——
@@ -810,16 +804,13 @@ public class LauncherActivity extends Activity {
         if ("android".equals(pkg)) return "系统框架（置顶、带推荐标记；旧版显示为「Android 系统」）";
         if ("com.android.phone".equals(pkg)) return "电话";
         if ("com.android.mms".equals(pkg)) return "短信";
-        if (Honor.PKG_MMS.equals(pkg)) return "信息（荣耀）";
         if ("com.android.providers.telephony".equals(pkg)) return "电话和短信存储";
         // v4.1.0：桌面进程 —— 用来读小组件在桌面上的真实像素位置
         if ("com.miui.home".equals(pkg)) return "系统桌面";
-        if ("com.hihonor.home".equals(pkg)) return "系统桌面（荣耀）";
         if (pkg != null && (pkg.contains("launcher") || pkg.endsWith(".home"))) {
             return "系统桌面";
         }
         if (NotesBackend.PKG_XIAOMI.equals(pkg)) return "小米笔记";
-        if (NotesBackend.PKG_COLOROS_NOTE.equals(pkg)) return "ColorOS 便签";
         return pkg;
     }
 
@@ -1715,16 +1706,14 @@ public class LauncherActivity extends Activity {
                 "校验清单与排查向导", v -> runTroubleshoot()));
         box.addView(toolCard, UiKit.cardLp(this, 0f));
 
-        // v4.3：「写入行为」分组在普通设备上是空的（冻结免疫直写仅 ColorOS 显示），
-        // 用户要求空的东西不要显示——所以这一组改成条件渲染：
-        // 只有当冻结免疫直写真的可见时，才建这个卡片。
+        // v4.3：「写入行为」分组按环境条件渲染：只有当冻结免疫直写真的可见时，才建这个卡片。
         sdwRow = new LinearLayout(this);
         sdwRow.setOrientation(LinearLayout.VERTICAL);
         boolean sdwOn = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_SYS_DIRECT, false);
         sdwSw = new UiKit.Switch(this, P, sdwOn);
         sdwSw.setOnToggle(this::onSdwToggle);
         LinearLayout sdwItem = UiKit.row(this, P, R.drawable.ic_shield, "冻结免疫直写",
-                "ColorOS / 荣耀：划掉后台仍可写入（需给系统进程授权 root）", sdwSw);
+                "划掉后台仍可写入（需给系统进程授权 root）", sdwSw);
         sdwRow.addView(sdwItem);
         updateSdwDisplay();
         // updateSdwDisplay() 内部会按环境把 sdwRow 设为 GONE/VISIBLE，这里先挂上再判断
@@ -2748,35 +2737,11 @@ public class LauncherActivity extends Activity {
         }
     }
 
-    /** 冻结直写：ColorOS / 荣耀环境显示（小米不需要此功能，默认关闭） */
+    /** 冻结直写：仅非小米环境需要；本分支只服务 HyperOS／MIUI，直接隐藏并关掉。 */
     private void updateSdwDisplay() {
-        String currentBackend = NotesBackend.detect(this);
-        boolean isColorOs = NotesBackend.BACKEND_COLOROS_TODO.equals(currentBackend)
-                || NotesBackend.BACKEND_COLOROS_NOTE.equals(currentBackend);
-        boolean supported = isColorOs || NotesBackend.BACKEND_HONOR_TODO.equals(currentBackend);
-        if (!supported) {
-            sdwRow.setVisibility(View.GONE);
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_SYS_DIRECT, false).apply();
-            if (sdwSw != null) sdwSw.setChecked(false, false);
-            return;
-        }
-        sdwRow.setVisibility(View.VISIBLE);
-        android.content.SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
-        boolean sdwOn;
-        if (!sp.contains(KEY_SYS_DIRECT)) {
-            sdwOn = true;
-            sp.edit().putBoolean(KEY_SYS_DIRECT, true).apply();
-            new Thread(() -> {
-                String flag = Repair.TARGET_DIR + "/enable_sys_direct_write";
-                try {
-                    Diagnostics.suExecPublic("mkdir -p " + Repair.TARGET_DIR + "; "
-                            + "echo 1 > " + flag + "; chmod 644 " + flag, 15);
-                } catch (Throwable ignored) { }
-            }).start();
-        } else {
-            sdwOn = sp.getBoolean(KEY_SYS_DIRECT, true);
-        }
-        if (sdwSw != null) sdwSw.setChecked(sdwOn, false);
+        sdwRow.setVisibility(View.GONE);
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_SYS_DIRECT, false).apply();
+        if (sdwSw != null) sdwSw.setChecked(false, false);
     }
 
     /**
@@ -2784,7 +2749,7 @@ public class LauncherActivity extends Activity {
      *
      * <p>模型只有两处落点，默认都开：
      * <ul>
-     *   <li><b>系统待办</b>——小米笔记待办；ColorOS 是日历待办与便签（两个独立的库）</li>
+     *   <li><b>系统待办</b>——小米笔记待办</li>
      *   <li><b>软件内部记录</b>——取件码落进本地库，速览顶部出现「行动清单」，
      *       玻璃组件读的也是它</li>
      * </ul>
@@ -2957,17 +2922,11 @@ public class LauncherActivity extends Activity {
     }
 
     private String todoLabel(String backend) {
-        if (NotesBackend.BACKEND_XIAOMI.equals(backend)) return "小米笔记 待办";
-        if (NotesBackend.BACKEND_HONOR_TODO.equals(backend)) return "荣耀日历 待办";
-        if (NotesBackend.BACKEND_COLOROS_NOTE.equals(backend)) return "ColorOS 便签 笔记";
-        return "ColorOS 日历 待办";
+        return "小米笔记 待办";
     }
 
     private String todoSub(String backend) {
-        if (NotesBackend.BACKEND_XIAOMI.equals(backend)) return "写进小米笔记的待办列表";
-        if (NotesBackend.BACKEND_HONOR_TODO.equals(backend)) return "写进日历的「待办」（MagicOS 默认，无需 root）";
-        if (NotesBackend.BACKEND_COLOROS_NOTE.equals(backend)) return "在便签里建一条置顶笔记";
-        return "写进日历的「待办」（ColorOS 16 默认）";
+        return "写进小米笔记的待办列表";
     }
 
     /**
@@ -3022,10 +2981,7 @@ public class LauncherActivity extends Activity {
     }
 
     private String shortName(String backend) {
-        if (NotesBackend.BACKEND_XIAOMI.equals(backend)) return "小米笔记待办";
-        if (NotesBackend.BACKEND_HONOR_TODO.equals(backend)) return "日历待办";
-        if (NotesBackend.BACKEND_COLOROS_NOTE.equals(backend)) return "便签";
-        return "日历待办";
+        return "小米笔记待办";
     }
 
     /**
@@ -3489,12 +3445,6 @@ public class LauncherActivity extends Activity {
         addSetupAction(content, R.drawable.ic_flask, "测试识别与写入",
                 "打开链路测试验证短信 → 识别 → 写入",
                 this::precheckThenOpenChainTest);
-        if (NotesBackend.BACKEND_HONOR_TODO.equals(NotesBackend.detect(this))) {
-            addSetupDivider(content);
-            addSetupAction(content, R.drawable.ic_notebook, "日历权限",
-                    "荣耀日历待办需要日历访问权限",
-                    () -> Honor.requestCalendarPermission(this, 1002));
-        }
         scroll.addView(content);
         UiKit.dialog(this, P, R.drawable.ic_rocket, "开始配置",
                 null, scroll, 24,

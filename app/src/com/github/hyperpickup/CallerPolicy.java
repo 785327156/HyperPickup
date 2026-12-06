@@ -31,15 +31,11 @@ final class CallerPolicy {
 
     /**
      * 允许上报短信/通知事件的包名。
-     * 不同 ROM 的短信/电话实现包名不同，这里覆盖 AOSP、MIUI/HyperOS、ColorOS。
+     * 覆盖 AOSP 与 MIUI／HyperOS 的短信实现。
      */
     private static final Set<String> TRUSTED_SMS_PACKAGES = new HashSet<>(Arrays.asList(
             "com.android.mms",
             "com.miui.mms",
-            "com.oplus.mms",
-            "com.coloros.mms",
-            "com.hihonor.mms",      // v4.1.0：荣耀「信息」（独立后的包名）
-            "com.huawei.mms",       // 同源 EMUI 机型，一并放行
             "com.android.phone",
             "com.android.providers.telephony"
     ));

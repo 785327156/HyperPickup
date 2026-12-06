@@ -19,7 +19,7 @@ import java.util.Set;
 /**
  * 待办写入器（P2）：在模块自身进程运行。
  * 流程：提取取件码 → 去重（本地指纹 On）→ su sqlite3 直写目标库（堆栈置顶）→ 日志
- * v2.7.0：目标库由 NotesBackend 决定（小米笔记 todo.db / ColorOS 日历 tasks.db / ColorOS 便签
+ * v2.7.0：目标库由 NotesBackend 决定（小米笔记 todo.db todo 表）
  * nearme_note.db），置顶与完成算法随后端自动切换（多 ROM 支持）。
  */
 public class TodoWriter {
@@ -202,7 +202,7 @@ public class TodoWriter {
                 ok = true;
                 Log.i(TAG, "TODO SKIP (no todo target): " + code);
             } else {
-                // 多目标：ColorOS 上可能同时勾了「日历待办」和「便签」，
+                // 多目标：可能同时勾了多个落点，
                 // 两个库各写一次；任何一个失败都算这次写入不完全成功。
                 ok = true;
                 for (String target : todoTargets) {
@@ -257,18 +257,13 @@ public class TodoWriter {
      * 「取件记录里有、待办里没有」（真机反馈 2026-11-10）。
      *
      * <p>这里只在命中指纹时多问一句，代价出现在重复短信上（一天一两条），
-     * 正常新取件码完全不经过这条路径。荣耀侧走 Provider 查询（不需要 su），
-     * 其他 ROM 回落到原来那条只读 count 探针。
+     * 正常新取件码完全不经过这条路径，这里用一条只读 count 探针确认待办还在。
      */
     private static boolean activeTodoExists(Context ctx, java.util.List<String> targets, String code) {
         for (String t : targets) {
             try {
-                if (NotesBackend.BACKEND_HONOR_TODO.equals(t)) {
-                    if (HonorWriter.existsAlive(ctx, t, code)) return true;
-                } else {
-                    String out = runSqlForOutput(ctx, t, NotesBackend.existsSqlOf(t, code));
-                    if (out != null && out.trim().matches("\\d+") && !out.trim().equals("0")) return true;
-                }
+                String out = runSqlForOutput(ctx, t, NotesBackend.existsSqlOf(t, code));
+                if (out != null && out.trim().matches("\\d+") && !out.trim().equals("0")) return true;
             } catch (Throwable e) {
                 Log.w(TAG, "activeTodoExists(" + t + ") failed: " + e);
             }
@@ -287,11 +282,6 @@ public class TodoWriter {
                                            String code, String source, String place) {
         for (String t : targets) {
             try {
-                if (NotesBackend.BACKEND_HONOR_TODO.equals(t)) {
-                    // 荣耀走 Provider：HonorWriter 按实际表结构现场拼，不用这里的通用 SQL
-                    HonorWriter.fillBlank(ctx, t, code, source, place);
-                    continue;
-                }
                 String old = runSqlForOutput(ctx, t, NotesBackend.selectContentSqlOf(t, code));
                 if (old == null || old.trim().isEmpty()) continue;
                 // sqlite3 输出可能有多行，只取第一行（SQL 已 LIMIT 1）
@@ -378,7 +368,7 @@ public class TodoWriter {
      * 统一 SQL 执行器（指定后端）。
      *
      * <p>v4.0.3：写入目标改成多选之后，同一段 SQL 要对多个库各跑一次
-     * （小米只有一个库；ColorOS 可以有日历待办 + 便签两个），
+     * （本分支只有一个库），
      * 所以「用哪个库」必须由调用方显式传进来，不能再在内部读全局状态。
      */
     public static String runSqlForOutput(Context ctx, String backend, String sql) {
@@ -388,7 +378,7 @@ public class TodoWriter {
     /**
      * 统一 SQL 执行器（指定后端 + 指定库文件）。
      *
-     * <p>v4.1.0：荣耀侧有多个候选库（{@code task.db} / {@code calendar.db}），
+     * <p>v4.1.0：历史上非小米后端有多个候选库，
      * 同一个后端要对不同文件各跑一次探测，所以库路径必须能单独传进来。
      */
     public static String runSqlForPath(Context ctx, String backend, String dbPath, String sql) {
@@ -497,7 +487,7 @@ public class TodoWriter {
         return PickupExtractor.extractPlace(sender, body);
     }
 
-    /** 笔记标题（ColorOS rich_notes 的 summary_title 展示用）：取内容首个「｜」前的短句 */
+    /** 笔记标题（小米 todo 的标题展示用）：取内容首个「｜」前的短句 */
     public static String buildTitle(String code, String content) {
         if (content == null) return code;
         int cut = content.indexOf('｜');
@@ -569,14 +559,10 @@ public class TodoWriter {
 
     /**
      * 直写待办库：内容转义后写入模块私有 SQL 文件，su -M sqlite3 执行。
-     * v2.7.0：目标库与置顶算法由 NotesBackend 决定
-     * （小米 todo 堆栈置顶 / ColorOS Tasks 直插 / ColorOS rich_notes top_time 置顶）
+     * v2.7.0：目标库与置顶算法由 NotesBackend 决定（小米 todo 堆栈置顶）
      */
     private static synchronized boolean writeTodo(Context ctx, String content, String title) {
         String backend = NotesBackend.detect(ctx);
-        if (NotesBackend.BACKEND_HONOR_TODO.equals(backend)) {
-            return HonorWriter.write(ctx, backend, content, title);
-        }
         String sql = ".timeout 5000\n" + NotesBackend.insertSql(ctx, content, title);
         return runSql(ctx, sql) == 0;
     }
@@ -584,7 +570,7 @@ public class TodoWriter {
     /**
      * 在所有勾选的待办目标里把某条标记为已取（v4.0.3）。
      *
-     * <p>多选之后不能只改一个库：用户勾了两个（ColorOS 日历 + 便签），
+     * <p>多选之后不能只改一个库：用户勾了多个落点，
      * 只把日历标完成、便签还留着，会留下一条永远清不掉的旧待办。
      *
      * @return 成功写入的目标数；0 表示没有待办目标或全部失败
@@ -594,11 +580,6 @@ public class TodoWriter {
         int ok = 0;
         for (String t : targets) {
             try {
-                // v4.1.0：荣耀后端的 SQL 要按实际表结构现场拼，不能取静态模板
-                if (NotesBackend.BACKEND_HONOR_TODO.equals(t)) {
-                    if (HonorWriter.markDone(ctx, t, code)) ok++;
-                    continue;
-                }
                 if (runSql(ctx, t, NotesBackend.markDoneSqlOf(t, code)) == 0) ok++;
             } catch (Throwable e) {
                 Log.w(TAG, "markDone(" + t + ") failed: " + e);
@@ -615,13 +596,6 @@ public class TodoWriter {
      */
     private static synchronized boolean writeTodoFor(Context ctx, String backend,
                                                      String content, String title) {
-        // v4.1.0：荣耀侧先走 CalendarProvider、失败再按表结构直写，逻辑在 HonorWriter 里
-        if (NotesBackend.BACKEND_HONOR_TODO.equals(backend)) {
-            boolean ok = HonorWriter.write(ctx, backend, content, title);
-            if (ok) lastWriteDiag = "OK（荣耀）" + HonorWriter.getLastDiag();
-            else lastWriteDiag = "荣耀写入失败：" + HonorWriter.getLastDiag();
-            return ok;
-        }
         String sql = ".timeout 5000\n" + NotesBackend.insertSqlOf(backend, content, title);
         return runSql(ctx, backend, sql) == 0;
     }

@@ -126,7 +126,7 @@ public class NotiHook {
             // 参数形态：enqueueNotificationInternal(String pkg, String opPkg, int uid, ...)
             //
             // v4.0.2 第八轮（来自 PR #14）：原来要求 args.length >= 10。
-            // 新系统（Android 16/17、ColorOS 17）改过参数个数，这个硬门槛会让整条
+            // 新系统（Android 16/17）改过参数个数，这个硬门槛会让整条
             // 通知通道<b>静默失效</b>——日志里一个字都没有，表现为「通知取件突然全收不到」。
             // 改成只校验首参是包名字符串；真正的类型判断交给 findNotification，
             // 找不到 Notification 就直接返回，不会误处理别的调用。

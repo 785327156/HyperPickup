@@ -66,11 +66,9 @@ public class Repair {
         return need.toArray(new String[0]);
     }
 
-    /** 各 ROM 的短信 App 包名，按优先级；返回本机真正装着的那个 */
+    /** 本机短信 App 包名，按优先级；返回本机真正装着的那个 */
     private static String smsAppPackage(Context ctx) {
-        String[] cands = Honor.isHonor()
-                ? new String[]{Honor.PKG_MMS, "com.android.mms", "com.coloros.mms", "com.oplus.mms"}
-                : new String[]{"com.android.mms", "com.coloros.mms", "com.oplus.mms", Honor.PKG_MMS};
+        String[] cands = new String[]{"com.android.mms", "com.miui.mms"};
         for (String p : cands) {
             if (isInstalled(ctx, p)) return p;
         }

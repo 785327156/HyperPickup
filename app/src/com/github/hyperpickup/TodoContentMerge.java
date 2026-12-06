@@ -41,7 +41,7 @@ final class TodoContentMerge {
      */
     static Result fill(String oldContent, String code, String newSource, String newPlace) {
         if (oldContent == null || code == null) return new Result(false, null);
-        // 已取件/已完成的待办一律不动——ColorOS 便签就是在正文尾部追加「（已取件）」，
+        // 已取件/已完成的待办一律不动——正文尾部已追加「（已取件）」的不再重复改，
         // 不能因为有空缺就把已完成的记录改回去
         if (oldContent.contains("已取件")) return new Result(false, null);
         List<String> parts = Arrays.asList(oldContent.split(SEP, -1));

@@ -5,26 +5,14 @@
     <!-- 网络权限用于自动/手动更新检查，以及用户主动配置并确认的 AI 漏抓分析请求。 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- v4.2.1：取件提醒已移除，随之撤销 RECEIVE_BOOT_COMPLETED 与 SCHEDULE_EXACT_ALARM 两个权限 -->
-    <!--
-      v4.1.0：荣耀（MagicOS）侧写待办走 CalendarProvider，需要日历读写权限。
-      授予后整条写入链路不碰 root；未授予则回落 su sqlite3 直写，
-      所以这两个权限是「少一次 su」的优化，不是硬前提。
-    -->
-    <uses-permission android:name="android.permission.READ_CALENDAR" />
-    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
 
-    <!-- v2.7.0：包可见性声明（Android 11+），保证后端探测能准确找到各 ROM 的目标 App -->
+    <!-- v2.7.0：包可见性声明（Android 11+），保证后端探测能准确找到小米笔记 -->
     <queries>
-        <package android:name="com.coloros.note" />
         <package android:name="com.miui.notes" />
         <!-- v4.2.1：长按图标的「添加小部件」快捷方式要判断桌面有没有小部件列表页 -->
         <package android:name="com.miui.home" />
         <!-- v4.2.1：引导里要直达 MIUI 的「应用权限」页（其它权限 → 桌面快捷方式） -->
         <package android:name="com.miui.securitycenter" />
-        <!-- v4.1.0：荣耀侧的目标 App（日历待办写入、信息抓取、备忘录诊断） -->
-        <package android:name="com.hihonor.calendar" />
-        <package android:name="com.hihonor.mms" />
-        <package android:name="com.hihonor.notepad" />
 
         <!--
           v4.4：允许看到「有桌面入口」的应用。

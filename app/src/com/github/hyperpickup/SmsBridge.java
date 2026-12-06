@@ -322,7 +322,7 @@ public class SmsBridge {
             XposedEntry.log("EVENT provider dispatch err: " + t);
         }
 
-        // v2.7.0：模块 App 转发失败（被 ColorOS 冻结 / 进程不可唤醒）→ 本进程内 su 直写兜底
+        // v2.7.0：模块 App 转发失败（被冻结 / 进程不可唤醒）→ 本进程内 su 直写兜底
         //（默认关闭；需在设置页开启并给系统进程授权 root，见 SystemDirectWriter）
         SystemDirectWriter.fallback(ctx, sender, body);
     }

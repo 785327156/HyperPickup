@@ -346,10 +346,7 @@ public class WidgetA11yService extends AccessibilityService {
     }
 
     private static boolean isLauncher(String pkg) {
-        for (String p : new String[]{
-                "com.miui.home", "com.hihonor.home", "com.android.launcher3",
-                "com.google.android.apps.nexuslauncher", "com.coloros.launcher",
-                "com.oppo.launcher", "com.bbk.launcher2", "com.sec.android.app.launcher"}) {
+        for (String p : new String[]{"com.miui.home"}) {
             if (p.equals(pkg)) return true;
         }
         return false;

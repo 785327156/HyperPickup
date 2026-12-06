@@ -56,7 +56,7 @@ public class ProcessSync {
         /**
          * v3.1.0：写入目标后端。
          * 此前漏了这个字段，冻结兜底通道只能用 NotesBackend.propsBackend() 按 ROM 属性猜后端——
-         * 用户手动把写入目标改成与 ROM 推断不同的那个（如 ColorOS 上选「ColorOS 便签」）时，
+         * 用户手动把写入目标改成与 ROM 推断不同的那个时，
          * 主通道写 nearme_note.db、兜底通道却写 tasks.db，数据分裂在两个 App 里。
          * 空 = 让兜底通道按原逻辑推断。
          */
@@ -64,7 +64,7 @@ public class ProcessSync {
         /**
          * v4.0.3：多选之后的待办目标，逗号分隔（可能 0~2 个）。
          *
-         * <p>为什么不能只留 {@link #backend}：ColorOS 上用户可以同时勾「日历待办」
+         * <p>为什么不能只留 {@link #backend}：用户可能同时勾多个落点
          * 和「便签笔记」，兜底通道只写一个就会漏掉另一个。
          * 空串 = 没有任何待办目标（详见 {@link #noTodo}）。
          */

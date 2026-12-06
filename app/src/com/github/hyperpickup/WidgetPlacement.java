@@ -66,16 +66,9 @@ public final class WidgetPlacement {
     /** 网格最多占屏幕高度的多少（剩下的是 dock 与导航栏）；防止格子算得过高压出屏幕 */
     private static final float WS_MAX_RATIO = 0.86f;
 
-    /** 常见的桌面包名。命中一个就够了，全部找不到才放弃。 */
+    /** 桌面进程包名（只服务 HyperOS／MIUI）。 */
     private static final String[] LAUNCHER_PKGS = {
-            "com.miui.home",                        // 小米 / HyperOS
-            "com.hihonor.home",                     // 荣耀
-            "com.android.launcher3",                // AOSP
-            "com.google.android.apps.nexuslauncher",// Pixel
-            "com.coloros.launcher",                 // ColorOS
-            "com.oppo.launcher",
-            "com.bbk.launcher2",                    // vivo
-            "com.sec.android.app.launcher"          // 三星
+            "com.miui.home"
     };
 
     /** 相对屏幕的比例，0~1 */

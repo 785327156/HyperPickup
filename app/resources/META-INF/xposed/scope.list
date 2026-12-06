@@ -5,11 +5,10 @@
 # com.miui.personalassistant 用于负一屏组件接入（玻璃工坊 → 部署到负一屏）：
 #   HyperOS 4 起负一屏用标准 AppWidgetHost 承载组件，Hook 负责把本应用
 #   注入组件库清单并放行 Provider 校验；跨版本由 PaCompat 特征定位适配。
-# 不含小米笔记 / ColorOS 便签：写待办走 root 直写它们的库，模块从不 Hook 这两个 App。
+# 不含小米笔记：写待办走 root 直写它的库，模块从不 Hook 这个 App。
 system
 com.android.phone
 com.miui.home
 com.miui.personalassistant
 com.android.mms
-com.hihonor.mms
 com.android.providers.telephony
