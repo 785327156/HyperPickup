@@ -1,5 +1,11 @@
 # 更新日志（Changelog）
 
+## 0.8.2 — 2026-12-07 — 仅保留小米路径、负一屏版本判定修复
+- 移除 HyperOS／MIUI 以外的系统适配：删除 Honor/HonorSql/HonorWriter、ColorOs/ModernColorOsProviderWake、ArchiveClassProbe，NotesBackend 只保留 xiaomi 后端，相关分支、权限与作用域一并清理。
+- 负一屏版本判定修复：PA 进程 Application 尚未创建时，直读其 base.apk 的 AndroidManifest.xml 取版本，日志恢复 `[实测基线]` 判定。
+- 规则页去掉重复的「规则库」入口，规则检查与长按强更只保留「设置 → 工具 → 规则库」。
+
+
 ## 0.8.1 — 2026-12-05 — 负一屏适配与诊断改进
 - 已实测基线同时核对机型、ROM 与智能助手版本，避免跨机型误标；HyperOS 3/4 其他设备继续采用通用适配。
 - 日志包对空日志给出准确边界，不再把采集不到日志等同于用户未打开负一屏。

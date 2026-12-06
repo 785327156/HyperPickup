@@ -1537,22 +1537,20 @@ public class LauncherActivity extends Activity {
         // 旧版「不需要在这里添加任何东西」与下方入口自相矛盾，已删除。
         TextView advNote = UiKit.text(this,
                 "官方规则已覆盖菜鸟、京东、顺丰、丰巢、驿收发等主流驿站，通常不用改。\n\n"
-                        + "收到取件短信却没认出来：先在下方「规则库」更新一次；仍然认不出，"
-                        + "再为那个驿站写一条规则，或用「AI 补漏识别」分析一条漏抓短信、生成草稿。",
+                        + "收到取件短信却没认出来：先到「设置 → 工具 → 规则库」更新一次；仍然认不出，"
+                        + "再为那个驿站写一条规则，或用下面的「AI 补漏识别」分析一条漏抓短信、生成草稿。",
                 12.5f, UiKit.INK3);
         advNote.setLineSpacing(dp(3), 1.15f);
         advNote.setBackground(UiKit.bg(P.cardSoft, this, 14));
         advNote.setPadding(dp(15), dp(13), dp(15), dp(13));
         box.addView(advNote, UiKit.cardLp(this, 12));
 
-        // ---------- 2) 规则库 + AI 补漏两个行动入口 ----------
+        // ---------- 0.8.2：规则库入口只保留「设置 → 工具」一处 ----------
+        // 规则页原先也放了一行「规则库」，与设置页重复；且规则页没有徽标控件，
+        // 点击后 checkRulesManually 无处显示「检查中/已是最新」，表现为点了没反应。
+        // 这里只留 AI 补漏识别，规则库的检查与长按强更统一走设置页。
         box.addView(UiKit.groupLabel(this, P, "漏识别时"));
         LinearLayout fixCard = UiKit.card(this, P);
-        LinearLayout ruleRow = toolRow(R.drawable.ic_rules,
-                "规则库 v" + PickupExtractor.getActiveRulesVersion(),
-                "认不出时先更新官方规则 · 点击检查", v -> checkRulesManually());
-        fixCard.addView(ruleRow);
-        fixCard.addView(UiKit.divider(this, P));
         fixCard.addView(toolRow(R.drawable.ic_notebook, "AI 补漏识别",
                 aiRuleAssistantSub(), v -> showAiSettingsDialog()));
         box.addView(fixCard, UiKit.cardLp(this, 0f));
