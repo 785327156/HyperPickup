@@ -55,12 +55,29 @@ final class ModernNegativeScreenHook {
 
     /** Modern API 102 entry point. Runs once the PA classloader is ready. */
     static void installModern(final ModernHookRuntime runtime, final ClassLoader cl) {
+        installModern(runtime, cl, null);
+    }
+
+    /**
+     * @param apkPath PA 进程自己的 base.apk 路径（ApplicationInfo.sourceDir）。
+     *                onPackageReady 阶段 Application 尚未创建，拿不到 PackageManager，
+     *                版本号只能直接解析 APK 的 AndroidManifest.xml。
+     */
+    static void installModern(final ModernHookRuntime runtime, final ClassLoader cl,
+                              final String apkPath) {
         PaCompat.setRuntime(runtime);
         final Context ctx = ctxForVersion();
+        // Context 可能为 null（Application 还没建）：此时直接用 apkPath 解析版本。
+        ApkVersion.Info apk = (ctx == null && apkPath != null)
+                ? ApkVersion.parse(apkPath) : null;
+        String paVer = apk != null && apk.ok() ? apk.versionName : WidgetPin.paVersionName(ctx);
+        long paCode = apk != null && apk.ok() ? apk.versionCode : WidgetPin.paVersionCode(ctx);
+        boolean paTested = WidgetPin.PA_TESTED_VERSION_NAME.equals(paVer)
+                && WidgetPin.PA_TESTED_VERSION_CODE == paCode;
         runtime.log(Log.INFO, TAG, "install start, PA=" + WidgetPin.PA_PACKAGE
-                + " v=" + WidgetPin.paVersionName(ctx)
-                + " (code=" + WidgetPin.paVersionCode(ctx) + ")"
-                + (WidgetPin.paVersionTested(ctx) ? " [实测基线]" : " [未实测，通用适配]"));
+                + " v=" + paVer + " (code=" + paCode + ")"
+                + (paTested ? " [实测基线]" : " [未实测，通用适配]")
+                + (ctx == null ? " [无Context·APK直读]" : ""));
         try { installAppListHookModern(runtime, cl); }
         catch (Throwable t) { runtime.log(Log.ERROR, TAG, "modern app-list hook setup failed", t); }
         try { installDetailHookModern(runtime, cl); }
@@ -430,9 +447,24 @@ final class ModernNegativeScreenHook {
     }
 
     private static Context ctxForVersion() {
+        Context c = appCtxVia("currentApplication");
+        if (c != null) return c;
+        // applicationReady 之前 currentApplication() 返回 null，改走 currentActivityThread().getApplication()
         try {
             Class<?> thread = Class.forName("android.app.ActivityThread");
-            Object app = ModernHookRuntime.callStaticMethod(thread, "currentApplication");
+            Object cur = ModernHookRuntime.callStaticMethod(thread, "currentActivityThread");
+            if (cur != null) {
+                Object app = ModernHookRuntime.callMethod(cur, "getApplication");
+                if (app instanceof Context) return (Context) app;
+            }
+        } catch (Throwable ignored) { }
+        return null;
+    }
+
+    private static Context appCtxVia(String staticMethod) {
+        try {
+            Class<?> thread = Class.forName("android.app.ActivityThread");
+            Object app = ModernHookRuntime.callStaticMethod(thread, staticMethod);
             return app instanceof Context ? (Context) app : null;
         } catch (Throwable ignored) { return null; }
     }

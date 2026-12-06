@@ -49,7 +49,8 @@ public final class ModernXposedEntry extends XposedModule {
                 return;
             }
             if ("com.miui.personalassistant".equals(pkg)) {
-                ModernNegativeScreenHook.installModern(runtime, loader);
+                ModernNegativeScreenHook.installModern(runtime, loader,
+                        info == null ? null : info.sourceDir);
             } else if ("com.android.mms".equals(pkg)) {
                 XposedEntry.hookMmsAppModern(runtime, loader);
             } else if ("com.android.providers.telephony".equals(pkg)) {

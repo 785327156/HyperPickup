@@ -103,6 +103,9 @@ public final class WidgetPin {
 
     static final String PA_PACKAGE = "com.miui.personalassistant";
 
+    /** 无 Context 场景（Hook 侧）最近一次读到的 PA 包信息，进程内缓存。 */
+    private static volatile android.content.pm.PackageInfo cachedPaInfo;
+
     /**
      * 负一屏（小米智能助手）实测适配的版本基线。
      *
@@ -119,26 +122,122 @@ public final class WidgetPin {
 
     /** 已安装的负一屏版本名；未安装返回 null。 */
     public static String paVersionName(Context context) {
-        if (context == null) return null;
-        try {
-            return context.getPackageManager()
-                    .getPackageInfo(PA_PACKAGE, 0).versionName;
-        } catch (Throwable ignored) {
-            return null;
-        }
+        android.content.pm.PackageInfo pi = paPackageInfo(context);
+        return pi == null ? null : pi.versionName;
     }
 
     /** 已安装的负一屏 versionCode；未安装返回 0。 */
     public static long paVersionCode(Context context) {
-        if (context == null) return 0L;
-        try {
-            android.content.pm.PackageInfo pi =
-                    context.getPackageManager().getPackageInfo(PA_PACKAGE, 0);
-            return android.os.Build.VERSION.SDK_INT >= 28
-                    ? pi.getLongVersionCode() : (long) pi.versionCode;
-        } catch (Throwable ignored) {
-            return 0L;
+        android.content.pm.PackageInfo pi = paPackageInfo(context);
+        if (pi == null) return 0L;
+        return android.os.Build.VERSION.SDK_INT >= 28
+                ? pi.getLongVersionCode() : (long) pi.versionCode;
+    }
+
+    /**
+     * 取负一屏的 PackageInfo（0.8.1 修复版本探测读到 null 的问题）。
+     *
+     * <p><b>为什么 getPackageInfo 不够</b>：HyperOS 4 上 com.miui.personalassistant 同时存在
+     * 两条包记录——{@code /product/priv-app/MIUIPersonalAssistantPhoneOS4}（出厂
+     * 25.40.37.10-10082009）与 {@code /data/app/…}（应用商店更新 25.41.91.00-11202016）。
+     * {@code getPackageInfo(pkg, 0)} 返回的是「最先命中」的那条，本机实测拿到 null/空版本，
+     * 于是日志打出 {@code v=null (code=0) [未实测，通用适配]}，基线判定失效。
+     *
+     * <p>改为全量扫描已安装包（GET_META_DATA 让 PackageParser 完整解析 versionName），
+     * 按包名过滤后取 versionCode 最大的一条——正是系统当前实际加载的那个版本。
+     */
+    private static android.content.pm.PackageInfo paPackageInfo(Context context) {
+        if (context == null) {
+            // Hook 侧（system_server / PA 进程内）拿不到 Application Context 时，
+            // 仍要能读版本：回落 ActivityThread.currentApplication()，再回落静态缓存。
+            context = appContextFallback();
+            if (context == null) return cachedPaInfo;
         }
+        android.content.pm.PackageManager pm = context.getPackageManager();
+        android.content.pm.PackageInfo best = null;
+        try {
+            java.util.List<android.content.pm.PackageInfo> all = pm.getInstalledPackages(
+                    android.content.pm.PackageManager.GET_META_DATA);
+            for (android.content.pm.PackageInfo pi : all) {
+                if (pi == null || !PA_PACKAGE.equals(pi.packageName)) continue;
+                // 同一包名可能有多条记录（出厂 /product 版 + 商店更新 /data 版），
+                // 只认 codePath 在 /data/app 下的那条——那才是系统当前实际加载的版本。
+                boolean updated = pi.applicationInfo != null
+                        && pi.applicationInfo.sourceDir != null
+                        && pi.applicationInfo.sourceDir.startsWith("/data/app");
+                if (best == null) { best = pi; continue; }
+                if (updated && !(best.applicationInfo != null
+                        && best.applicationInfo.sourceDir != null
+                        && best.applicationInfo.sourceDir.startsWith("/data/app"))) {
+                    best = pi;
+                } else if (updated == isUpdatedApk(best) && versionCodeOf(pi) > versionCodeOf(best)) {
+                    best = pi;
+                }
+            }
+        } catch (Throwable ignored) {
+            best = null;
+        }
+        if (best == null) {
+            try {
+                best = pm.getPackageInfo(PA_PACKAGE, android.content.pm.PackageManager.GET_META_DATA);
+            } catch (Throwable ignored) {
+                best = null;
+            }
+        }
+        if (best != null && best.versionName != null) cachedPaInfo = best;
+        return best == null ? cachedPaInfo : best;
+    }
+
+    private static boolean isUpdatedApk(android.content.pm.PackageInfo pi) {
+        return pi.applicationInfo != null && pi.applicationInfo.sourceDir != null
+                && pi.applicationInfo.sourceDir.startsWith("/data/app");
+    }
+
+    /** 诊断用：一次把 PA 包探测的中间结果打平，便于定位读不到版本的原因。 */
+    static String paVersionProbe(Context context) {
+        StringBuilder sb = new StringBuilder("probe[");
+        sb.append("ctx=").append(context == null ? "null" : "ok");
+        Context c = context != null ? context : appContextFallback();
+        if (c == null) return sb.append(" noAppCtx]").toString();
+        try {
+            android.content.pm.PackageManager pm = c.getPackageManager();
+            int hits = 0;
+            for (android.content.pm.PackageInfo pi : pm.getInstalledPackages(0)) {
+                if (pi == null || !PA_PACKAGE.equals(pi.packageName)) continue;
+                if (hits++ > 0) sb.append(" | ");
+                sb.append("vn=").append(pi.versionName)
+                        .append(",vc=").append(versionCodeOf(pi))
+                        .append(",src=").append(pi.applicationInfo == null ? "?"
+                                : String.valueOf(pi.applicationInfo.sourceDir));
+            }
+            if (hits == 0) sb.append("scan=0");
+            sb.append(",hits=").append(hits);
+        } catch (Throwable t) {
+            sb.append("scanErr=").append(t.getClass().getSimpleName());
+        }
+        return sb.append("]").toString();
+    }
+
+    /** Hook 侧兜底：当前进程的 Application（ActivityThread.currentApplication）。 */
+    private static Context appContextFallback() {
+        try {
+            Class<?> thread = Class.forName("android.app.ActivityThread");
+            Object app = thread.getMethod("currentApplication").invoke(null);
+            if (app instanceof Context) return (Context) app;
+        } catch (Throwable ignored) { }
+        try {
+            Class<?> at = Class.forName("android.app.ActivityThread");
+            Object cur = at.getMethod("currentActivityThread").invoke(null);
+            Object app = cur == null ? null
+                    : at.getMethod("getApplication").invoke(cur);
+            if (app instanceof Context) return (Context) app;
+        } catch (Throwable ignored) { }
+        return null;
+    }
+
+    private static long versionCodeOf(android.content.pm.PackageInfo pi) {
+        return android.os.Build.VERSION.SDK_INT >= 28
+                ? pi.getLongVersionCode() : (long) pi.versionCode;
     }
 
     /**
