@@ -239,3 +239,10 @@
 ### 0.8.6 环境备注（换机器/重建时必看）
 - `compileSdk` 已升 37；本机 SDK 只有 `platforms/android-37.2`，已复制出 `android-37` 并改 `source.properties` 的 `AndroidVersion.ApiLevel=37`、`package.xml` 的 `platforms;android-37.2 → platforms;android-37`。
 - `/tmp/aapt2` 是坏掉的 qemu 包装脚本，构建改用 `/root/.gradle/caches/9.9.2/transforms/3f5957af124b5c80cc57dccc7159f8e3/transformed/aapt2-9.5.2-16666295-linux_arm64/aapt2`。
+### 2026-12-07 补发 0.8.1–0.8.6 的 tag 与 Release
+- 提交 `8ed0d0f`：0.8.6 代码 + ReleaseNotes 同步（`CURRENT_CODE=560` / `V0.8.6`，五条要点覆盖 0.8.2–0.8.6）+ `tools/probe_scope_channel.py`，已推 main。
+- 提交 `4a38419`：`tools/make_releases_08x.py`，已推 main（第二次 `git push` 成功；第一次报 GnuTLS -110，重试即过）。
+- annotated tag：`v0.8.1→21d90ad`、`v0.8.2→1ac12fc`、`v0.8.3→d937d4b`、`v0.8.4→1d95a6f`、`v0.8.5→b036f2d`、`v0.8.6→8ed0d0f`，全部已推。
+- Release：6 个全部创建成功，`draft=false`，URL `https://github.com/785327156/HyperPickup/releases/tag/v0.8.x`。
+- 资产：仅 `v0.8.6` 上传 `HyperPickup_0.8.6_1207-libxposed-service_api28.apk`（8,290,638 B，digest `sha256:1ac83edc…`）。0.8.1–0.8.5 的实物 APK 本机已不在，未伪造。
+- 经验：GitHub API 查 `releases/tags/<tag>` 无记录时返回 404，脚本里不能把 404 当可重试错误，否则永远重试到超时。
