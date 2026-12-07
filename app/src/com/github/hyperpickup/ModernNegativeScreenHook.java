@@ -38,10 +38,42 @@ final class ModernNegativeScreenHook {
      */
     private static String previewUrlFor(int originStyle) {
         String name;
-        if (originStyle == 1) name = "widget_preview_2x2";
-        else if (originStyle == 4) name = "widget_preview_4x4";
-        else name = "widget_preview_4x2";
+        // 0.8.4：资源名带 v2 后缀，避开 PA 侧 Glide 的旧图缓存（URL 不变会继续用旧缓存）
+        if (originStyle == 1) name = "widget_preview_v4_2x2";
+        else if (originStyle == 4) name = "widget_preview_v4_4x4";
+        else name = "widget_preview_v4_4x2";
         return "android.resource://" + SELF + "/drawable/" + name;
+    }
+
+    /**
+     * 0.8.4：负一屏预览图不再拉伸。
+     *
+     * <p>PA 的 {@code PickerItemContainer.showPreviewImage(...)} 里有两次
+     * {@code setScaleType(FIT_XY)}（smali 实测，PA 25.41.91.00），FIT_XY 会把预览图
+     * 强行拉满控件——图片比例（4x2 = 2.184）与部分卡片（实测 359x188dp ≈ 1.91）不一致时就变形。
+     *
+     * <p>这里在方法返回后把 ImageView 的 scaleType 改成 FIT_CENTER：图片按原比例等比缩放、
+     * 完整可见，留白交给卡片背景，内容既不拉伸也不裁切。
+     */
+    private static void installPreviewScaleHookModern(ModernHookRuntime runtime, ClassLoader cl) {
+        Class<?> container = findClass(cl,
+                "com.miui.personalassistant.picker.business.detail.widget.PickerItemContainer");
+        if (container == null) {
+            log("preview scale hook skipped: PickerItemContainer not found");
+            return;
+        }
+        int hooked = runtime.hookAllMethods(container, "showPreviewImage", chain -> {
+            Object result = chain.proceed();
+            try {
+                Object image = ModernHookRuntime.getField(chain.getThisObject(), "mImageView");
+                if (image instanceof android.widget.ImageView) {
+                    ((android.widget.ImageView) image)
+                            .setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                }
+            } catch (Throwable ignored) { }
+            return result;
+        }).size();
+        log("preview scale hook installed modern=" + hooked);
     }
     private static final String APP_NAME = "HyperPickup";
 
@@ -88,6 +120,8 @@ final class ModernNegativeScreenHook {
         catch (Throwable t) { runtime.log(Log.ERROR, TAG, "modern process-compat setup failed", t); }
         try { installAddFlowDiagnosticsModern(runtime, cl); }
         catch (Throwable t) { runtime.log(Log.ERROR, TAG, "modern add-flow setup failed", t); }
+        try { installPreviewScaleHookModern(runtime, cl); }
+        catch (Throwable t) { runtime.log(Log.ERROR, TAG, "preview scale setup failed", t); }
         runtime.log(Log.INFO, TAG, "install done");
     }
 

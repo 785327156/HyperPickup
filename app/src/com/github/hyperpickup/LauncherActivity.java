@@ -226,6 +226,12 @@ public class LauncherActivity extends Activity {
 
         PickupExtractor.init(this);
         UpdateCenter.maybeCheck(this);
+        // 0.8.4：生成与实际小组件布局一致的预览图（负一屏用，幂等）。
+        // 结果落在 cacheDir，由开发期拷进 res/drawable-nodpi 成为静态资源。
+        new Thread(() -> {
+            try { WidgetPreviewExport.ensureGenerated(getApplicationContext()); }
+            catch (Throwable ignored) { }
+        }, "pickup-preview-export").start();
         // v4.0.2 第八轮：部署位置迁到应用私有目录后，升级上来的用户需要补齐文件。
         // 纯文件拷贝、不开线程池也不碰 root —— 打开 App 绝不会因此弹授权框。
         new Thread(() -> {
