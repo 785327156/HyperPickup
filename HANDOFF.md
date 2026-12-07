@@ -1,10 +1,12 @@
 # 项目交接
 
 更新时间：2026-12-07
-项目：`/workspace/work/Xiaomi-HyperOs-pickup-code-grabber`
+项目：`<项目根>`
+
+> 路径约定：文中 `<项目根>`、`<Android SDK>`、`<Gradle 缓存>`、`<JDK 21>`、`<设备临时目录>`、`<设备数据目录>`、`<导出目录>` 是本机真实路径的占位符，换机时按自己的环境替换即可。
 
 ## 当前状态（2026-12-07 更新；权威事实源仍是 `.todo.md`）
-- 已提交基线 `HEAD=1d95a6f`（feat 0.8.4），与 `origin/main` 同步；工作树干净（`.todo.md` / `HANDOFF.md` 被 `.gitignore` 忽略，只落本地）。
+- 已提交基线 `HEAD=15bf5a3`（docs 入库，含 feat 0.8.4），与 `origin/main` 同步；工作树干净；`.todo.md` / `HANDOFF.md` 现已纳入版本控制。
 - 已装机 `0.8.4 / 540`（lastUpdateTime 2026-12-07 08:39）；负一屏组件详情页预览已真机验证：真实卡片外观、三行取件码、中文正常、不拉伸不裁切。
 - 构建产物 `app/build/outputs/apk/debug/app-debug.apk`，8,073,751 字节，sha256 `b4b59bde72868006add2183610d7ea5c07fdf03ec9051e1135681eae3a15484b`。
 - 版本线：0.8.1(528) Modern Xposed API 102 全量迁移 + 无 Context 时直读 APK manifest 取负一屏版本；0.8.2(538) 删除荣耀/ColorOS/EMUI 等外系统适配、规则库入口去重；0.8.3(539) 规则库检查全程 Toast；0.8.4(540) 负一屏预览图改用真实布局渲染 + PA `FIT_XY`→`FIT_CENTER`。
@@ -34,29 +36,29 @@
 
 
 - **0.4.3 / 518（2026-12-05）**：修复 LSPosed「智能助理」无「推荐应用」标签。根因：模块是 legacy 格式，LSPosed 只认 Manifest `xposedscope`→`@array/xposed_scope`；`META-INF/xposed/scope.list` 仅在 modern 模块生效。已改为 API 102 modern 格式（新增 `META-INF/xposed/java_init.list` + `module.prop`），并在 arrays.xml 数组补入 `com.miui.personalassistant`。装机验证：标签已出现。
-- APK 产物 `/sdcard/Download/Eta/HyperPickup_0.4.3_1205-lsposed-api102_api28.apk`（7,142,597 字节，sha256 `b5382576…8f67`）；提交 `a5608fc` 已推 main，tag `v0.4.3` 已推；Release <https://github.com/785327156/HyperPickup/releases/tag/v0.4.3> 已建并上传 APK 资产。
+- APK 产物 `<导出目录>/HyperPickup_0.4.3_1205-lsposed-api102_api28.apk`（7,142,597 字节，sha256 `b5382576…8f67`）；提交 `a5608fc` 已推 main，tag `v0.4.3` 已推；Release <https://github.com/785327156/HyperPickup/releases/tag/v0.4.3> 已建并上传 APK 资产。
 
 ## 历史：4.4.0 已构建、已安装、虚拟屏已验
 
 - **0.4.1 / 516（2026-12-04）**：LSPosed 模块描述括号改为「小米笔记待办，自动识别」；构建装机读回 0.4.1/516；提交 `5df1994` 已推 main，未建 tag/Release。
 
-- **0.4.0 / 515（2026-12-04）极简首页 / MIUIX / 自动适配**：首页只放包裹记录，工具入口搬进设置；外观新增 MIUIX 原生主题；`DeviceProfile` 自动识别 Xiaomi 17 Ultra / 14 Ultra / 12 Pro 三档基线；日志包多路径兜底；PA 已保留在 LSPosed 推荐作用域并在应用内提示勾选。构建+装机+虚拟屏验证通过；产物 `/sdcard/Download/Eta/HyperPickup_0.4.0_1204-1410_api28.apk`（sha256 5c28e226…）。
+- **0.4.0 / 515（2026-12-04）极简首页 / MIUIX / 自动适配**：首页只放包裹记录，工具入口搬进设置；外观新增 MIUIX 原生主题；`DeviceProfile` 自动识别 Xiaomi 17 Ultra / 14 Ultra / 12 Pro 三档基线；日志包多路径兜底；PA 已保留在 LSPosed 推荐作用域并在应用内提示勾选。构建+装机+虚拟屏验证通过；产物 `<导出目录>/HyperPickup_0.4.0_1204-1410_api28.apk`（sha256 5c28e226…）。
 
 
 - **0.3.1 / 514（2026-12-04）规则校验重试**：`UpdateCenter.fetchMirrorsWithRetry()`——双镜像首次不一致隔 2 秒重拉一次再判定，仍不一致才拒绝；普通/强制两条路径都覆盖。起因是 jsDelivr 推送后短暂缓存旧 rules.json（4059B vs 4761B）。版本/CHANGELOG/ReleaseNotes 已同步，编译检查通过，提交 `cf79e95` 已推 main；未构建 APK / 未装机。
-- **0.3.0 / 513（2026-12-04）**：三状态（待取 / 超时未取 / 已取件，Room status 加 MISSED 不加列，超时惰性标记默认 3 天可调）+ 货架排序（驿站 → 排 → 层 → 号，通用解析 / 驿站记忆 / 长按驿站头自定义货架顺序）+ 全量文案直白化（123 处字面量）；新增 `ShelfOrder.java`。`git diff --check` + `assembleDebug` 通过；产物 `/sdcard/Download/Eta/HyperPickup_0.3.0_1204-1250_api28.apk`，sha256 `1aacd6d87997950d0074551055841ddc46d4574ee73d59ce05401773d47f4596`。已装机（读回 0.3.0/513）并虚拟屏回归：三状态往返、货架分组与顺序、自定义顺序弹窗、设置页入口均正常；合成记录已清理。自动超时计时触发、撤销/重试/歧义、小组件实际渲染未手测。
+- **0.3.0 / 513（2026-12-04）**：三状态（待取 / 超时未取 / 已取件，Room status 加 MISSED 不加列，超时惰性标记默认 3 天可调）+ 货架排序（驿站 → 排 → 层 → 号，通用解析 / 驿站记忆 / 长按驿站头自定义货架顺序）+ 全量文案直白化（123 处字面量）；新增 `ShelfOrder.java`。`git diff --check` + `assembleDebug` 通过；产物 `<导出目录>/HyperPickup_0.3.0_1204-1250_api28.apk`，sha256 `1aacd6d87997950d0074551055841ddc46d4574ee73d59ce05401773d47f4596`。已装机（读回 0.3.0/513）并虚拟屏回归：三状态往返、货架分组与顺序、自定义顺序弹窗、设置页入口均正常；合成记录已清理。自动超时计时触发、撤销/重试/歧义、小组件实际渲染未手测。
 - 已提交 `089fd5c`，`git push origin main` + tag `v0.3.0` 已推到 `785327156/HyperPickup`；Release <https://github.com/785327156/HyperPickup/releases/tag/v0.3.0> 已建，APK 资产 `HyperPickup_0.3.0_1204-1250_api28.apk`（7,137,782 字节）已上传。
 - 历史：4.4.0 已构建、已安装、虚拟屏已验
 - 版本 4.4.0 / versionCode 440，已写入 `version.properties`，`CHANGELOG.md` 已有 4.4.0 条目；构建 `git diff --check` 通过。
-- 构建命令（ARM64 必须带三个环境）：`JAVA_HOME=/usr/lib/jvm/java-21-openjdk-arm64 PATH=$JAVA_HOME/bin:$PATH ANDROID_HOME=/workspace/work/android-sdk ANDROID_SDK_ROOT=/workspace/work/android-sdk ./gradlew --no-daemon -Pandroid.aapt2FromMavenOverride=/tmp/aapt2 assembleDebug`。
-- 产物 `app/build/outputs/apk/debug/app-debug.apk`；导出 `/sdcard/Download/Eta/PickupCodeGrabber_4.4.0_20261204-1323_api28.apk`（sha256 `2c1e7cc43e4a081420b29a2a74aae7633e73ac56ee7c98df6c267af83d8f19d6`）。安装前先 `cp` 到 `/data/local/tmp` 再 `pm install -r`，否则 system_server 读不到 /sdcard。旧版备份 `.backup/pickupcode_before_440_20261204-132411.apk`。
+- 构建命令（ARM64 必须带三个环境）：`JAVA_HOME=<JDK 21> PATH=$JAVA_HOME/bin:$PATH ANDROID_HOME=<Android SDK> ANDROID_SDK_ROOT=<Android SDK> ./gradlew --no-daemon -Pandroid.aapt2FromMavenOverride=<aapt2 包装> assembleDebug`。
+- 产物 `app/build/outputs/apk/debug/app-debug.apk`；导出 `<导出目录>/PickupCodeGrabber_4.4.0_20261204-1323_api28.apk`（sha256 `2c1e7cc43e4a081420b29a2a74aae7633e73ac56ee7c98df6c267af83d8f19d6`）。安装前先 `cp` 到 `<设备临时目录>` 再 `pm install -r`，否则 system_server 读不到共享存储。旧版备份 `.backup/pickupcode_before_440_20261204-132411.apk`。
 - 设备读回 versionName=4.4.0 / versionCode=440，lastUpdateTime 2026-12-04 13:30。
 - 本轮修掉两个外观页缺陷：字号缺省被夹到 12（现缺省 -1，桌面回退旧 `WidgetPrefs.fontScale`、负一屏回退 1.0f）；预览文字色改为按玻璃底色亮度推导。
 - 虚拟屏实测：桌面 scope 字号 24→重置 17、负一屏 scope 字号 20；两端分别落 `pickup_widget_desktop.xml` / `pickup_widget_negative.xml`，重置只清当前 scope，互不影响。`dumpsys appwidget` 两 Provider 均已注册，桌面有实例。
 - 派生版已推到 `785327156/Xiaomi-HyperOs-pickup-code-grabber`（fork 自上游 O-kai）：提交 `012b301`（4.4.0 功能）、`2088466`（链接/署名/版本基线）；tag `v4.4.0` + Release 已建，APK 资产已上传；仓库 description/homepage 已改。
 - 应用内链接全指派生仓库；反馈入口统一 GitHub Issues；署名「帅气欧巴」。
 - 负一屏适配基线：`com.miui.personalassistant` 25.41.91.00-11202016 / versionCode 2541910（HyperOS 4.0.7.0.XPACNXM）；设置页显示当前安装版本并标「已适配 / 未实测」。
-- 最终 APK：`/sdcard/Download/Eta/PickupCodeGrabber_4.4.0_20261204-1352_api28.apk`，sha256 `9f74cade5a492cc1525ba3c7986eccbf36865988e92fdec58f6afd6f4999c21b`。
+- 最终 APK：`<导出目录>/PickupCodeGrabber_4.4.0_20261204-1352_api28.apk`，sha256 `9f74cade5a492cc1525ba3c7986eccbf36865988e92fdec58f6afd6f4999c21b`。
 - 4.7.0（负一屏适配日志一键打包）：新增 `NegativeScreenLogPack`（设置 → 桌面小组件 →「打包负一屏适配日志」），
   一键导出 PickupNegative/PICKUPDEBUG 日志 + 智能助手版本/机型，MIUI 实测落盘于 下载/文档/pickup_diag_*.txt；
   提交 `8e04184`，tag v4.7.0 + Release 已发（APK 资产已上传）。
@@ -67,7 +69,7 @@
   提交 `0fe6338`，tag v0.2.2 + Release（APK）已发；APK HyperPickup_0.2.2_1204-1144_api28.apk（512）。
 - **0.2.1 识别内核 v15 + 信任上游（2026-12-04）**：rules.json v14→v15 解除 CONFLICT 死锁；
   RuleIntegrity.TRUST_UPSTREAM=true（双镜像一致即同步，MIRROR_MISMATCH 仍拒绝）；
-  build.sh 无参构建落盘 /data/local/tmp；提交 a502f27，tag v0.2.1 + Release（APK）已发；
+  build.sh 无参构建落盘 <设备临时目录>；提交 a502f27，tag v0.2.1 + Release（APK）已发；
   APK HyperPickup_0.2.1_1204-1124_api28.apk（511）。
 - **0.2.0 玻璃预设 + 镜像切换（2026-12-04）**：玻璃工坊六套一键预设（冰川/云雾/琥珀/薄暮/曜石/松石）
   + 整页 ScrollView 修复遮挡；UpdateCenter 镜像与 Issue 链接切到 HyperPickup 新仓库名；
@@ -175,7 +177,7 @@
 ### 2026-12-05 构建与装机（0.6.2 / 524）
 - 构建成功；首次因 HIGHLIGHTS 数组缺 `};` 失败，补回后通过。
 - 版本 0.6.2 / 524，README/CHANGELOG/ReleaseNotes 同步。
-- APK 7,221,471 字节，sha256 `790306f9…820b`，导出 `/sdcard/Download/Eta/HyperPickup_0.6.2_1205-text-privacy_api28.apk`，已装机读回 0.6.2/524。
+- APK 7,221,471 字节，sha256 `790306f9…820b`，导出 `<导出目录>/HyperPickup_0.6.2_1205-text-privacy_api28.apk`，已装机读回 0.6.2/524。
 - 虚拟屏回归：版本轨迹 5 条、设置工具组、AI 配置弹窗、学习面板、漏抓记录副标题、用户协议新文案、简洁模式「设置 ›」直达闭环，全部通过。
 - 未做：真实 AI HTTPS 三态、Windows 全量脚本、Git 提交/tag/Release。
 
