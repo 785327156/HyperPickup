@@ -3023,13 +3023,17 @@ public class LauncherActivity extends Activity {
         long now = System.currentTimeMillis();
         long delta = now - lastRuleCheckMs;
         if (delta < RULE_CHECK_INTERVAL_MS) {
-            // 0.4.0：静默检查——不弹 Toast，徽标保持原状
+            // 0.8.2：节流不再静默——否则连点时界面毫无反应，看起来像“点不动”。
+            long left = Math.max(1L, (RULE_CHECK_INTERVAL_MS - delta + 999L) / 1000L);
+            Toast.makeText(this, "刚检查过，请 " + left + " 秒后再试", Toast.LENGTH_SHORT).show();
             return;
         }
         lastRuleCheckMs = now;
 
         final int before = PickupExtractor.getActiveRulesVersion();
         if (ruleBadgeView != null) ruleBadgeView.setText("检查中…");
+        Toast.makeText(this, force ? "正在强制同步云端规则…" : "正在检查规则库…",
+                Toast.LENGTH_SHORT).show();
 
         final Context appCtx = getApplicationContext();
         new Thread(() -> {
@@ -3040,6 +3044,8 @@ public class LauncherActivity extends Activity {
             } catch (Throwable t) {
                 runOnUiThread(() -> {
                     if (ruleBadgeView != null) ruleBadgeView.setText("检查失败");
+                    Toast.makeText(this, "规则检查失败，请检查网络后重试",
+                            Toast.LENGTH_SHORT).show();
                 });
                 return;
             }
@@ -3062,6 +3068,8 @@ public class LauncherActivity extends Activity {
                     msg = "网络不可用，请检查网络后重试";
                 }
                 if (ruleBadgeView != null) ruleBadgeView.setText(label);
+                // 0.8.2：结果统一 Toast 说清楚——只靠徽标时，非设置页触发等于没有反馈。
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
                 if (rr == 1 && after != before) rebuildUi();
             });
         }).start();

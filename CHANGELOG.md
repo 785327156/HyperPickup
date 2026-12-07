@@ -1,5 +1,9 @@
 # 更新日志（Changelog）
 
+## 0.8.3 — 2026-12-07 — 规则库检查反馈可见
+- 「设置 → 工具 → 规则库」检查全程可见：开始检查、已更新/已是最新/校验未过/网络不可用都有 Toast；8 秒节流命中时提示“请 N 秒后再试”，不再静默无反应。
+
+
 ## 0.8.2 — 2026-12-07 — 仅保留小米路径、负一屏版本判定修复
 - 移除 HyperOS／MIUI 以外的系统适配：删除 Honor/HonorSql/HonorWriter、ColorOs/ModernColorOsProviderWake、ArchiveClassProbe，NotesBackend 只保留 xiaomi 后端，相关分支、权限与作用域一并清理。
 - 负一屏版本判定修复：PA 进程 Application 尚未创建时，直读其 base.apk 的 AndroidManifest.xml 取版本，日志恢复 `[实测基线]` 判定。
