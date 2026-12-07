@@ -5,7 +5,46 @@
 
 > 路径约定：文中 `<项目根>`、`<Android SDK>`、`<Gradle 缓存>`、`<JDK 21>`、`<设备临时目录>`、`<设备数据目录>`、`<导出目录>` 是本机真实路径的占位符，换机时按自己的环境替换即可。
 
-## 当前状态（2026-12-07 更新；权威事实源仍是 `.todo.md`）
+## 当前状态（2026-12-07 20:26 更新；权威事实源仍是 `.todo.md`）
+- `HEAD=8fa45f1`（0.9.3 热重载），未推 origin。
+- **已装机** `HyperPickup_0.9.3_1207-1224_api28.apk`（lastUpdateTime 2026-12-07 20:24:08）。
+
+### 下一步（新会话从这里开始）
+**需要重启一次手机**（让带 `onHotReloading` 的新 Hook 进入 system_server），然后验证：
+1. 虚拟屏打开 HyperPickup → 短信页 → 关闭某个内置来源（如京东）
+2. 查日志应依次出现：
+   - `off pushed via remote prefs: [com.jingdong.app.mall]`
+   - `hotReload system 已提交 (pid=N, state=STALE)`
+   - `onHotReloading: 同意热重载`
+   - `onHotReloaded: 重载完成，重建配置`
+   - `noti whitelist rebuilt: pkgs=8 off=com.jingdong.app.mall`
+3. 若 `hotReload system 失败: status=...`，看 `msg` 与框架侧 `LSPosedContext` 日志定位
+4. 通过后：`git push origin main`、打 tag `v0.9.3`、发 Release（APK 资产）
+
+### 已验证的关键结论（不要再重复试错）
+- **文件通道不可行**：App(`untrusted_app_34`) 对 `/data/local/tmp`、`/data/misc/user/0`、
+  `/data/system`、`/data/adb` **写入全部 FAIL**；system_server 读 `shell_data_file` 亦 denied。
+  `chmod`/`chcon` 均无效（拦的是类型转换）。**别再往这条路上修**。
+- **Provider 通道不可行**：system_server 调 `ContentResolver.call()` 必抛
+  `SecurityException: Given calling package android does not match caller's uid`；
+  `ContentProviderClient` 4 参 call 同样被拦。
+- **RemotePreferences 冷启动读取准确**（实测 `off=[] extra=[null]` → `pkgs=9`），
+  但**无实时性**：`getString()` 只读 `mMap`，只在构造时赋值一次，
+  `getRemotePreferences()` 用 `computeIfAbsent` 返回同一陈旧对象。
+- **hotReloadModule 是唯一可行路**：首次报
+  `Class ... ModernXposedEntry refused to be hot reloaded, skipping`，
+  已实现 `onHotReloading` 返回 true 修复，**尚未验证通过**。
+
+### 设备侧注意事项
+- 19:27–19:52 发生 4 次完整开机，`dmesg`/`logcat` 无 system_server 被杀痕迹
+  （无 critical process、无 am_crash/am_anr、tombstones 为空）；
+  `boot.reason` 的 `shutdown,battery` 时间点电量在 40% 以上，**该字段本机不可信**。
+  已排除「我们 kill 进程导致重启」。测试期避免频繁重装。
+- 全部 UI 验证走虚拟屏（`launch_app display=virtual`），非必要不动主屏。
+- 构建：`sh build.sh`（已封装 JDK/SDK/aapt2）；静态校验需带 `GeneratedRules` + R 桩，
+  见 `.todo.md` 里的可复用命令。
+
+## 历史状态（0.8.4 / 540 起）
 - 已提交 `HEAD=59dca63`（0.9.3），已推 `origin/main`（`8408cd3..59dca63`）。
 - **0.9.3 已构建、已装机**：`versionName=0.9.3 / versionCode=603`，lastUpdateTime 2026-12-07 19:17:01。
 - APK：`app/build/outputs/apk/debug/app-debug.apk`，8,395,934 B，sha256 `579a52ec65c4c407fd015cf3edd82237232108b6296790b6178f52e2fbd816f6`；导出 `/sdcard/Download/Eta/HyperPickup_0.9.3_1207-1116_api28.apk`（同 hash）。
