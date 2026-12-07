@@ -28,6 +28,38 @@ public final class ModernXposedEntry extends XposedModule {
                 param.getApplicationInfo(), param.isFirstPackage());
     }
 
+    /**
+     * 0.9.3：允许框架热重载本模块。
+     *
+     * <p><b>为什么必须实现</b>：不实现时框架会打
+     * {@code Class ... refused to be hot reloaded, skipping} 并返回 FAILED。
+     * 这是 libxposed 的安全设计——热重载要重新执行模块初始化，模块必须显式同意。
+     *
+     * <p>我们同意重载的场景：用户在设置页改了通知来源开关，需要 system_server
+     * 重新读一次 RemotePreferences（它只在构造时拉快照，不会自己刷新）。
+     */
+    @Override public boolean onHotReloading(XposedModuleInterface.HotReloadingParam param) {
+        Log.i("PICKUPDEBUG", "onHotReloading: 同意热重载");
+        return true;   // true = 允许
+    }
+
+    /**
+     * 0.9.3：热重载完成后的回调。
+     *
+     * <p>旧 Hook 会被框架自动替换（{@code getOldHookHandles()}），
+     * 这里只需把进程内的缓存标记为「需要重建」，让下一次通知处理重新读配置。
+     */
+    @Override public void onHotReloaded(XposedModuleInterface.HotReloadedParam param) {
+        Log.i("PICKUPDEBUG", "onHotReloaded: 重载完成，重建配置");
+        if (runtime == null) runtime = new ModernHookRuntime(this);
+        try {
+            // 让 NotiHook 重新读 RemotePreferences（新实例 → 新快照）
+            NotiHook.invalidateConfigCache();
+        } catch (Throwable t) {
+            Log.w("PICKUPDEBUG", "onHotReloaded 刷新失败: " + t);
+        }
+    }
+
     @Override public void onSystemServerStarting(XposedModuleInterface.SystemServerStartingParam param) {
         super.onSystemServerStarting(param);
         if (runtime == null) runtime = new ModernHookRuntime(this);

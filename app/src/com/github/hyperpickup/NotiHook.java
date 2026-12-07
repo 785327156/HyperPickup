@@ -124,6 +124,29 @@ public class NotiHook {
         else android.util.Log.println(priority, TAG, message);
     }
 
+    /**
+     * 0.9.3：热重载后清掉本轮配置缓存，强制下一轮重新读。
+     *
+     * <p>为什么需要：{@code RemotePreferences} 的 {@code mMap} 只在构造时赋值一次，
+     * 之后 {@code getString()} 只读缓存。模块被 hotReload 后框架会重建
+     * {@code XposedInterface.getInstance()} 这一层，但我们自己持有的
+     * {@link ModernHookRuntime#api()} 仍指向旧对象，必须让下一次读取走新的。
+     */
+    static void invalidateConfigCache() {
+        // 只重置「多久后重读」的节流与快照戳；不动 modernRuntime 和 PKG_WHITELIST，
+        // 否则热重载瞬间通知通道会短暂空窗（present hook 还在，白名单却空了）。
+        configStamp = Long.MIN_VALUE;
+        nextRefresh = 0L;
+        android.util.Log.i(TAG, "config cache invalidated (hot reload)");
+    }
+
+    /**
+     * 0.9.3 定稿：绑上热重载后的新 runtime。
+     */
+    static void bindRuntimeAfterReload(ModernHookRuntime rt) {
+        modernRuntime = rt;
+    }
+
     /** 单条通知处理：白名单 → 文本拼合 → 引擎提取 → 指纹去重 → 转发写入 */
     private static void handleEnqueueModern(ModernHookRuntime runtime, Object service, Object[] args) {
         try {
@@ -244,10 +267,16 @@ public class NotiHook {
             if (stamp == configStamp) {
                 // 整份快照没变：只按已拉到的开关重建白名单后返回
                 rebuildWhitelistFromSources();
+                // 0.9.3 定稿：这里必须留一行可验证的规模日志。
+                // 之前只在 sourcesChanged 时打，但「已经生效过一次」之后就永远静默，
+                // 看日志无法判断白名单到底是 8 项还是 9 项。
                 if (sourcesChanged) {
                     logModern(android.util.Log.INFO,
-                            "noti sources reloaded (provider pull)", null);
+                            "noti sources reloaded (remote pull)", null);
                 }
+                logModern(android.util.Log.INFO,
+                        "noti whitelist rebuilt: pkgs=" + PKG_WHITELIST.size()
+                                + " off=" + NotiSources.hookOffCsv(), null);
                 return;
             }
 
@@ -296,26 +325,20 @@ public class NotiHook {
      * @return true = 拉到且集合有变化，调用方应重建白名单
      */
     private static boolean pullNotiOffFromApp() {
-        // 0.9.3 定稿：先走文件通道。
-        // /data/local/tmp/pickup_sqlite 改成 0777 后，App（普通 uid）实测能直接写入；
-        // system_server 侧读同一份 shell_data_file 也没问题。这条路比 Provider 可靠：
-        // system_server 用 ContentResolver.call 会被 framework 的
-        // 「calling package android 不匹配 caller uid」校验拦住（实测必抛 SecurityException）。
-        boolean changed = pullNotiFromFile();
-        // 文件通道拿不到时再试 Provider（例如某些 ROM 上目录仍不可写）
-        if (!changed) changed |= pullNotiFromProvider();
+        // 0.9.3 定稿：RemotePreferences 是唯一可靠通道（Binder 直连框架，绕开 SELinux 路径限制）。
+        // 文件通道在本机双向被 SELinux 拦死，Provider 通道被 framework 包名校验拦死，
+        // 两者都已实测无效——只在远端通道完全拿不到时才试，且不再刷屏报错。
+        boolean changed = pullNotiFromRemote();
+        if (!changed && !remoteOk()) {
+            changed = pullNotiFromFileOnly();
+        }
         return changed;
     }
 
-    /** 0.9.3：读 App 写下的 noti_off / noti_extra 文件。 */
-    private static boolean pullNotiFromFile() {
-        // 0.9.3 定稿：先试 RemotePreferences（Binder 通道，本机唯一可靠的一条）。
-        // SELinux 实测双向拦截：App(untrusted_app_34) 写不进 shell_data_file，
-        // system_server 也读不了同一目录；文件通道在本机根本不可用。
-        boolean changed = pullNotiFromRemote();
-        // 远端通道拿不到才退回文件（个别 ROM 上目录标签可能允许）
-        if (!changed) changed = pullNotiFromFileOnly();
-        return changed;
+    /** 远端通道这一轮是否可用（用来决定要不要走已失效的兜底）。 */
+    private static boolean remoteOk() {
+        ModernHookRuntime rt = modernRuntime;
+        return rt != null && rt.api() != null;
     }
 
     /** 0.9.3：从 RemotePreferences 读（Hook 侧用 XposedInterface）。 */
@@ -362,59 +385,6 @@ public class NotiHook {
             String before = NotiSources.hookExtraCsv();
             NotiSources.applyExtraFromSnapshot(extra);
             changed |= !before.equals(NotiSources.hookExtraCsv());
-        }
-        return changed;
-    }
-
-    /** 0.9.3：Provider 兜底通道（framework 包名校验可能拦，失败只记一行）。 */
-    private static boolean pullNotiFromProvider() {
-        boolean changed = false;
-        try {
-            android.content.Context ctx = appContext();
-            if (ctx == null) return false;
-            // 0.9.3 定稿：不能用 ctx.getContentResolver().call(...)。
-            // system_server 里 ContentResolver 默认把调用包名报成 "android"，
-            // framework 会拿它和真实 UID（1000）比对并抛
-            // SecurityException: Given calling package android does not match caller's uid。
-            // 走 ContentProviderClient 才能落到 TodoProvider 自己的 UID 校验上（1000 已放行）。
-            android.content.ContentProviderClient client =
-                    ctx.getContentResolver().acquireContentProviderClient(
-                            android.net.Uri.parse("content://" + RuntimePaths.PKG + ".provider"));
-            if (client == null) {
-                logModern(android.util.Log.WARN, "noti pull: provider client null", null);
-                return false;
-            }
-            try {
-                // 4 参重载签名：call(String method, String arg, String callingPkg, Bundle extras)。
-                // callingPkg 显式传模块包名，避免 framework 用 "android" 比对 UID 1000 抛 SecurityException。
-                android.os.Bundle r = client.call("notiOff", null, RuntimePaths.PKG, null);
-                if (r != null && r.getInt("rc", -1) == 0) {
-                    String csv = r.getString("csv", null);
-                    if (csv != null) {
-                        String before = NotiSources.hookOffCsv();
-                        NotiSources.applyFromSnapshot(csv);
-                        changed |= !before.equals(NotiSources.hookOffCsv());
-                    }
-                }
-                // 0.9.3 定稿：手动追加来源也在这条通道上，一起拉。
-                // 否则 setExtraNotiPkgs 只调 push()，RootShell 没就绪时根本不落盘，
-                // 用户加完来源要等重启才有效。
-                android.os.Bundle re = client.call("notiExtra", null, RuntimePaths.PKG, null);
-                if (re != null && re.getInt("rc", -1) == 0) {
-                    String csv = re.getString("csv", null);
-                    if (csv != null) {
-                        String before = NotiSources.hookExtraCsv();
-                        NotiSources.applyExtraFromSnapshot(csv);
-                        changed |= !before.equals(NotiSources.hookExtraCsv());
-                    }
-                }
-            } finally {
-                try { client.release(); } catch (Throwable ignored) { }
-            }
-        } catch (Throwable t) {
-            // 拉不到就沿用上次集合，不打断通知处理；
-            // 0.9.3 定稿：但要留痕，否则「开关不生效」无从查起。
-            logModern(android.util.Log.WARN, "noti pull failed: " + t, null);
         }
         return changed;
     }

@@ -74,14 +74,27 @@ public final class NotiSources {
         if (!changed) return;
         String csv = join(cur);
         sp(ctx).edit().putString(KEY_OFF, csv).putString(KEY_CSV, csv).apply();
-        // 0.9.3 定稿：RemotePreferences 是主通道（Binder，绕开 SELinux 与包名校验）
-        if (!pushOffRemote(csv)) {
-            // 通道未连接时的兜底：文件 + Provider 都试一遍，任一成功即算生效
+        pushAndReload(ctx, csv);
+    }
+
+    /**
+     * 0.9.3 定稿：写开关 + 让 system_server 立刻用上新值。
+     *
+     * <p>顺序：先落 RemotePreferences（Hook 重新加载时会重新拉一次快照），
+     * 再请求热重载。RemotePreferences 本身<b>不刷新</b>已缓存的实例，
+     * 所以必须靠 hotReloadModule 让目标进程重新走一遍模块加载。
+     */
+    private static void pushAndReload(Context ctx, String csv) {
+        boolean ok = pushOffRemote(csv);
+        if (!ok) {
+            // 通道未连接时的兜底（多数设备上会被 SELinux 拦，仅作最后尝试）
             writeQuick(csv);
             try { pushViaProvider(ctx, csv); } catch (Throwable ignored) { }
         } else {
             lastWriteOk = true;
         }
+        // 让 system_server 重新加载模块 → 重新读 RemotePreferences
+        try { ModuleReloader.reloadSystem(); } catch (Throwable ignored) { }
         try { ProcessSync.push(ctx); } catch (Throwable ignored) { }
     }
 
@@ -98,11 +111,7 @@ public final class NotiSources {
                 .putString(KEY_CSV, offCsv)
                 .putString(KEY_REMOVED, join(gone))
                 .apply();
-        if (!pushOffRemote(offCsv)) {
-            writeQuick(offCsv);
-            pushViaProvider(ctx, offCsv);
-        }
-        try { ProcessSync.push(ctx); } catch (Throwable ignored) { }
+        pushAndReload(ctx, offCsv);
     }
 
     /** 0.9.1：把删掉的内置来源恢复回列表（回到「开启」状态）。 */
@@ -118,11 +127,7 @@ public final class NotiSources {
                 .putString(KEY_CSV, offCsv)
                 .putString(KEY_REMOVED, join(gone))
                 .apply();
-        if (!pushOffRemote(offCsv)) {
-            writeQuick(offCsv);
-            pushViaProvider(ctx, offCsv);
-        }
-        try { ProcessSync.push(ctx); } catch (Throwable ignored) { }
+        pushAndReload(ctx, offCsv);
     }
 
     /** 0.9.1：被删掉的内置来源。 */
@@ -386,6 +391,8 @@ public final class NotiSources {
         writeQuick("");
         writeQuickExtra("");
         lastWriteOk = ok || ok2;
+        // 清空后同样要让 Hook 重新加载，否则缓存里还留着旧的关闭列表
+        try { ModuleReloader.reloadSystem(); } catch (Throwable ignored) { }
         try { ProcessSync.push(ctx); } catch (Throwable ignored) { }
     }
 
@@ -414,6 +421,8 @@ public final class NotiSources {
         }
         // 0.9.3 定稿：RemotePreferences 优先，失败才落文件（SELinux 会拦，仅作兜底）
         if (!pushExtraRemote(v)) writeQuickExtra(v);
+        // 手动来源变化同样要重载，否则 Hook 侧缓存里还是旧列表
+        try { ModuleReloader.reloadSystem(); } catch (Throwable ignored) { }
     }
 
     static String getExtraLocal(Context ctx) {
