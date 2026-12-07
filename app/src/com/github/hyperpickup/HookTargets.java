@@ -372,10 +372,17 @@ public final class HookTargets {
         if (now < nextCheck) return;
         nextCheck = now + 30_000L;
         try {
-            java.io.File f = new java.io.File(RuntimePaths.SYNC_FILE);
-            long stamp = f.lastModified();
+            java.io.File main = new java.io.File(RuntimePaths.SYNC_FILE);
+            java.io.File quick = new java.io.File(RuntimePaths.HOOK_OFF_FILE);
+            long stamp = Math.max(main.lastModified(), quick.lastModified());
             if (stamp <= 0L || stamp == lastStamp) return;
-            ProcessSync.load();
+            String csv = readQuickHookOff();
+            if (csv != null) {
+                // 只需要开关：跳过整份快照的 Base64 解码
+                applyDisabledCsvOnly(csv);
+            } else {
+                ProcessSync.load();
+            }
             lastStamp = stamp;
             Log.i(TAG, "hook targets reloaded (mtime=" + stamp + ")");
         } catch (Throwable t) {
@@ -383,7 +390,19 @@ public final class HookTargets {
         }
     }
 
-    /** 任一项开着就返回 true：给「这一条链路还要不要处理」用，不依赖注入时机。 */
+    /** 0.8.9：只按 CSV 重算 stateOn（不碰 custom 列表）。 */
+    static void applyDisabledCsvOnly(String disabledCsv) {
+        stateOn.clear();
+        for (Target t : BUILTIN) stateOn.put(t.pkg, true);
+        if (disabledCsv != null && !disabledCsv.trim().isEmpty()) {
+            for (String p : disabledCsv.split("[,，\\s]+")) {
+                String t = p.trim();
+                if (!t.isEmpty()) stateOn.put(t, false);
+            }
+        }
+    }
+
+    /** 任一项开着就返回 true：给「这条链路还要不要处理」用，不依赖注入时机。 */
     public static boolean anyEnabled(String... pkgs) {
         if (pkgs == null || pkgs.length == 0) return true;
         for (String p : pkgs) {
@@ -423,12 +442,57 @@ public final class HookTargets {
     private static volatile long lastStamp = Long.MIN_VALUE;
     private static volatile long nextCheck;
 
+    /**
+     * 0.8.9：读 {@link RuntimePaths#HOOK_OFF_FILE}（一行 CSV）。
+     *
+     * @return null = 文件不存在（沿用快照里的 hookOff）；"" = 全部开启
+     */
+    static String readQuickHookOff() {
+        try {
+            java.io.File f = new java.io.File(RuntimePaths.HOOK_OFF_FILE);
+            if (!f.exists()) return null;
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+                byte[] buf = new byte[512];
+                int n;
+                while ((n = in.read(buf)) != -1) bos.write(buf, 0, n);
+            }
+            return new String(bos.toByteArray(), StandardCharsets.UTF_8).trim();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 0.8.9：App 进程侧写这个文件（不需要 root）。 */
+    public static void writeQuickHookOff(String csv) {
+        try {
+            java.io.File dir = new java.io.File(RuntimePaths.SYNC_DIR);
+            if (!dir.exists()) dir.mkdirs();
+            java.io.File f = new java.io.File(RuntimePaths.HOOK_OFF_FILE);
+            java.io.FileOutputStream out = new java.io.FileOutputStream(f, false);
+            try {
+                out.write((csv == null ? "" : csv).getBytes(StandardCharsets.UTF_8));
+                out.flush();
+                out.getFD().sync();
+            } finally {
+                out.close();
+            }
+            f.setReadable(true, false);
+            Log.d(TAG, "quick hook_off written: " + csv);
+        } catch (Throwable t) {
+            Log.w(TAG, "writeQuickHookOff failed: " + t);
+        }
+    }
+
     /** Hook 进程启动时调用一次，把快照里的开关灌进来。 */
     static void applyFromSnapshot(String disabledCsv, String customCsv) {
         // 每次快照都是全量语义：先清掉上一份（含已删除的自定义项），
         // 只对 BUILTIN 置 true 而不 clear，会把上一轮的 false 残留下来。
         stateOn.clear();
         for (Target t : BUILTIN) stateOn.put(t.pkg, true);
+        // 0.8.9：轻量文件优先——它不带 root 依赖，刚改完开关就能生效
+        String quick = readQuickHookOff();
+        if (quick != null) disabledCsv = quick;
         if (disabledCsv != null && !disabledCsv.trim().isEmpty()) {
             for (String p : disabledCsv.split("[,，\\s]+")) {
                 String t = p.trim();

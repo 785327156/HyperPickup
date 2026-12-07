@@ -47,7 +47,9 @@ public class LauncherActivity extends Activity {
     private static final String REPO_URL = "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber";
     private static final String ISSUES_URL = REPO_URL + "/issues";
     /** 派生版作者的 GitHub 主页（本仓库所在账号）。 */
-    private static final String AUTHOR_URL = "https://github.com/785327156";
+    private static final String AUTHOR_URL = "https://github.com/oi";
+    /** 0.8.9：反馈渠道加 QQ 群（群号即详情，点击复制）。 */
+    private static final String QQ_GROUP = "1025304834";
     /** 作者酷安主页（0.5.2）。 */
     private static final String COOLAPK_URL = "https://www.coolapk.com/u/1083447";
     private static final String CHANGELOG_URL = REPO_URL + "/blob/main/CHANGELOG.md";
@@ -1875,7 +1877,7 @@ public class LauncherActivity extends Activity {
         aboutCard.addView(buildMissedRow());
         aboutCard.addView(UiKit.divider(this, P));
         aboutCard.addView(toolRow(R.drawable.ic_globe, "作者主页",
-                "github.com/785327156", v -> openUrl(AUTHOR_URL)));
+                "github.com/oi", v -> openUrl(AUTHOR_URL)));
         aboutCard.addView(UiKit.divider(this, P));
         // 0.5.2：作者酷安主页入口
         aboutCard.addView(toolRow(R.drawable.ic_globe, "酷安主页",
@@ -1883,7 +1885,7 @@ public class LauncherActivity extends Activity {
         aboutCard.addView(UiKit.divider(this, P));
         // v4.8.0：反馈 / 打赏从页首移入「关于」组（界面精简）。
         aboutCard.addView(toolRow(R.drawable.ic_github, "反馈",
-                "GitHub Issues · 附上诊断信息最快定位", v -> openFeedbackIssues()));
+                "GitHub Issues 或 QQ 群 " + QQ_GROUP, v -> showFeedbackChannels()));
         aboutCard.addView(UiKit.divider(this, P));
         aboutCard.addView(toolRow(R.drawable.ic_heart, "打赏",
                 "纯自愿，不影响任何功能",
@@ -2586,12 +2588,12 @@ public class LauncherActivity extends Activity {
         wrap.addView(buildMissedRow());
         wrap.addView(UiKit.divider(this, P));
         LinearLayout qqRow2 = UiKit.row(this, P, R.drawable.ic_github, "反馈",
-                "GitHub Issues · 附上诊断信息最快定位", copyPill());
-        qqRow2.setOnClickListener(v -> openFeedbackIssues());
+                "GitHub Issues 或 QQ 群 " + QQ_GROUP, copyPill());
+        qqRow2.setOnClickListener(v -> showFeedbackChannels());
         wrap.addView(qqRow2);
         wrap.addView(UiKit.divider(this, P));
         wrap.addView(toolRow(R.drawable.ic_globe, "作者主页",
-                "github.com/785327156", v -> openUrl(AUTHOR_URL)));
+                "github.com/oi", v -> openUrl(AUTHOR_URL)));
         wrap.addView(UiKit.divider(this, P));
         // 0.5.2：简洁模式「更多选项」同样提供酷安主页
         wrap.addView(toolRow(R.drawable.ic_globe, "酷安主页",
@@ -3807,6 +3809,11 @@ public class LauncherActivity extends Activity {
 
     /** 点「补全作用域」：先确认，再经框架侧请求。 */
     private void confirmRequestScope() {
+        // 0.9.0：补全作用域不改开关，但顺手校验一次轻量开关文件是否与
+        // SharedPreferences 一致——升级上来的用户第一次进来可能还没有这个文件，
+        // 而 Hook 进程侧只会按「文件不存在 → 沿用快照」处理，容易长期停在旧值。
+        try { HookTargets.writeQuickHookOff(HookTargets.disabledCsv(this)); }
+        catch (Throwable ignored) { }
         if (scopeRequester == null) {
             Toast.makeText(this, "通道未初始化，重开应用再试", Toast.LENGTH_LONG).show();
             return;
@@ -3885,13 +3892,34 @@ public class LauncherActivity extends Activity {
     // ==================== 0.8.7：Hook 目标开关与逐项生效判定 ====================
 
     /** 设置页那一行的副标题：开关状态 + 生效统计。 */
+    /**
+     * 0.9.0（P2-1）：这个副标题每次 rebuildUi 都会被调用，而
+     * {@link #injectedProcesses()} 内部是 `su -c tail -n 400 <LSPosed 日志>`——
+     * 设置页一进来就跑一次 root 命令，日志现在已经 700KB。
+     * 加 60 秒缓存：用户真正需要新鲜值时，点进弹窗会强制刷新（见下方 invalidate）。
+     */
+    private String hookTargetsSubCached;
+    private long hookTargetsSubAt;
+
     private String hookTargetsSub() {
+        long now = System.currentTimeMillis();
+        if (hookTargetsSubCached != null && now - hookTargetsSubAt < 60_000L) {
+            return hookTargetsSubCached;
+        }
         try {
             List<HookStatus.Item> items = HookStatus.collect(this, injectedProcesses(), currentScope());
-            return HookStatus.summary(items);
+            hookTargetsSubCached = HookStatus.summary(items);
         } catch (Throwable t) {
-            return "点此开关各项 Hook 目标";
+            hookTargetsSubCached = "点此开关各项 Hook 目标";
         }
+        hookTargetsSubAt = now;
+        return hookTargetsSubCached;
+    }
+
+    /** 0.9.0：进弹窗 / 改完开关后让缓存失效，下次重建拿真实值。 */
+    private void invalidateHookTargetsSub() {
+        hookTargetsSubCached = null;
+        hookTargetsSubAt = 0L;
     }
 
     /** 框架侧作用域；未连接返回 null（未知，不当作缺项）。 */
@@ -3914,6 +3942,8 @@ public class LauncherActivity extends Activity {
 
     /** 「Hook 目标」页：逐项开关 + 生效状态 + 自定义包名。 */
     private void showHookTargetsDialog() {
+        // 0.9.0（P2-1）：进弹窗要真实数据，绕过 sub 的 60 秒缓存。
+        invalidateHookTargetsSub();
         // 开关后要重开一次弹窗：rebuildUi() 只重建主界面，
         // 弹窗里各行的 label()/副标题仍是打开那一刻的快照，用户会以为没生效。
         final android.app.Dialog[] hookDlg = new android.app.Dialog[1];
@@ -3937,6 +3967,10 @@ public class LauncherActivity extends Activity {
             sw.setEnabled(!blocked);
             sw.setOnToggle(checked -> {
                 HookTargets.setEnabled(this, it.target.pkg, checked);
+                // 0.9.0：开关变了，副标题缓存必须失效。
+                invalidateHookTargetsSub();
+                // 0.8.9：先落轻量开关文件（无需 root，立即生效），再尝试整份快照。
+                HookTargets.writeQuickHookOff(HookTargets.disabledCsv(this));
                 // 选项 B：先落快照，再真正让进程重走注入；快照只影响「下一次」。
                 ProcessSync.push(this);
                 // 待重启标记交给 HookReload 维护，别在这里无条件清掉。
@@ -3974,6 +4008,8 @@ public class LauncherActivity extends Activity {
                 UiKit.primary("添加包名", this::promptCustomTarget),
                 UiKit.ghost("恢复默认", () -> {
                     HookTargets.resetDefaults(this);
+                    invalidateHookTargetsSub();
+                    HookTargets.writeQuickHookOff("");
                     ProcessSync.push(this);
                     rebuildUi();
                     Toast.makeText(this, "已恢复默认：全部开启、自定义清空", Toast.LENGTH_SHORT).show();
@@ -3990,6 +4026,7 @@ public class LauncherActivity extends Activity {
                 pkg + " 会从作用域清单里去掉；已注入的进程要重启才会断开。", null,
                 UiKit.primary("移除", () -> {
                     HookTargets.removeCustom(this, pkg);
+                    HookTargets.writeQuickHookOff(HookTargets.disabledCsv(this));
                     ProcessSync.push(this);
                     rebuildUi();
                     Toast.makeText(this, "已移除 " + pkg, Toast.LENGTH_SHORT).show();
@@ -4127,6 +4164,7 @@ public class LauncherActivity extends Activity {
             Toast.makeText(this, "已在列表里", Toast.LENGTH_SHORT).show();
             return;
         }
+        HookTargets.writeQuickHookOff(HookTargets.disabledCsv(this));
         ProcessSync.push(this);
         rebuildUi();
         Toast.makeText(this,
@@ -4359,14 +4397,34 @@ public class LauncherActivity extends Activity {
      * <p>派生版：统一走本仓库的 GitHub Issues，不再维护第三方群组/社区入口。
      */
     private void showFeedbackChannels() {
-        UiKit.chooser(this, P, R.drawable.ic_chat, "联系作者",
+        UiKit.chooser(this, P, R.drawable.ic_chat, "反馈",
                 new CharSequence[]{
-                        "GitHub Issues（我的项目）",
+                        "QQ 群 " + QQ_GROUP + "（点按复制群号）",
+                        "GitHub Issues（附诊断信息最快定位）",
                         "项目源码仓库"
                 }, -1, which -> {
-                    if (which == 0) openUrl(ISSUES_URL);
-                    else openUrl(REPO_URL);
+                    if (which == 0) {
+                        copyText(QQ_GROUP, "已复制 QQ 群号 " + QQ_GROUP + "，在 QQ 里搜索加入");
+                    } else if (which == 1) {
+                        openFeedbackIssues();
+                    } else {
+                        openUrl(REPO_URL);
+                    }
                 });
+    }
+
+    /** 0.8.9：复制到剪贴板并提示（反馈渠道用，不落盘、不写日志）。 */
+    private void copyText(String text, String toast) {
+        try {
+            android.content.ClipboardManager cm =
+                    (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("HyperPickup", text));
+            Toast.makeText(this, toast, Toast.LENGTH_LONG).show();
+        } catch (Throwable t) {
+            UiKit.dialog(this, P, R.drawable.ic_chat, "QQ 群",
+                    "群号：" + text + "\n在 QQ 里搜索该群号即可加入。", null,
+                    UiKit.primary("知道了", null));
+        }
     }
 
     private void exportDiag() {

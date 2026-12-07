@@ -61,10 +61,19 @@ final class HookHit {
             slot[1] = ((Integer) slot[1]) + 1;
             if (detail != null && !detail.isEmpty()) slot[2] = detail;
         }
-        if (now - lastFlush >= 30_000L) {
+        // 0.9.0（P1-3）：30s 太宽——进程被杀时最后 30 秒的计数直接丢，
+        // 而「最近一次命中」正是设置页用来说「已生效」的依据。
+        // 改成 2 秒合并一次：写入量仍然极低（短信/通知本来就不密集），
+        // 但被杀时最多丢 2 秒。
+        if (now - lastFlush >= 2_000L) {
             lastFlush = now;
             flush();
         }
+    }
+
+    /** 0.9.0（P1-3）：进程要退出前主动落盘一次（Provider.onLowMemory / 手动调用）。 */
+    static void flushNow() {
+        try { flush(); } catch (Throwable ignored) { }
     }
 
     /** 把内存增量合并进文件；失败保留增量，下次再试。 */

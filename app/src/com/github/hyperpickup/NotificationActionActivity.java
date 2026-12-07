@@ -30,7 +30,7 @@ public class NotificationActionActivity extends Activity {
         }
         String copy = intent.getStringExtra("copy");
         if (copy != null && !copy.trim().isEmpty()) {
-            handleCopy(copy.trim());
+            openTargetAndFinish(copy.trim());
             return;
         }
         String done = intent.getStringExtra("done");
@@ -48,7 +48,12 @@ public class NotificationActionActivity extends Activity {
      * 通知弹出来就改剪贴板，很容易把用户正在输入的内容冲掉；
      * 需要复制时，到 App 的包裹档案里用「复制」按钮。
      */
-    private void handleCopy(String codes) {
+    /**
+     * 0.9.0（P2-2）：这个方法名叫 copy，但 0.7.0 起就不再写剪贴板了，
+     * 只负责「打开目标应用并结束自己」。名字留着会让后来维护的人误以为
+     * 通知点击会隐式复制取件码（那正是被用户否掉的行为）。
+     */
+    private void openTargetAndFinish(String codes) {
         openTarget();
         finish();
     }

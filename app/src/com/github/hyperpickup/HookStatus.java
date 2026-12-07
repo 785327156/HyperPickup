@@ -61,13 +61,34 @@ final class HookStatus {
 
         String sub() {
             StringBuilder sb = new StringBuilder(label());
-            if (state() != State.DISABLED) {
-                sb.append(" · 作用域").append(scopeOk ? "✓" : "✗")
-                        .append(" · 注入").append(injected ? "✓" : "✗");
-                if (lastHitAt > 0) sb.append(" · ").append(HookHit.ago(lastHitAt));
-            }
-            if (hitDetail != null && !hitDetail.isEmpty()) sb.append("\n").append(hitDetail);
+            if (state() == State.DISABLED) return sb.toString();
+            sb.append(" · 作用域").append(scopeOk ? "✓" : "✗")
+                    .append(" · 注入").append(injected ? "✓" : "✗");
+            if (lastHitAt > 0) sb.append(" · ").append(HookHit.ago(lastHitAt));
+            // 0.9.0（B3）：原来只给符号，用户看不出「注入✗」是什么意思。
+            // 按缺失的那一段给出下一步动作，而不是让用户去猜。
+            String hint = hint();
+            if (!hint.isEmpty()) sb.append("\n").append(hint);
             return sb.toString();
+        }
+
+        /** 0.9.0：把「为什么没生效」翻成一句可执行的话。 */
+        private String hint() {
+            if (!scopeOk && !injected) {
+                return "作用域没勾 + 进程还没注入：点上方「补全作用域」，然后重启该应用";
+            }
+            if (!scopeOk) {
+                return "作用域没勾：点上方「补全作用域」，勾好后重启该应用";
+            }
+            if (!injected) {
+                if (target != null && (HookTargets.KIND_SMS_APP.equals(target.kind)
+                        || HookTargets.KIND_SMS_PROVIDER.equals(target.kind)
+                        || HookTargets.KIND_LAUNCHER.equals(target.kind))) {
+                    return "进程当前没在跑，打开一次对应应用就会注入";
+                }
+                return "进程当前没在跑，或重启手机后还没被拉起";
+            }
+            return "";
         }
     }
 
@@ -106,9 +127,11 @@ final class HookStatus {
             else broken++;
         }
         if (on == 0) return "全部已关闭";
-        String s = on + " 项开启 · " + eff + " 项已生效";
-        if (armed > 0) s += " · " + armed + " 项待触发";
-        if (broken > 0) s += " · " + broken + " 项未生效";
+        // 0.9.0（B4）：把三类状态用「词」说清楚，而不是「已就绪 / 待触发 / 未生效」三套说法。
+        String s = on + " 项开启";
+        if (eff > 0) s += " · " + eff + " 项已生效";
+        if (armed > 0) s += " · " + armed + " 项已就绪（等第一条短信/通知触发）";
+        if (broken > 0) s += " · " + broken + " 项未生效（见下方逐项说明）";
         return s;
     }
 

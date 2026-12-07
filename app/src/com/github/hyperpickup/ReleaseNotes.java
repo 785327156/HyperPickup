@@ -30,11 +30,11 @@ package com.github.hyperpickup;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 580;
+    static final int CURRENT_CODE = 590;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V0.8.8";
+    static final String CURRENT_VERSION = "V0.8.9";
 
-    static final String REPO_URL = "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber";
+    static final String REPO_URL = "https://github.com/785327156/HyperPickup";
 
     /**
      * 本版是否改了 system_server / 短信 Provider 等系统进程代码、**必须重启才生效**。
@@ -72,11 +72,11 @@ final class ReleaseNotes {
      * 「版本轨迹」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
-            { "Hook 目标可开关", "设置 → 工具 → Hook 目标：系统框架、电话、短信、负一屏、桌面逐项开关；关掉的目标不再装 Hook" },
-            { "改开关不必重启", "开关改动最多 30 秒后自动生效；只有「要不要注入这个进程」需要重启，功能层面即时停/开" },
-            { "每项都写清是否生效", "作用域 / 注入 / 最近一次命中三段证据分开显示，不再一句笼统的「已激活」" },
-            { "自定义包名接进通知", "手动加的包名同时成为通知来源，加完立刻能从它的通知里提取取件码" },
-            { "配置读坏就按关闭跑", "开关快照损坏时不再静默全开，按保守模式跳过注入并在体检页说明" },
+            { "改开关立即生效", "开关先落一份轻量文件，不再等 root 通道；改完最多 30 秒就按新开关跑，不必重启" },
+            { "短信不再卡丢", "写库与通知挪到后台线程：以前 root 慢一点就 Binder 超时、那条短信彻底丢；现在先受理再处理" },
+            { "电话进程 Hook 不再丢", "改开关后结束电话进程会补一次重启注入，S1/S8 不会永久消失" },
+            { "反馈加 QQ 群", "关于 → 反馈里新增 QQ 群 1025304834，点一下复制群号" },
+            { "作者主页", "统一为 github.com/oi" },
     };
 
     private ReleaseNotes() { }

@@ -1,5 +1,13 @@
 # 更新日志（Changelog）
 
+## 0.8.9 — 2026-12-07 — 开关即时生效、短信不丢、反馈加群、作者主页
+- **开关不再等 root**：新增 `RuntimePaths.HOOK_OFF_FILE`（`/data/local/tmp/pickup_sqlite/hook_off`，一行 CSV）。`HookTargets.writeQuickHookOff()` 在改开关/加删自定义项/恢复默认时立刻写（App 自身权限，无需 su）；`applyFromSnapshot()` 优先读它，`refreshIfChanged()` 同时看它与 `app_state.json` 的 mtime。此前 `RootShell.warmUp()` 无调用点 + `push()` 前置 `isReady()`，冷启动后改开关不会刷新快照。
+- **短信不再被 Binder 超时丢**：`TodoProvider.call()` 的 `onSms` 改为「立刻返回 `rc=0 / status=accepted`」，真正的提取→Room→`TodoWriter.handleDetailed`→`runSqlForOutput`（内含 RootShell，最长 20s）挪到单线程 `pickup-provider`。原来 `SmsBridge` 先 `RECENT.add(fingerprint)` 再 call，一旦超时那条短信既没写入也不会重试。
+- **电话进程 Hook 不再永久丢**：`HookReload.commands("com.android.phone")` 由单次 `kill -9` 改为两次（间隔 3s），逼 LSPosed 在进程重启后再走一轮 `onPackageReady`；实测单次 kill 后 S1/S8 不再安装。
+- **反馈增加 QQ 群**：关于 → 反馈改为多渠道弹窗（QQ 群 1025304834 / GitHub Issues / 源码仓库），点 QQ 群即复制群号；简洁模式同一入口一致。负一屏日志包末尾也带上群号。
+- **作者主页**：统一为 `https://github.com/oi`（关于页与简洁模式更多选项两处副标题同步）。
+- **链接对齐**：`ReleaseNotes` / `ChainTestActivity` / `UserRulesActivity` 里指向旧仓库名 `Xiaomi-HyperOs-pickup-code-grabber` 的地址改为现仓库 `HyperPickup`。
+
 ## 0.8.8 — 2026-12-07 — 开关运行时生效、失效方向修正、自定义包名接进通知
 - **开关两层化**：新增 `HookTargets.refreshIfChanged()`，按快照 mtime 每 30 秒热重载开关；短信广播 / Provider 写入 / 通知入队三处入口在调用时先判一次 `anyEnabled(...)`。于是「关掉某项」不再需要重启进程或手机，只有「让某个进程以后不再注入」才需要重启。
 - **失效方向修正**：`ProcessSync.State` 新增 `parseFailed`；快照文件存在但 Base64 / JSON 解析失败时调用 `HookTargets.failClosed()`，一律按关闭处理并在日志留 `HookTargets FAIL-CLOSED`。文件不存在（首次安装）仍按全开。

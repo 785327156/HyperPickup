@@ -91,7 +91,8 @@ final class NegativeScreenLogPack {
 
         sb.append("---- 反馈方式 ----\n");
         sb.append("1. 把整份文件发到 GitHub Issue：")
-                .append("https://github.com/785327156/HyperPickup/issues\n");
+                .append("https://github.com/785327156/HyperPickup/issues\n")
+                .append("QQ 群：1025304834\n");
         sb.append("2. 日志为空不代表未打开负一屏，也不能单独证明 Hook 未启动；")
                 .append("请勿仅为此重复打开。若仍需定位，请附上电脑执行 adb logcat -d -b all -s PickupNegative:* 的输出\n");
         sb.append("3. 生成耗时 ").append(SystemClock.elapsedRealtime() - start).append(" ms\n");

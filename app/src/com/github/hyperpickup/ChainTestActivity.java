@@ -483,7 +483,7 @@ public class ChainTestActivity extends Activity {
                     + "- 模块版本：" + AppVersion.label(this) + "\n"
                     + "- 规则版本：v" + PickupExtractor.getActiveRulesVersion() + "\n";
             Intent it = new Intent(Intent.ACTION_VIEW,
-                    android.net.Uri.parse("https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber/issues/new"
+                    android.net.Uri.parse("https://github.com/785327156/HyperPickup/issues/new"
                             + "?title=" + android.net.Uri.encode("【短信未识别上报】")
                             + "&body=" + android.net.Uri.encode(tpl)));
             it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

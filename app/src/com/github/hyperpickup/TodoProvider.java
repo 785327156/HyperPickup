@@ -32,6 +32,26 @@ public class TodoProvider extends ContentProvider {
     private static final int MAX_SENDER_CHARS = 128;
     private static final long MAX_FUTURE_SKEW_MS = 24L * 60L * 60L * 1000L;
 
+    /**
+     * 0.8.9：Provider.call 的写库/通知不在 Binder 线程上跑。
+     *
+     * <p>单线程足够：短信本来就是串行的，而且 TodoWriter 内部还有去重与锁；
+     * 线程名便于 logcat / ANR trace 定位。
+     */
+    private static final java.util.concurrent.ExecutorService BACKGROUND =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "pickup-provider");
+                t.setPriority(Thread.NORM_PRIORITY - 1);
+                return t;
+            });
+
+    @Override
+    public void onLowMemory() {
+        // 0.9.0（P1-3）：进程被回收前把命中计数落盘，别让「最近一次命中」丢。
+        HookHit.flushNow();
+        super.onLowMemory();
+    }
+
     @Override
     public boolean onCreate() {
         // v3.0.0 架构修复：Provider 是模块进程被短信 Hook 唤起的冷启动入口，
@@ -124,16 +144,47 @@ public class TodoProvider extends ContentProvider {
             }
 
             Log.i(TAG, "PROVIDER-CALL: sender=" + sender + " ts=" + ts);
+
+            // 0.8.9：先回执、再干活。
+            //
+            // 原实现整条链同步跑在 Binder 线程上：提取 → Room → TodoWriter.handleDetailed
+            // → runSqlForOutput → RootShell.execResult（最长 20s）。而 SmsBridge 已经先
+            // RECENT.add(fingerprint) 才发起 call，一旦这里超时（Binder 默认 10s），
+            // 那条短信既没写进去、也不会再重试 —— 永久丢失。
+            //
+            // 现在：立刻返回 rc=0（表示「已受理」），真正的写库/通知丢到后台线程，
+            // 失败只记日志与错题本，不再阻塞短信广播线程。
+            final String fSender = sender;
+            final String fBody = body;
+            final boolean fTest = extras.getBoolean("test", false);
+            final android.content.Context fCtx = ctx;
+            try {
+                BACKGROUND.execute(() -> {
+                    try {
+                        handleSmsAsync(fCtx, fSender, fBody, fTest);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "PROVIDER-CALL async failed: " + t);
+                    }
+                });
+            } catch (Throwable t) {
+                Log.w(TAG, "PROVIDER-CALL enqueue failed, run inline: " + t);
+                handleSmsAsync(ctx, sender, body, extras.getBoolean("test", false));
+            }
+            Bundle ok = new Bundle();
+            ok.putInt("rc", 0);
+            ok.putString("status", "accepted");
+            return ok;
+        }
+        return null;
+    }
+
+    /** 0.8.9：Provider.call 的后台执行体（原同步逻辑整体搬进来）。 */
+    private void handleSmsAsync(android.content.Context ctx, String sender, String body, boolean test) {
             // v3.0.0：发送方以显式参数传入（避免并发时号码与短信错配）
             // v2.8.0：预检放宽为「含快递特征词」——提取与漏抓错题本判定都在 handle 内完成
             if (!PickupExtractor.hasFeatureWords(sender, body)) {
                 Log.i(TAG, "PROVIDER-CALL: 非取件短信，跳过");
-                Bundle r = new Bundle();
-                r.putInt("rc", 0);
-                r.putString("status", "not_pickup");
-                r.putInt("code_count", 0);
-                r.putString("result", "[]");
-                return r;
+                return;
             }
 
             // 4.0 Stage 2：先落本地取件库，再走系统待办写穿。
@@ -153,7 +204,7 @@ public class TodoProvider extends ContentProvider {
                             sender, body, parsed,
                             TodoWriter.resolveSource(sender, body),
                             TodoWriter.extractPlace(sender, body),
-                            extras.getBoolean("test", false));
+                            test);   // 0.8.9：改用方法参数，extras 只存在于 call() 里
                 } catch (Throwable t) {
                     Log.w(TAG, "LOCAL DB ingest failed: " + t);
                 }
@@ -186,17 +237,6 @@ public class TodoProvider extends ContentProvider {
             Log.i(TAG, "PROVIDER-CALL: status=" + outcome.status
                     + " codes=" + outcome.codeCount + " written=" + wrote.size()
                     + " dedup=" + outcome.dedupCount + " failed=" + outcome.failedCount);
-            Bundle r = new Bundle();
-            r.putInt("rc", 0);
-            r.putString("status", outcome.status);
-            r.putInt("code_count", outcome.codeCount);
-            r.putInt("written_count", wrote.size());
-            r.putInt("dedup_count", outcome.dedupCount);
-            r.putInt("failed_count", outcome.failedCount);
-            r.putString("result", wrote.toString());   // 兼容旧调用方
-            return r;
-        }
-        return null;
     }
 
     private Bundle denied(Context ctx, int uid, String method) {

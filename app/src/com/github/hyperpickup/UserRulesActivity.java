@@ -174,7 +174,7 @@ public class UserRulesActivity extends Activity {
             try {
                 ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
                 cm.setPrimaryClip(ClipData.newPlainText("url",
-                        "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber/blob/main/docs/user-rules-guide.md"));
+                        "https://github.com/785327156/HyperPickup/blob/main/docs/user-rules-guide.md"));
                 Toast.makeText(this, "手册链接已复制，粘贴到浏览器打开", Toast.LENGTH_LONG).show();
             } catch (Throwable t) {
                 Toast.makeText(this, "复制失败", Toast.LENGTH_SHORT).show();

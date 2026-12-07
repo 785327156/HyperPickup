@@ -1136,6 +1136,11 @@ public final class UiKit {
         LinearLayout wrap = new LinearLayout(a);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setPadding(dp(a, 22), dp(a, 10), dp(a, 22), dp(a, 10));
+        // 0.9.0（B1）：玻璃面板本身是半透明的，而 window 只做了 dimAmount，
+        // 结果底层页面的标题与行文字直接透上来，两套字叠在一起读不清
+        // （用户截图：设置页标题「开始配置/链路测试/…」透进「Hook 目标」弹窗）。
+        // 这里给 wrap 垫一层高不透明底色，玻璃的高光与描边仍留在卡片上。
+        wrap.setBackground(bg(alpha(pageBgColor(a), 0.94f), a, 26));
 
         LinearLayout card = new LinearLayout(a);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -1162,6 +1167,10 @@ public final class UiKit {
             }
             TextView t = text(a, title == null ? "" : title, 17f, INK);
             t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            // 0.9.0（B2）：标题右侧留了给图标/配件的空间时，"已就绪 · 未触发过"
+            // 这种带空格的字符串会被挤成「已就绪 · 未触发／过」两行。
+            t.setSingleLine(true);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
             head.addView(t);
             card.addView(head);
         }

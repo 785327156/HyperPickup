@@ -22,9 +22,19 @@ import java.util.Map;
  */
 public class SmsBridge {
 
-    /** 进程内最近处理过的指纹（sender+body），容量 200 */
-    private static final LinkedHashSet<String> RECENT = new LinkedHashSet<>();
+    /**
+     * 进程内最近处理过的指纹（sender+body）。
+     *
+     * <p>0.9.0（P1-2）：原来只有 200 条 LRU，没有时间维度——
+     * 进程长跑后，一条真实的新短信如果正文与很久以前某条完全相同（同一驿站、
+     * 同一取件码格式），指纹会撞上并被 `dup skip` 掉。现在补一个 10 分钟时间窗：
+     * 超窗的指纹视为过期，允许通过。
+     */
+    private static final java.util.LinkedHashMap<String, Long> RECENT =
+            new java.util.LinkedHashMap<>();
     private static final int RECENT_MAX = 200;
+    /** 指纹有效期：同一条短信的多个 Hook 点在同一分钟内触发，10 分钟足够覆盖。 */
+    private static final long RECENT_TTL_MS = 10L * 60L * 1000L;
 
     /** 多段拼接缓冲：key = sender */
     private static final java.util.LinkedHashMap<String, PendingPart> PENDING = new java.util.LinkedHashMap<>();
@@ -41,8 +51,17 @@ public class SmsBridge {
      *     无任何日志，用户只看到「某条短信莫名没抓到」。
      */
     private static final Object PENDING_LOCK = new Object();
-    private static final long PART_WINDOW_MS = 8000L;
-    private static final int MAX_PARTS = 4;
+    /**
+     * 0.9.0（P1-1）：8s / 4 段对慢网络下的分页短信太紧——
+     * 第 5 段会被直接丢掉，超时也会把一条短信拆成两次提取。
+     * 网络侧分页短信（SMS 7bit）单条上限 160 字符，取件短信极少超过 3 段；
+     * 但推送类长短信可以到 6~8 段，所以放宽到 30s / 8 段。
+     * 代价：同一发送方 30s 内的两条独立短信会被拼在一起——但 flush 条件里
+     * {@code inBroadcast >= 1} 已保证「独立广播」永远立即处理（见 pushParts），
+     * 这个窗口只影响「同一个 PENDING 槽里的连续 PDUs」。
+     */
+    private static final long PART_WINDOW_MS = 30_000L;
+    private static final int MAX_PARTS = 8;
 
     /** 进程内记住的 Context（来自 onReceive 参数），用于向模块 App 广播 */
     private static volatile android.content.Context lastContext;
@@ -287,14 +306,18 @@ public class SmsBridge {
         if (body == null || body.trim().isEmpty()) return;
 
         String fingerprint = sender + "|" + body.hashCode();
+        long nowMs = System.currentTimeMillis();
         synchronized (RECENT) {
-            if (RECENT.contains(fingerprint)) {
-                XposedEntry.log("dup skip: sender=" + sender);
+            Long at = RECENT.get(fingerprint);
+            if (at != null && nowMs - at < RECENT_TTL_MS) {
+                XposedEntry.log("dup skip: sender=" + sender
+                        + " age=" + (nowMs - at) + "ms");
                 return;
             }
-            RECENT.add(fingerprint);
-            if (RECENT.size() > RECENT_MAX) {
-                Iterator<String> it = RECENT.iterator();
+            RECENT.remove(fingerprint);
+            RECENT.put(fingerprint, nowMs);
+            while (RECENT.size() > RECENT_MAX) {
+                Iterator<java.util.Map.Entry<String, Long>> it = RECENT.entrySet().iterator();
                 it.next();
                 it.remove();
             }

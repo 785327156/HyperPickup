@@ -72,6 +72,17 @@ public final class RuntimePaths {
     public static final String USER_RULES_FILE = SYNC_DIR + "/user_rules.json";
 
     /**
+     * 0.8.9：只装开关的轻量文件（一行 CSV，被关闭的包名）。
+     *
+     * <p>为什么单独来一份：{@code app_state.json} 走 root 常驻通道 + 整份 Base64，
+     * 而 App 冷启动时 {@code RootShell.isReady()} 还是 false（{@code warmUp()} 历史上无调用点），
+     * 于是「刚改完开关」那一刻快照根本不会刷新，Hook 进程读到的还是上一份。
+     * 这个文件只需要 App 自己的写权限（{@code /data/local/tmp/pickup_sqlite}
+     * 本身是 0771、标签 shell_data_file），写一行 CSV 即可，无需 su。
+     */
+    public static final String HOOK_OFF_FILE = SYNC_DIR + "/hook_off";
+
+    /**
      * 需要「让 system_server 读得到」的全部配置文件。
      *
      * <p>App 用 root 写进 {@link #SYNC_DIR} 的文件，SELinux 标签默认是

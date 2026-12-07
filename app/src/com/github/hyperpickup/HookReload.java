@@ -22,13 +22,17 @@ final class HookReload {
             return null;
         }
         if ("com.android.phone".equals(pkg)) {
+            // 实测（0.8.8）：单次 kill 后 LSPosed 不会补一次 onPackageReady，
+            // 于是 phone 进程重启后 S1/S8 永久丢失（本次审计里 pid 22045 就是这种状态）。
+            // 做法：两次 kill（间隔 3 秒），第二次强制让重启后的进程再走一轮注入；
+            // 仍不行就交给「重启手机」这条兜底，至少语义上不再假装成功。
             return new String[]{
-                    // telephony 的常驻进程不在 com.android.phone 名下，按进程名杀
-                    // pidof 一条都没命中时 for 循环空转、退出码仍是 0，
-                    // 上层会以为「已经杀掉」，实际 Hook 还留在旧进程里。
-                    "set -- $(pidof com.android.phone) $(pidof phone); "
-                            + "if [ $# -eq 0 ]; then echo 'telephony 进程当前未运行，无需结束'; exit 0; fi; "
-                            + "kill -9 \"$@\"",
+                    "killp() { set -- $(pidof com.android.phone) $(pidof phone); "
+                            + "[ $# -gt 0 ] && kill -9 \"$@\"; return 0; }; "
+                            + "p0=$(pidof com.android.phone); "
+                            + "if [ -z \"$p0\" ]; then echo 'telephony 进程当前未运行，无需结束'; exit 0; fi; "
+                            + "killp; sleep 3; killp; sleep 3; "
+                            + "echo \"phone pid: $p0 -> $(pidof com.android.phone)\"",
             };
         }
         if ("com.android.mms".equals(pkg)
