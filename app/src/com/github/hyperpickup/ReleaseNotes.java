@@ -30,9 +30,9 @@ package com.github.hyperpickup;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 528;
+    static final int CURRENT_CODE = 560;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V0.8.1";
+    static final String CURRENT_VERSION = "V0.8.6";
 
     static final String REPO_URL = "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber";
 
@@ -72,11 +72,11 @@ final class ReleaseNotes {
      * 「版本轨迹」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
-            { "负一屏设备适配", "已实测基线按机型、ROM 与智能助手版本共同识别；其他 HyperOS 设备仍走通用适配" },
-            { "诊断日志说明", "日志采集为空时不再误判为未打开负一屏，并明确提示可能的采集原因" },
-            { "新的应用包名", "应用 ID 改为 com.github.hyperpickup；旧包名安装与数据仍保留，需按新应用首次安装使用" },
-            { "跨进程链路同步", "通知、组件、系统进程 Hook、ContentProvider 与快捷方式已统一使用新应用 ID" },
-            { "包名统一", "Android applicationId、Java namespace、源码类包名与组件类路径统一为 com.github.hyperpickup" },
+            { "补全作用域", "设置 → 工具 → 补全作用域：经 LSPosed 官方通道请求缺失的作用域，不用 root、不用手动翻 LSPosed" },
+            { "负一屏预览不拉伸", "负一屏组件预览改用真实卡片布局渲染，等比显示，不再被拉变形" },
+            { "规则库检查有反馈", "点检查随时有提示：检查中 / 已是最新 / 校验未过 / 请稍后再试，不再点了没反应" },
+            { "只留小米路径", "移除荣耀、ColorOS 等其他系统的适配代码，HyperOS / MIUI 逻辑更精简" },
+            { "负一屏版本判定", "智能助手进程刚启动也能读到版本，适配基线判定更准" },
     };
 
     private ReleaseNotes() { }

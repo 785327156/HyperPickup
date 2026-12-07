@@ -160,7 +160,9 @@ def digestSha256(String text) {
 
 android {
     namespace 'com.github.hyperpickup'
-    compileSdk 34
+    // 0.8.6：io.github.libxposed:service:102.0.0 的 AAR metadata 要求 compileSdk ≥ 37，
+    // 只提编译面；targetSdk 仍是 34，运行行为不变。
+    compileSdk 37
 
     defaultConfig {
         applicationId 'com.github.hyperpickup'
@@ -224,6 +226,11 @@ dependencies {
     // Modern Xposed API（仅编译期，由 LSPosed 提供运行时实现，不打包进 APK）。
     compileOnly 'io.github.libxposed:api:102.0.0'
     compileOnly 'io.github.libxposed:annotation:1.0.0'
+    // 0.8.6：libxposed service 通道（App 进程侧）。只用来和框架侧 IXposedService 握手、
+    // 请求补全作用域；AAR 自带 XposedProvider（authorities = ${applicationId}.XposedService，
+    // 本项目合并后即 com.github.hyperpickup.XposedService），Manifest 不用手写 provider。
+    // 注意：这 4 个类运行在 App 进程，不能出现在 Hook 进程里，也不能用 compileOnly。
+    implementation 'io.github.libxposed:service:102.0.0'
     // Real Android View dispatch under Robolectric; never touches the device's saved targets/data.
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'

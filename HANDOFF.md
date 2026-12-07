@@ -218,4 +218,24 @@
 - 0.8.1 / 528：Modern Xposed API 102 全量迁移并清理 legacy 命名空间（`53f5d5f`）；补 6 个平台接入类与 `ModernColorOsProviderWake`（`fc7cc27`）；删误入的 legacy 类并恢复脚本可执行位（`dcfbad8`）；新增 `ApkVersion.java` 直读 PA `base.apk` manifest，修复实测基线判定（`21d90ad`）。
 - 0.8.2 / 538：删 Honor / ColorOS / ArchiveClassProbe 等外系统代码（`e36f2d7`，−1944 行）；规则库入口去重并升版（`1ac12fc`）。
 - 0.8.3 / 539：规则库检查全程 Toast，8 秒节流命中提示「请 N 秒后再试」（`d937d4b`）。
-- 0.8.1–0.8.3 均未打 tag、未发 Release；`ReleaseNotes.java` 未随 0.8.2 / 0.8.3 同步。
+- 0.8.1–0.8.3 均未打 tag、未发 Release；`ReleaseNotes.java` 未随 0.8.2 / 0.8.3 同步。### 2026-12-07 作用域补全方案备选（已入 .todo.md，未实施）
+- 实证：设备上 HyperIsland 自身带 `io.github.libxposed.service.XposedProvider`，`call("SendBinder")` → `queryLocalInterface("io.github.libxposed.service.IXposedService")` → `XposedServiceHelper.onBinderReceived`；`requestScope` 走 `IXposedService.requestScope(List, IXposedScopeCallback)`。
+- 官方 `io.github.libxposed:service:102.0.0` AAR 的 provider authorities 是 `${applicationId}.XposedService`，本项目合并后即 `com.github.hyperpickup.XposedService`；依赖已在 `/root/.gradle/caches/modules-2/files-2.1/io.github.libxposed/{service,interface}/102.0.0/`，离线可加。
+- 方案分两步：先接通道（A 加 implementation 依赖 / B 拷 6 个类手写 provider），再加 `ScopeRequester`（只补缺失项、用户主动触发、失败给 root 兜底指引）+ 设置 → 工具入口。详见 `.todo.md` 的「P0｜备选方案」。
+- 未做：没有改 build.gradle、没有改 Manifest、没有新增 Java 文件；等用户批准与「开始编译」。
+### 2026-12-07 0.8.6 已实施并装机验证（libxposed service 补作用域）
+- 代码：`app/build.gradle` 加 `implementation 'io.github.libxposed:service:102.0.0'` 并把 `compileSdk` 34→37（该 AAR metadata 要求 ≥37，targetSdk 保持 34）；新增 `ScopeRequester.java`；`LauncherActivity` 设置 → 工具加「补全作用域」行与确认弹窗；`version.properties` 0.8.6/560。
+- 环境处置：本机只有 `platforms/android-37.2`，AGP 8.2.2 只认 `android-37`，已复制出 `android-37` 并把 `source.properties` 的 `AndroidVersion.ApiLevel` 改为 37、`package.xml` 的 `platforms;android-37.2` 改为 `platforms;android-37`。另 `/tmp/aapt2` 是 qemu 包装的死链，改用 `/root/.gradle/caches/9.9.2/transforms/3f5957af…/aapt2-9.5.2-…-linux_arm64/aapt2`。
+- APK 核验：`aapt2 dump xmltree` 确认含 `io.github.libxposed.service.XposedProvider`，authorities=`com.github.hyperpickup.XposedService`；`content call --method SendBinder` 返回 `Bundle[{}]`（方法可达），`--method NoSuchMethod` 返回 `null`（对照）。
+- 真机结果：0.8.6/560 已装机（lastUpdateTime 2026-12-07 12:38），无新崩溃；logcat 见 `XposedService bound: LSPosed`；设置 → 工具那行显示「已连接 LSPosed · API 102 · 6 项作用域齐全」，与 `META-INF/xposed/scope.list` 6 项一致。
+- 自测修掉两个真 bug：①副标题回引用 `setTag(String)` 强转 TextView → 启动即崩，改为按 `UiKit.row` 结构取子 TextView；②连接状态是 Activity 实例字段且 helper 不缓存服务 → 重建后误报「未连接」，改为进程级静态 + `addConnectListener` + `onResume` 补刷。
+- 未验证：`requestScope` 的成功路径（当前 6 项齐全，无缺项可请求）；要测需先 `removeScope` 一项再补回，会触发框架授权弹窗，属用户可见动作，需 YG 同意后再做。### 2026-12-07 requestScope 受控实测（A 方案）已通过
+- 加临时调试入口：长按「补全作用域」→ 移除 `com.android.phone`（`ScopeRequester.removeScope`），观察 UI 变为“缺 1 项”，再点补全走 `requestScope`。
+- 结果：logcat `HyperPickup: scope approved: [com.android.phone]`，随后 App 重启确认 `XposedService bound: LSPosed`；0.8.6/560（lastUpdateTime 2026-12-07 12:56:38）双 Provider 均在（`XposedProvider` + `TodoProvider`）。补全链路端到端可用。
+- 调试代码（`debugRemoveOneScope`、长按监听）已删除并重新构建安装（sha256 `6ea678f7…320b`）。
+- 备份：实测前已把 `modules_config.db(-wal/-shm)` 复制到 `/data/local/tmp/lspd_bak_086/`，可用于异常时回滚。
+- 未复测：补全后界面文案是否显示“6 项齐全”——实测后设备锁屏，未能解锁观察；逻辑上与移除前一致（`getScope()` 已含该项）。
+
+### 0.8.6 环境备注（换机器/重建时必看）
+- `compileSdk` 已升 37；本机 SDK 只有 `platforms/android-37.2`，已复制出 `android-37` 并改 `source.properties` 的 `AndroidVersion.ApiLevel=37`、`package.xml` 的 `platforms;android-37.2 → platforms;android-37`。
+- `/tmp/aapt2` 是坏掉的 qemu 包装脚本，构建改用 `/root/.gradle/caches/9.9.2/transforms/3f5957af124b5c80cc57dccc7159f8e3/transformed/aapt2-9.5.2-16666295-linux_arm64/aapt2`。

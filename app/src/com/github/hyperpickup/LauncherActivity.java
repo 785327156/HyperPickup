@@ -76,6 +76,13 @@ public class LauncherActivity extends Activity {
     private LinearLayout navHolder;
     private TextView headerTitle, headerSub;
 
+    /** 0.8.6：libxposed service 通道，用来从框架侧补作用域（只在 App 进程用）。 */
+    private ScopeRequester scopeRequester;
+    /** 0.8.6：设置 → 工具「补全作用域」那一行的副标题，请求完成后就地刷新。 */
+    private TextView scopeRowSub;
+    /** 0.8.6：框架侧 Binder 到达时刷新上面那一行（连接晚于界面构建）。 */
+    private Runnable scopeConnectCb;
+
     // ==================== 速览 ====================
     private LinearLayout pickupCard;
     private LinearLayout pickupRows;
@@ -226,6 +233,13 @@ public class LauncherActivity extends Activity {
 
         PickupExtractor.init(this);
         UpdateCenter.maybeCheck(this);
+        // 0.8.6：注册 libxposed service 监听，只是等框架侧递 Binder，不发请求、不弹框。
+        try {
+            scopeRequester = new ScopeRequester(this);
+            scopeRequester.init();
+            scopeConnectCb = this::refreshScopeRow;
+            ScopeRequester.addConnectListener(scopeConnectCb);
+        } catch (Throwable ignored) { }
         // 0.8.4：生成与实际小组件布局一致的预览图（负一屏用，幂等）。
         // 结果落在 cacheDir，由开发期拷进 res/drawable-nodpi 成为静态资源。
         new Thread(() -> {
@@ -1640,6 +1654,23 @@ public class LauncherActivity extends Activity {
         return r;
     }
 
+    /**
+     * 0.8.6：取 UiKit.row 里那一行副标题 TextView，便于请求作用域后就地改文案。
+     * 不要用 setTag 存 String 再强转 TextView——0.8.6 首发崩溃（ClassCastException）就是这么来的。
+     */
+    private static TextView subTextViewOf(LinearLayout row) {
+        if (row == null) return null;
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View ch = row.getChildAt(i);
+            if (!(ch instanceof LinearLayout)) continue;
+            LinearLayout col = (LinearLayout) ch;
+            if (col.getChildCount() < 2) continue;
+            View second = col.getChildAt(1);
+            if (second instanceof TextView) return (TextView) second;
+        }
+        return null;
+    }
+
     private void refreshBlacklistPreview() {
         String list = getSharedPreferences(PREFS, MODE_PRIVATE).getString("blacklist", BLACKLIST_DEFAULT);
         blPreview.setText("当前：" + list.replace(",", "，"));
@@ -1713,6 +1744,13 @@ public class LauncherActivity extends Activity {
         toolCard.addView(UiKit.divider(this, P));
         toolCard.addView(toolRow(R.drawable.ic_shield, "体检与诊断",
                 "校验清单与排查向导", v -> runTroubleshoot()));
+        // 0.8.6：libxposed service 通道补作用域（不用 root、不改框架配置库）。
+        toolCard.addView(UiKit.divider(this, P));
+        LinearLayout scopeRow = UiKit.row(this, P, R.drawable.ic_target, "补全作用域",
+                scopeRowSubtext(), UiKit.chevron(this, P));
+        scopeRow.setOnClickListener(v -> confirmRequestScope());
+        toolCard.addView(scopeRow);
+        scopeRowSub = subTextViewOf(scopeRow);
         box.addView(toolCard, UiKit.cardLp(this, 0f));
 
         // v4.3：「写入行为」分组按环境条件渲染：只有当冻结免疫直写真的可见时，才建这个卡片。
@@ -3625,8 +3663,19 @@ public class LauncherActivity extends Activity {
     }
 
     @Override
+    protected void onDestroy() {
+        // 静态监听表不能留 Activity 引用，否则重建时旧界面会被一起回调。
+        if (scopeConnectCb != null) ScopeRequester.removeConnectListener(scopeConnectCb);
+        scopeConnectCb = null;
+        super.onDestroy();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        // 0.8.6：框架递 Binder 是异步的，通常晚于界面构建；这里补刷一次，
+        // 免得用户看到「通道未连接」而实际已连上。
+        refreshScopeRow();
         // 首启模式选择 / 简洁模式跳转时没有建界面，此时不能碰任何视图
         if (!uiReady) return;
         // v4.0.2：启动时自动清理过期记录。
@@ -3736,6 +3785,116 @@ public class LauncherActivity extends Activity {
         col.addView(title);
         col.addView(field);
         return col;
+    }
+
+    // ==================== 0.8.6：libxposed service 通道补作用域 ====================
+
+    /** 「补全作用域」行副标题：通道状态 + 还缺几项。 */
+    private String scopeRowSubtext() {
+        if (scopeRequester == null) return "通道未初始化 · 重开应用或重启手机后再试";
+        if (!scopeRequester.isConnected()) {
+            return "通道未连接 · 确认 LSPosed 已启用本模块后重启手机";
+        }
+        String fw = scopeRequester.frameworkDesc();
+        List<String> missing = scopeRequester.missingScope();
+        if (missing.isEmpty()) return "已连接 " + fw + " · 6 项作用域齐全";
+        return "已连接 " + fw + " · 缺 " + missing.size() + " 项，点击补全";
+    }
+
+    /** 点「补全作用域」：先确认，再经框架侧请求。 */
+    private void confirmRequestScope() {
+        if (scopeRequester == null) {
+            Toast.makeText(this, "通道未初始化，重开应用再试", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!scopeRequester.isConnected()) {
+            UiKit.dialog(this, P, R.drawable.ic_alert, "通道未连接",
+                    "没收到框架侧递来的 IXposedService。请确认：\n"
+                            + "1）已安装 LSPosed 并启用 HyperPickup 模块；\n"
+                            + "2）改动模块后重启过手机；\n"
+                            + "3）作用域里至少勾了「系统框架」。\n\n"
+                            + "都确认后重开本应用，这一行会变成「已连接」。",
+                    null, UiKit.primary("重新检测", () -> {
+                        if (scopeRequester != null) scopeRequester.init();
+                        refreshScopeRow();
+                        Toast.makeText(this, scopeRowSubtext(), Toast.LENGTH_LONG).show();
+                    }), UiKit.ghost("返回", null));
+            return;
+        }
+        List<String> missing = scopeRequester.missingScope();
+        if (missing.isEmpty()) {
+            Toast.makeText(this, "6 项作用域已齐全，无需补全", Toast.LENGTH_SHORT).show();
+            refreshScopeRow();
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append("将通过 LSPosed 官方通道请求补上这 ").append(missing.size()).append(" 项：\n\n");
+        for (String p : missing) sb.append("· ").append(scopeLabel(p)).append("\n");
+        sb.append("\n框架会弹出授权确认；授权后需重启对应进程（或重启手机）才生效。");
+        UiKit.dialog(this, P, R.drawable.ic_target, "补全作用域", sb.toString(), null,
+                UiKit.primary("请求补全", this::doRequestScope),
+                UiKit.ghost("取消", null));
+    }
+
+    private void doRequestScope() {
+        final ScopeRequester req = scopeRequester;
+        if (req == null) return;
+        Toast.makeText(this, "已向框架侧提交请求…", Toast.LENGTH_SHORT).show();
+        req.requestMissing(new ScopeRequester.Callback() {
+            @Override
+            public void onDone(List<String> approved, List<String> missing) {
+                refreshScopeRow();
+                if (approved.isEmpty() && missing.isEmpty()) {
+                    Toast.makeText(LauncherActivity.this, "作用域已齐全", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String msg = "已授权 " + approved.size() + " 项";
+                if (!missing.isEmpty()) msg += "，仍缺 " + missing.size() + " 项：" + joinPkg(missing);
+                msg += "。重启手机后 Hook 才会对这些进程生效。";
+                UiKit.dialog(LauncherActivity.this, P, R.drawable.ic_check, "作用域已更新", msg,
+                        null, UiKit.primary("知道了", null));
+            }
+
+            @Override
+            public void onFailed(String reason) {
+                refreshScopeRow();
+                UiKit.dialog(LauncherActivity.this, P, R.drawable.ic_alert, "补全没成功",
+                        reason + "\n\n可改用 root 直写方案（先备份、可回滚），或到 LSPosed 里手动勾选。",
+                        null, UiKit.ghost("知道了", null));
+            }
+
+            @Override
+            public void onUnavailable(String reason) {
+                refreshScopeRow();
+                Toast.makeText(LauncherActivity.this, reason, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    /** 请求回来后刷新那一行副标题（页面已重建则忽略）。 */
+    private void refreshScopeRow() {
+        if (scopeRowSub != null && scopeRowSub.getParent() != null) {
+            scopeRowSub.setText(scopeRowSubtext());
+        }
+    }
+
+    private static String scopeLabel(String pkg) {
+        if ("system".equals(pkg)) return "系统框架";
+        if ("com.android.phone".equals(pkg)) return "电话（Telephony）";
+        if ("com.miui.home".equals(pkg)) return "桌面 com.miui.home";
+        if ("com.miui.personalassistant".equals(pkg)) return "负一屏 com.miui.personalassistant";
+        if ("com.android.mms".equals(pkg)) return "短信 com.android.mms";
+        if ("com.android.providers.telephony".equals(pkg)) return "短信 Provider";
+        return pkg;
+    }
+
+    private static String joinPkg(List<String> pkgs) {
+        StringBuilder sb = new StringBuilder();
+        for (String p : pkgs) {
+            if (sb.length() > 0) sb.append("、");
+            sb.append(p);
+        }
+        return sb.toString();
     }
 
     /** 让用户选定单条样本，明确确认后才把正文发给其配置的模型服务。 */
