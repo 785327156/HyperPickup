@@ -1751,6 +1751,10 @@ public class LauncherActivity extends Activity {
         scopeRow.setOnClickListener(v -> confirmRequestScope());
         toolCard.addView(scopeRow);
         scopeRowSub = subTextViewOf(scopeRow);
+        // 0.8.7：Hook 目标开关 + 逐项生效判定
+        toolCard.addView(UiKit.divider(this, P));
+        toolCard.addView(toolRow(R.drawable.ic_shield, "Hook 目标",
+                hookTargetsSub(), v -> showHookTargetsDialog()));
         box.addView(toolCard, UiKit.cardLp(this, 0f));
 
         // v4.3：「写入行为」分组按环境条件渲染：只有当冻结免疫直写真的可见时，才建这个卡片。
@@ -3876,6 +3880,257 @@ public class LauncherActivity extends Activity {
         if (scopeRowSub != null && scopeRowSub.getParent() != null) {
             scopeRowSub.setText(scopeRowSubtext());
         }
+    }
+
+    // ==================== 0.8.7：Hook 目标开关与逐项生效判定 ====================
+
+    /** 设置页那一行的副标题：开关状态 + 生效统计。 */
+    private String hookTargetsSub() {
+        try {
+            List<HookStatus.Item> items = HookStatus.collect(this, injectedProcesses(), currentScope());
+            return HookStatus.summary(items);
+        } catch (Throwable t) {
+            return "点此开关各项 Hook 目标";
+        }
+    }
+
+    /** 框架侧作用域；未连接返回 null（未知，不当作缺项）。 */
+    private List<String> currentScope() {
+        try {
+            return scopeRequester == null ? null : scopeRequester.currentScope();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 从 LSPosed 日志里读已注入进程；读不到返回 null（未知）。 */
+    private List<String> injectedProcesses() {
+        try {
+            return Diagnostics.injectedPackages();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 「Hook 目标」页：逐项开关 + 生效状态 + 自定义包名。 */
+    private void showHookTargetsDialog() {
+        // 开关后要重开一次弹窗：rebuildUi() 只重建主界面，
+        // 弹窗里各行的 label()/副标题仍是打开那一刻的快照，用户会以为没生效。
+        final android.app.Dialog[] hookDlg = new android.app.Dialog[1];
+        final List<HookStatus.Item> items = HookStatus.collect(this, injectedProcesses(), currentScope());
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+
+        TextView explain = UiKit.text(this,
+                "关闭某项 = 不再为它装 Hook，也不需要它的作用域；改完需重启对应进程才生效。\n"
+                        + "「已生效」= 作用域勾了 + 进程已注入 + 最近确实处理过一次；"
+                        + "「已就绪」只差最后一步。",
+                12f, UiKit.INK3);
+        explain.setLineSpacing(dp(2), 1f);
+        box.addView(explain);
+
+        for (final HookStatus.Item it : items) {
+            boolean on = it.enabled;
+            UiKit.Switch sw = new UiKit.Switch(this, P, on);
+            boolean blocked = it.target.dependsOn != null && !HookTargets.isEnabled(this, it.target.dependsOn);
+            sw.setEnabled(!blocked);
+            sw.setOnToggle(checked -> {
+                HookTargets.setEnabled(this, it.target.pkg, checked);
+                // 选项 B：先落快照，再真正让进程重走注入；快照只影响「下一次」。
+                ProcessSync.push(this);
+                // 待重启标记交给 HookReload 维护，别在这里无条件清掉。
+                String msg = HookReload.reload(this, it.target.pkg);
+                Toast.makeText(this, (checked ? "已开启 " : "已关闭 ") + it.target.name + "：" + msg,
+                        Toast.LENGTH_LONG).show();
+                rebuildUi();
+                if (hookDlg[0] != null && hookDlg[0].isShowing()) hookDlg[0].dismiss();
+                // 不能同步重开：本次点击的 UP 会落到新弹窗外部区域，
+                // Dialog 默认「点外部关闭」，表现为「点一下开关，弹窗就没了」。
+                // 用主线程 Handler 延到这次手势之后，再带上新状态打开。
+                new android.os.Handler(android.os.Looper.getMainLooper())
+                        .postDelayed(this::showHookTargetsDialog, 250);
+            });
+            String sub = it.sub();
+            if (blocked) sub = "已随上游关闭而停用 · " + sub;
+            box.addView(UiKit.row(this, P, 0, it.target.name + "  " + it.label(), sub, sw));
+            box.addView(UiKit.divider(this, P));
+        }
+
+        // 自定义包名
+        TextView customTitle = UiKit.text(this, "自定义包名", 12f, UiKit.INK2);
+        customTitle.setPadding(0, dp(12), 0, dp(4));
+        box.addView(customTitle);
+        List<String> customs = HookTargets.custom(this);
+        if (customs.isEmpty()) {
+            box.addView(UiKit.text(this, "还没有追加。只在需要让某条链路也注入本模块时用。", 12f, UiKit.INK3));
+        } else {
+            for (String p : customs) {
+                box.addView(customRow(p));
+            }
+        }
+
+        hookDlg[0] = UiKit.dialog(this, P, R.drawable.ic_shield, "Hook 目标", null, box, 70,
+                UiKit.primary("添加包名", this::promptCustomTarget),
+                UiKit.ghost("恢复默认", () -> {
+                    HookTargets.resetDefaults(this);
+                    ProcessSync.push(this);
+                    rebuildUi();
+                    Toast.makeText(this, "已恢复默认：全部开启、自定义清空", Toast.LENGTH_SHORT).show();
+                }),
+                UiKit.ghost("关闭", null));
+    }
+
+    /** 一行自定义包名：点右侧「删除」移除。 */
+    private LinearLayout customRow(final String pkg) {
+        LinearLayout r = UiKit.row(this, P, 0, pkg, "自定义 · 仅请求作用域并校验注入",
+                UiKit.value(this, P, "删除"));
+        // 整行可点 = 一碰就删，误触代价是「配置没了还以为是别人删的」，补一次确认。
+        r.setOnClickListener(v -> UiKit.dialog(this, P, R.drawable.ic_alert, "移除自定义包名",
+                pkg + " 会从作用域清单里去掉；已注入的进程要重启才会断开。", null,
+                UiKit.primary("移除", () -> {
+                    HookTargets.removeCustom(this, pkg);
+                    ProcessSync.push(this);
+                    rebuildUi();
+                    Toast.makeText(this, "已移除 " + pkg, Toast.LENGTH_SHORT).show();
+                }),
+                UiKit.ghost("取消", null)));
+        return r;
+    }
+
+    /**
+     * 添加自定义包名。
+     *
+     * <p>选项 C 与 D 合并落地：默认给「已安装应用列表」（D，能做名字翻译、选不错），
+     * 但保留「手填包名」入口（C），任意合法包名都能存；只把手填路径上的
+     * 未安装 / 系统框架两项做成一次确认，不硬禁。
+     */
+    private void promptCustomTarget() {
+        // 0.8.8：原来是 chooser 一次性列全部已安装应用（本机 160+），
+        // 既没有搜索也没有分页，翻到目标要滑很久。改成带搜索框的列表，最多显示 60 行。
+        final List<HookTargets.Target> installed = HookTargets.installedTargets(this);
+        if (installed.isEmpty()) {
+            // HyperOS 把「列出已安装应用」做成运行时权限：未授权时 getInstalledApplications
+            // 只会返回空表，界面若不解释，用户看到的就是「没有匹配的应用」——像是软件坏了。
+            UiKit.dialog(this, P, R.drawable.ic_alert, "读不到已安装应用",
+                    "系统需要「获取已安装的应用信息」权限才能列出应用。\n"
+                            + "到 系统设置 → 应用 → HyperPickup → 权限 里允许后再试；\n"
+                            + "也可以直接手动输入包名。", null,
+                    UiKit.primary("手动输入", this::promptCustomTargetManual),
+                    UiKit.ghost("取消", null));
+            return;
+        }
+        final android.app.Dialog[] picker = new android.app.Dialog[1];
+
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setHint("搜索应用名或包名");
+        search.setTextSize(13f);
+        search.setTextColor(UiKit.INK);
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(labelField("搜索", search));
+
+        final LinearLayout listBox = new LinearLayout(this);
+        listBox.setOrientation(LinearLayout.VERTICAL);
+        box.addView(listBox);
+
+        final Runnable[] rebuild = new Runnable[1];
+        rebuild[0] = () -> {
+            listBox.removeAllViews();
+            String q = search.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            int shown = 0;
+            for (final HookTargets.Target t : installed) {
+                if (!q.isEmpty()
+                        && !t.name.toLowerCase(java.util.Locale.ROOT).contains(q)
+                        && !t.pkg.toLowerCase(java.util.Locale.ROOT).contains(q)) continue;
+                if (shown++ >= 60) {
+                    listBox.addView(UiKit.text(this, "已显示前 60 项，继续输入可缩小范围", 11.5f, UiKit.INK3));
+                    break;
+                }
+                LinearLayout row = UiKit.row(this, P, 0, t.name, t.pkg, UiKit.value(this, P, "添加"));
+                row.setOnClickListener(v -> {
+                    if (picker[0] != null && picker[0].isShowing()) picker[0].dismiss();
+                    commitCustomTarget(t.pkg, true);
+                });
+                listBox.addView(row);
+                listBox.addView(UiKit.divider(this, P));
+            }
+            if (shown == 0) {
+                listBox.addView(UiKit.text(this, "没有匹配的应用", 12f, UiKit.INK3));
+            }
+        };
+        rebuild[0].run();
+
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { rebuild[0].run(); }
+            @Override public void afterTextChanged(android.text.Editable s) { }
+        });
+
+        picker[0] = UiKit.dialog(this, P, R.drawable.ic_target, "选择应用", null, box, 70,
+                UiKit.ghost("手动输入包名", this::promptCustomTargetManual),
+                UiKit.ghost("取消", null));
+    }
+
+    /** 手填路径（C）：任意包名，只做格式校验。 */
+    private void promptCustomTargetManual() {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint("例如 com.example.app");
+        input.setTextSize(13f);
+        input.setTextColor(UiKit.INK);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(labelField("包名", input));
+        box.addView(UiKit.text(this,
+                "只做格式校验，不要求已安装；写错不会崩，但也不会有任何效果。"
+                        + "自定义项只参与「作用域 + 注入校验」，日志里会出现 SCOPE-NOT-TARGET。",
+                11.5f, UiKit.INK3));
+        UiKit.dialog(this, P, R.drawable.ic_target, "手动输入包名", null, box, 0,
+                UiKit.keepOpen("添加", () -> {
+                    commitCustomTarget(input.getText().toString().trim(), true);
+                }),
+                UiKit.ghost("取消", null));
+    }
+
+    /**
+     * 落库前按 precheck 分流。
+     *
+     * @param allowWarn true = 手填路径，未安装/系统框架给一次确认；false = 列表选择，直接落
+     */
+    private void commitCustomTarget(final String p, boolean allowWarn) {
+        int code = HookTargets.precheck(this, p);
+        if (code == HookTargets.Verdict.OK) {
+            doAddCustom(p);
+            return;
+        }
+        String msg = HookTargets.Verdict.message(code, p);
+        if (!allowWarn || code == HookTargets.Verdict.BAD_FORMAT
+                || code == HookTargets.Verdict.SELF
+                || code == HookTargets.Verdict.DUPLICATE
+                || code == HookTargets.Verdict.LIMIT) {
+            Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+            return;
+        }
+        // NOT_INSTALLED / FORBIDDEN：说清代价，用户点头再加
+        UiKit.dialog(this, P, R.drawable.ic_alert, "确认添加", msg, null,
+                UiKit.primary("仍然添加", () -> doAddCustom(p)),
+                UiKit.ghost("取消", null));
+    }
+
+    private void doAddCustom(final String p) {
+        if (!HookTargets.addCustom(this, p)) {
+            Toast.makeText(this, "已在列表里", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ProcessSync.push(this);
+        rebuildUi();
+        Toast.makeText(this,
+                "已添加 " + p + "；到 LSPosed 勾上它的作用域，再重新打开一次该应用", Toast.LENGTH_LONG).show();
     }
 
     private static String scopeLabel(String pkg) {

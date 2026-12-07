@@ -33,14 +33,11 @@ final class ScopeRequester {
 
     private static final String TAG = "HyperPickup";
 
-    /** 本项目需要的作用域，与 META-INF/xposed/scope.list 的 6 项保持一致。 */
-    private static final List<String> WANTED = Arrays.asList(
-            "system",
-            "com.android.phone",
-            "com.miui.home",
-            "com.miui.personalassistant",
-            "com.android.mms",
-            "com.android.providers.telephony");
+    /**
+     * 0.8.7：需要的作用域不再写死，统一由 {@link HookTargets} 决定——
+     * 用户关掉的项不再请求，追加的自定义包名会自动纳入。
+     * 内置 6 项与 META-INF/xposed/scope.list 保持一致，仅作为初始静态推荐。
+     */
 
     /** 结果回调，全部回到主线程。 */
     interface Callback {
@@ -76,12 +73,20 @@ final class ScopeRequester {
         CONNECT_LISTENERS.remove(r);
     }
 
+    /** 应用 Context：读 Hook 目标开关要用（只读偏好，不持有 Activity）。 */
+    private final Context app;
+
     ScopeRequester(Context context) {
-        // 只用它的主线程 Handler，不持有 Context，避免静态引用泄漏
-        this();
+        this.app = context == null ? null : context.getApplicationContext();
     }
 
     private ScopeRequester() {
+        this.app = null;
+    }
+
+    /** 0.8.7：需要请求的作用域由用户开关决定，不再写死。 */
+    private java.util.List<String> wanted() {
+        return HookTargets.scopeWanted(app);
     }
 
     /** 注册监听。进程内只装一次；后续 new 出来的实例共用同一个服务引用。 */
@@ -142,12 +147,12 @@ final class ScopeRequester {
         }
     }
 
-    /** 还缺哪些作用域；未连接返回全部 WANTED。 */
+    /** 还缺哪些作用域；未连接返回全部 scopeWanted()。 */
     List<String> missingScope() {
         List<String> cur = currentScope();
-        if (cur == null) return new ArrayList<>(WANTED);
+        if (cur == null) return new ArrayList<>(wanted());
         List<String> miss = new ArrayList<>();
-        for (String p : WANTED) if (!cur.contains(p)) miss.add(p);
+        for (String p : wanted()) if (!cur.contains(p)) miss.add(p);
         return miss;
     }
 
@@ -202,7 +207,7 @@ final class ScopeRequester {
     // ---------- 内部 ----------
 
     private List<String> remainingAfter(List<String> approved) {
-        List<String> left = new ArrayList<>(WANTED);
+        List<String> left = new ArrayList<>(wanted());
         List<String> cur = currentScope();
         if (cur == null) cur = new ArrayList<>();
         cur.addAll(approved);

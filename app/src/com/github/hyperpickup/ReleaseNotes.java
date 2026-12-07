@@ -30,9 +30,9 @@ package com.github.hyperpickup;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 560;
+    static final int CURRENT_CODE = 580;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V0.8.6";
+    static final String CURRENT_VERSION = "V0.8.8";
 
     static final String REPO_URL = "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber";
 
@@ -72,11 +72,11 @@ final class ReleaseNotes {
      * 「版本轨迹」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
-            { "补全作用域", "设置 → 工具 → 补全作用域：经 LSPosed 官方通道请求缺失的作用域，不用 root、不用手动翻 LSPosed" },
-            { "负一屏预览不拉伸", "负一屏组件预览改用真实卡片布局渲染，等比显示，不再被拉变形" },
-            { "规则库检查有反馈", "点检查随时有提示：检查中 / 已是最新 / 校验未过 / 请稍后再试，不再点了没反应" },
-            { "只留小米路径", "移除荣耀、ColorOS 等其他系统的适配代码，HyperOS / MIUI 逻辑更精简" },
-            { "负一屏版本判定", "智能助手进程刚启动也能读到版本，适配基线判定更准" },
+            { "Hook 目标可开关", "设置 → 工具 → Hook 目标：系统框架、电话、短信、负一屏、桌面逐项开关；关掉的目标不再装 Hook" },
+            { "改开关不必重启", "开关改动最多 30 秒后自动生效；只有「要不要注入这个进程」需要重启，功能层面即时停/开" },
+            { "每项都写清是否生效", "作用域 / 注入 / 最近一次命中三段证据分开显示，不再一句笼统的「已激活」" },
+            { "自定义包名接进通知", "手动加的包名同时成为通知来源，加完立刻能从它的通知里提取取件码" },
+            { "配置读坏就按关闭跑", "开关快照损坏时不再静默全开，按保守模式跳过注入并在体检页说明" },
     };
 
     private ReleaseNotes() { }

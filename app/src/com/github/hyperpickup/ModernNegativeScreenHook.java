@@ -140,7 +140,8 @@ final class ModernNegativeScreenHook {
         List<java.lang.reflect.Method> installed = runtime.hookAllMethods(vm, "getMData",
                 chain -> injectAppRow((List<?>) chain.proceed(), rowModel));
         if (!installed.isEmpty()) {
-            log("app list hook installed (getMData, modern)");
+            HookHit.record("com.miui.personalassistant", "负一屏组件列表");
+        log("app list hook installed (getMData, modern)");
             return;
         }
         int fallbackCount = 0;

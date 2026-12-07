@@ -69,6 +69,12 @@ public class ProcessSync {
          * 空串 = 没有任何待办目标（详见 {@link #noTodo}）。
          */
         public String backends = "";
+        /** 0.8.7：被用户关闭的 Hook 目标包名，逗号分隔（空 = 全部开启）。 */
+        public String hookOff = "";
+        /** 0.8.7：用户追加的目标包名，逗号分隔（空 = 无）。 */
+        public String hookCustom = "";
+        /** 0.8.8：文件在但解不出来（Base64 / JSON 坏）——与「文件不存在」必须区分。 */
+        public boolean parseFailed;
         /**
          * v4.0.3 第二轮：用户把系统待办全关了，只留「软件内部记录」。
          *
@@ -268,6 +274,9 @@ public class ProcessSync {
                 noTodo = bs.length() == 0;
             }
             o.put("backends", bs.toString());
+            // 0.8.7：Hook 目标开关随快照下发，Hook 进程据此决定装不装 Hook。
+            o.put("hookOff", HookTargets.disabledCsv(ctx));
+            o.put("hookCustom", joinList(HookTargets.custom(ctx)));
             // 空串有两种含义，必须单独标出来（见 State.noTodo 的说明）
             o.put("noTodo", noTodo);
             return o.toString();
@@ -275,6 +284,19 @@ public class ProcessSync {
             Log.w(TAG, "ProcessSync: buildJson failed: " + t);
             return null;
         }
+    }
+
+    /** 逗号拼接（ProcessSync 内部用）。 */
+    private static String joinList(java.util.List<String> list) {
+        StringBuilder sb = new StringBuilder();
+        if (list != null) {
+            for (String s : list) {
+                if (s == null || s.trim().isEmpty()) continue;
+                if (sb.length() > 0) sb.append(',');
+                sb.append(s.trim());
+            }
+        }
+        return sb.toString();
     }
 
     /** 通知白名单 = 内置固定项 + 用户追加项（v3.1.0 P4：让用户规则/自定义能覆盖更多 App） */
@@ -295,6 +317,14 @@ public class ProcessSync {
                     sb.append(t);
                 }
             }
+            // 0.8.8：自定义 Hook 目标同时也是通知来源。
+            // 自定义项本身不装 Hook（没有专属注入点），如果只进作用域清单，
+            // 用户加完只会看到「已就绪·未触发」；接进白名单后它立刻有真实效果：
+            // 这个 App 的通知会被提取取件码。
+            for (String p : HookTargets.custom(ctx)) {
+                if (sb.length() > 0) sb.append(",");
+                sb.append(p);
+            }
         }
         return sb.toString();
     }
@@ -313,6 +343,23 @@ public class ProcessSync {
 
     // ==================== 系统进程：读取快照 ====================
 
+    private static volatile boolean loadedOnce;
+
+    /**
+     * 进程内只读一次快照。
+     *
+     * <p>开关变更靠「重启目标进程」生效，同进程生命周期内不会变，所以
+     * {@code onPackageReady} 里每来一个包都同步读文件 + Base64 解码是白做的，
+     * system_server 这种几十个包的进程尤其浪费。
+     */
+    public static void loadOnce() {
+        if (loadedOnce) return;
+        synchronized (ProcessSync.class) {
+            if (loadedOnce) return;
+            try { load(); } finally { loadedOnce = true; }
+        }
+    }
+
     /** 系统进程侧加载（同步阻塞，只在冷启动调用一次；文件很小且本地读） */
     public static State load() {
         State st = new State();
@@ -327,6 +374,9 @@ public class ProcessSync {
                 raw = android.util.Base64.decode(b64.trim(), android.util.Base64.DEFAULT);
             } catch (Throwable e) {
                 Log.w(TAG, "ProcessSync: base64 decode failed" + e);
+                // 文件在、内容坏：不能当「首次安装」全开，按 fail-closed 处理
+                st.parseFailed = true;
+                HookTargets.failClosed();
                 return st;
             }
             String json = new String(raw, StandardCharsets.UTF_8);
@@ -339,8 +389,15 @@ public class ProcessSync {
             st.backend = o.optString("backend", "");
             st.backends = o.optString("backends", "");
             st.noTodo = o.optBoolean("noTodo", false);
+            st.hookOff = o.optString("hookOff", "");
+            st.hookCustom = o.optString("hookCustom", "");
+            // 0.8.7：Hook 进程的开关状态来自这里，不是 SharedPreferences
+            HookTargets.applyFromSnapshot(st.hookOff, st.hookCustom);
         } catch (Throwable t) {
             Log.w(TAG, "ProcessSync: load failed: " + t);
+            // 走到这里说明文件存在但解析失败（JSON 坏 / 字段异常）：保守关闭
+            st.parseFailed = true;
+            HookTargets.failClosed();
         }
         return st;
     }

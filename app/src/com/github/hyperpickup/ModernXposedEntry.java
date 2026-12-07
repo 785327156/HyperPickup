@@ -32,7 +32,13 @@ public final class ModernXposedEntry extends XposedModule {
         super.onSystemServerStarting(param);
         if (runtime == null) runtime = new ModernHookRuntime(this);
         runtime.log(Log.INFO, "PICKUPDEBUG", "ModernXposed system_server starting");
+        // 0.8.7：开关来自快照文件；读不到就按「全开」执行，保持旧行为。
+        try { ProcessSync.loadOnce(); } catch (Throwable ignored) { }
         ClassLoader loader = param.getClassLoader();
+        if (!HookTargets.shouldHook("system")) {
+            runtime.log(Log.INFO, "PICKUPDEBUG", "system_server hook skipped: 用户已关闭「系统框架」");
+            return;
+        }
         try { XposedEntry.hookTelephonyModern(runtime, loader, "android", true); }
         catch (Throwable t) { runtime.log(Log.ERROR, "PICKUPDEBUG", "telephony hook setup failed", t); }
         try { NotiHook.installModern(runtime, loader); }
@@ -42,10 +48,24 @@ public final class ModernXposedEntry extends XposedModule {
     private static void dispatchPackage(ModernHookRuntime runtime, String pkg, ClassLoader loader,
                                        ApplicationInfo info, boolean firstPackage) {
         runtime.log(Log.INFO, "PICKUPDEBUG", "ModernXposed package ready pkg=" + pkg);
+        // 0.8.7：开关随快照下发；读不到就按「全开」执行，保持旧行为。
+        if (!RuntimePaths.PKG.equals(pkg)) {
+            try { ProcessSync.loadOnce(); } catch (Throwable ignored) { }
+        }
         try {
             if (RuntimePaths.PKG.equals(pkg)) {
                 Diagnostics.markInjectedLive();
                 writeSelfInjectMarker(info);
+                return;
+            }
+            // 0.8.7：用户关掉的目标不装 Hook（需重启对应进程才断开已有 Hook）。
+            // 选项 B 的落地点就在这里：开关打开时再往下走任何一条分支，关闭时原地 return，
+            // 一个 hookAllMethods / findClassIfExists 都不会执行。
+            // canonical 负责把 android 归一成 system，避免 system_server 双入口绕过开关。
+            String canon = HookTargets.canonical(pkg);
+            if (canon != null && !HookTargets.shouldHook(canon)) {
+                runtime.log(Log.INFO, "PICKUPDEBUG",
+                        "hook NOT-INSTALLED（用户已关闭）pkg=" + pkg + " target=" + canon);
                 return;
             }
             if ("com.miui.personalassistant".equals(pkg)) {
@@ -63,8 +83,10 @@ public final class ModernXposedEntry extends XposedModule {
                     LauncherProbe.installModern(runtime, loader, info.dataDir, pkg);
                 else runtime.log(Log.WARN, "PICKUPDEBUG", "launcher probe skipped: missing ApplicationInfo");
             } else if (logNotTarget()) {
+                // 自定义项命中这里说明它没被注入任何链——用户加了包名却「已就绪未触发」就是这句
                 runtime.log(Log.INFO, "PICKUPDEBUG",
-                        "SCOPE-NOT-TARGET: pkg=" + pkg + "（不在 Hook 目标内，大量出现说明作用域勾错）");
+                        "SCOPE-NOT-TARGET: pkg=" + pkg
+                                + "（不是内置目标；自定义项只做作用域注入观测，没有专属 Hook）");
             }
         } catch (Throwable t) {
             runtime.log(Log.ERROR, "PICKUPDEBUG", "modern hook setup failed pkg=" + pkg, t);

@@ -47,6 +47,12 @@ public final class RuntimePaths {
     /** 新版部署目录（别名，语义更直白） */
     public static final String DIR = RT_DIR;
 
+    /**
+     * 应用私有根目录（0.8.7）：Hook 进程里没有 Context，命中记录等文件放这里。
+     * 与 {@link #RT_DIR} 的区别是它放「记录」，不放二进制。
+     */
+    public static final String RT_HOME = "/data/data/" + PKG + "/files";
+
     /** 依赖库目录 */
     public static final String LIBS = RT_DIR + "/lib";
 

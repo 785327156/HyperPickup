@@ -398,6 +398,67 @@ public class Diagnostics {
     /** 供 XposedEntry 调用：标记「本进程已被注入」 */
     public static void markInjectedLive() { injectedLive = true; }
 
+    /** 0.8.7：在 LSPosed 日志目录里找最新的 modules_*.log；找不到返回空串。 */
+    private static String newestModulesLog() {
+        String[] dirs = {"/data/adb/lspd/log", "/data/adb/lsposed/logs", "/data/adb/lsposed"};
+        StringBuilder cmd = new StringBuilder();
+        for (String d : dirs) {
+            cmd.append("ls -t ").append(d).append("/modules*.log 2>/dev/null | head -n 1; ");
+        }
+        cmd.append("echo ").append(PROBE_MARK);
+        String[] r = suExecPublic(cmd.toString(), 15);
+        if (!hasMark(r)) return "";
+        for (String line : stdoutOf(r).split("\n")) {
+            String t = line.trim();
+            if (t.startsWith("/data/") && !t.contains(" ")) return t;
+        }
+        return "";
+    }
+
+    /**
+     * 0.8.7：从 LSPosed 日志统计「哪些进程被注入过」。
+     *
+     * <p>只读日志，不写任何东西。日志里既有新格式 {@code package ready pkg=xxx}，
+     * 也有旧格式 {@code handleLoadPackage: pkg=xxx}（旧版本日志），两种都认。
+     * 读不到日志时返回 null —— 调用方必须把 null 当作「未知」而不是「没注入」，
+     * 否则又会退回到 0.8.5 修掉的那个误报。
+     */
+    public static java.util.List<String> injectedPackages() {
+        try {
+            String log = readModulesLog();
+            if (log == null || log.isEmpty()) log = launchLog();
+            if (log == null || log.isEmpty()) return null;
+            java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+            // 三种写法都认：新式 "package ready pkg=x"、旧式 "handleLoadPackage: pkg=x"、
+            // 以及 LSPosed 日志行首的进程前缀 "(x)[模块,tag,...]"（这才是实际注入的进程名）。
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("(?:package ready pkg=|handleLoadPackage: pkg=)([\\w.]+)")
+                    .matcher(log);
+            while (m.find()) out.add(m.group(1));
+            // LSPosed 日志行形如 "... ] (com.miui.personalassistant)[com.github.hyperpickup,TAG,...] ..."
+            // 括号在方括号【前面】，别写反了（0.8.7 第一版就是写反导致全判未注入）。
+            java.util.regex.Matcher pm = java.util.regex.Pattern
+                    .compile("\\(([\\w.]+)\\)\\[com\\.github\\.hyperpickup,")
+                    .matcher(log);
+            while (pm.find()) out.add(pm.group(1));
+            return new java.util.ArrayList<>(out);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 兜底：从 logcat 取本模块自己的注入日志（同样只读）。 */
+    private static String launchLog() {
+        try {
+            String[] r = suExecPublic(
+                    "logcat -d -s PICKUPDEBUG:* 2>&1 | tail -n 600; echo " + PROBE_MARK, 20);
+            if (!hasMark(r)) return "";
+            return stdoutOf(r);
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
     /** 3.5) 作用域精确比对（v2.2.0）：root 读 LSPosed 配置库，缺哪项说哪项 */
     private static Check checkScope(Context ctx, boolean rootOk) {
         if (!rootOk) {
@@ -876,6 +937,16 @@ public class Diagnostics {
                 "/data/adb/lsposed/logs/modules.log",
                 "/data/adb/lsposed/modules.log"
         };
+        // 0.8.7：新版 LSPosed 的日志文件名带启动时间戳（modules_2026-12-07T09:11:35.17107.log），
+        // 固定路径永远不存在 —— 这正是「已授权却判未生效」的来源。先按目录取最新一份。
+        String newest = newestModulesLog();
+        if (newest != null && !newest.isEmpty()) {
+            String[] r = suExecPublic("tail -n 400 " + newest + " 2>&1; echo " + PROBE_MARK, 20);
+            if (hasMark(r)) {
+                String out = stdoutOf(r);
+                if (!out.isEmpty()) return "(" + newest + ")\n" + out;
+            }
+        }
         for (String p : paths) {
             // v3.2.0：改走 suExecPublic 多路径 + 2>&1/哨兵（理由同 checkSqlite3）。
             // 不加 2>&1 的话，文件不存在时 tail 的报错只进 stderr → stdout 空 →

@@ -51,14 +51,12 @@ public class Repair {
      *  写入目标 App（笔记/日历）不是 Hook 目标（模块靠 su 直写其库），无需勾选。
      */
     public static String[] scopeRequired(Context ctx) {
-        java.util.List<String> need = new java.util.ArrayList<>();
-        need.add("android");                       // 框架：system/android 任一即可
-        need.add("com.android.phone");             // 电话进程
-        need.add(smsAppPackage(ctx));              // 短信 App（按机型取实际安装的那个）
-        // v4.1.0：从「建议」升级为「必须」——它是短信库主通道，
-        // 少勾时短信仍可能抓到（走电话进程），但会少一层兜底，行为不稳定。
-        // 只在本机确实装了这个包时才要求，避免某些 ROM 上永远「缺一项」。
-        if (isInstalled(ctx, SCOPE_OPTIONAL)) need.add(SCOPE_OPTIONAL);
+        // 0.8.7：不再在本类写死清单，统一取 HookTargets——
+        // 用户在「Hook 目标」页关掉的项不算缺项，追加的自定义包名自动纳入。
+        java.util.List<String> need = new java.util.ArrayList<>(HookTargets.scopeWanted(ctx));
+        // 旧写法兼容：框架在 LSPosed 2.x 记 system、旧版记 android，两者等价，这里保留两者
+        // （scopeSatisfied 会做等价比对，只有其中一项勾着也算满足）。
+        if (need.contains("system") && !need.contains("android")) need.add("android");
         // 桌面作用域是「增强项」，不进必需清单：
         // 有它 → 读桌面 View 的真实像素矩形，预览 1:1；
         // 没有 / LSPosed 没注入桌面 → 退回「格子 = 屏幕宽 ÷ 列数」，误差 1~2px。

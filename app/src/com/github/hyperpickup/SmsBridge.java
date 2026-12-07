@@ -71,6 +71,13 @@ public class SmsBridge {
 
     public static void processArguments(Object[] args) {
         if (args == null) return;
+        // 0.8.8：先按最新开关判一次——用户关掉短信相关项后，已注入的进程里
+        // 这些 hook 仍在，只能靠调用时短路，否则「关了还在抓」。
+        HookTargets.refreshIfChanged();
+        if (!HookTargets.anyEnabled("com.android.phone", "com.android.mms",
+                "com.android.providers.telephony", "system")) return;
+        // 0.8.7：这条链路真的跑过才记命中（只记时间与次数，不记正文）。
+        HookHit.record("com.android.phone", "短信广播");
         // 记住 Context（广播转发用）
         for (Object a : args) {
             if (a instanceof android.content.Context) {
@@ -131,6 +138,10 @@ public class SmsBridge {
         Object cv = args[1];
         if (!(cv instanceof android.content.ContentValues)) return;
         if (!isSmsUri(uri)) return;
+        HookTargets.refreshIfChanged();
+        if (!HookTargets.anyEnabled("com.android.providers.telephony", "com.android.phone",
+                "com.android.mms", "system")) return;
+        HookHit.record("com.android.providers.telephony", "短信写入");
         handleContentValues((android.content.ContentValues) cv);
     }
 

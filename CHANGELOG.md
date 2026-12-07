@@ -1,5 +1,19 @@
 # 更新日志（Changelog）
 
+## 0.8.8 — 2026-12-07 — 开关运行时生效、失效方向修正、自定义包名接进通知
+- **开关两层化**：新增 `HookTargets.refreshIfChanged()`，按快照 mtime 每 30 秒热重载开关；短信广播 / Provider 写入 / 通知入队三处入口在调用时先判一次 `anyEnabled(...)`。于是「关掉某项」不再需要重启进程或手机，只有「让某个进程以后不再注入」才需要重启。
+- **失效方向修正**：`ProcessSync.State` 新增 `parseFailed`；快照文件存在但 Base64 / JSON 解析失败时调用 `HookTargets.failClosed()`，一律按关闭处理并在日志留 `HookTargets FAIL-CLOSED`。文件不存在（首次安装）仍按全开。
+- **自定义包名有了真实用途**：`ProcessSync.notiPkgsOf()` 把 `HookTargets.custom(ctx)` 并入通知白名单——自定义项本身没有专属注入点，此前加完只会显示「已就绪·未触发」；现在它同时决定「这个 App 的通知要不要提取取件码」。
+- **上游开关双向**：关闭「系统框架」时连带关掉下游，并记 `autooff.<pkg>`；重新打开上游时只恢复这些被连带关掉的项，不动用户自己关的。
+- **UI 收尾**：开关后弹窗自动重开（此前 `rebuildUi()` 只刷主界面，弹窗行仍是旧状态）；自定义包名选择器改成带搜索框、最多 60 行（原来一次性列 160+ 项无过滤）；移除自定义包名加确认。
+- **写放大**：`HookHit.record` 改为内存累计 + 30 秒落盘一次，不再每命中一次就重写整份 JSON。
+
+## 0.8.7 — 2026-12-07 — Hook 目标开关与逐项生效判定
+- 新增 `HookTargets`（内置 6 项目标的唯一事实源）与 `HookStatus`（作用域 / 注入 / 命中三段证据）、`HookHit`（命中时间与次数，不记正文）、`HookReload`（改开关后结束对应进程）。
+- `ModernXposedEntry.dispatchPackage` 增加开关闸口：关闭的目标原地 return，一个 `hookAllMethods` 都不执行；`onSystemServerStarting` 同样按 `shouldHook("system")` 短路。
+- `Repair.scopeRequired` / `ScopeRequester` 统一改为取 `HookTargets.scopeWanted()`，不再各写一份作用域清单。
+- 设置 → 工具新增「Hook 目标」页：逐项开关 + 生效状态 + 自定义包名（支持手动输入与已安装列表）。
+
 ## 0.8.6 — 2026-12-07 — 补全作用域走 libxposed service 通道
 - 新增 `ScopeRequester`：经 libxposed service 通道（`content://com.github.hyperpickup.XposedService` 的 `SendBinder`）拿到框架侧 `IXposedService`，用 `requestScope` 只补缺失的作用域；不用 root、不写 `modules_config.db`、不打开 LSPosed。
 - 设置 → 工具新增「补全作用域」：副标题实时候显示通道状态（未连接 / 已连接 + 框架名与 API / 缺 N 项 / 已齐全），点击二次确认后才请求；失败只提示，不自动回退成 root 写库。

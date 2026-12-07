@@ -135,6 +135,8 @@ public class NotiHook {
             String pkg = (String) args[0];
             if (pkg == null || !isWhitelisted(pkg)) return;
             if (!isFlagOn()) return;
+            // 0.8.8：通知链路挂在 system 项上，关掉后已注入的 hook 要短路。
+            if (!HookTargets.anyEnabled("system")) return;
 
             // 取 Notification 对象（倒数第 2/3 个参数位置因版本而异，稳妥做法：全参数扫）
             Notification n = findNotification(args);
