@@ -6,7 +6,13 @@
 > 路径约定：文中 `<项目根>`、`<Android SDK>`、`<Gradle 缓存>`、`<JDK 21>`、`<设备临时目录>`、`<设备数据目录>`、`<导出目录>` 是本机真实路径的占位符，换机时按自己的环境替换即可。
 
 ## 当前状态（2026-12-07 更新；权威事实源仍是 `.todo.md`）
-- 已提交基线 `HEAD=15bf5a3`（docs 入库，含 feat 0.8.4），与 `origin/main` 同步；工作树干净；`.todo.md` / `HANDOFF.md` 现已纳入版本控制。
+- 已提交 `HEAD=59dca63`（0.9.3），已推 `origin/main`（`8408cd3..59dca63`）。
+- **0.9.3 已构建、已装机**：`versionName=0.9.3 / versionCode=603`，lastUpdateTime 2026-12-07 19:17:01。
+- APK：`app/build/outputs/apk/debug/app-debug.apk`，8,395,934 B，sha256 `579a52ec65c4c407fd015cf3edd82237232108b6296790b6178f52e2fbd816f6`；导出 `/sdcard/Download/Eta/HyperPickup_0.9.3_1207-1116_api28.apk`（同 hash）。
+- 本轮核心：通知来源开关与手动来源增删**改走 `TodoProvider` 的 `notiOffSet`/`notiOff`、`notiExtraSet`/`notiExtra` 双向通道**——`/data/local/tmp` 在 App 进程实测 EACCES（`chmod 0771` 亦无效），文件通道不可用。
+- **静态校验已清零**：把 Gradle 生成的 `GeneratedRules`（`app/build/generated/rules/java/io/github/okaidev/pickupcode/GeneratedRules.java`，package `com.github.hyperpickup`）加进编译源后，`app/src` 全量 javac **0 错误**。此前报的 27 条全部是缺这个生成类，不是源码缺陷——以后手动 javac 复核必须带上它和 R 桩。
+- 真机回归未做（关闭来源后重启 system_server 不回弹、30 秒内停止提取、增删即时生效、日志 `noti sources reloaded (provider pull)`、无 `SecurityException`）。
+- 未打 tag / 未发 Release：`v0.9.3` 等回归通过后再发。
 - 已装机 `0.8.4 / 540`（lastUpdateTime 2026-12-07 08:39）；负一屏组件详情页预览已真机验证：真实卡片外观、三行取件码、中文正常、不拉伸不裁切。
 - 构建产物 `app/build/outputs/apk/debug/app-debug.apk`，8,073,751 字节，sha256 `b4b59bde72868006add2183610d7ea5c07fdf03ec9051e1135681eae3a15484b`。
 - 版本线：0.8.1(528) Modern Xposed API 102 全量迁移 + 无 Context 时直读 APK manifest 取负一屏版本；0.8.2(538) 删除荣耀/ColorOS/EMUI 等外系统适配、规则库入口去重；0.8.3(539) 规则库检查全程 Toast；0.8.4(540) 负一屏预览图改用真实布局渲染 + PA `FIT_XY`→`FIT_CENTER`。
@@ -102,7 +108,7 @@
 
 ## 恢复入口
 1. 先读 `.todo.md`，它是完整任务清单和决策记录；本文件仅作快速导航，不替代它。
-2. 工作树当前在 `main` 分支，`HEAD=d937d4b`（0.8.3），干净且与 `origin/main` 同步；动代码前仍先看 `git status` 与 diff。
+2. 工作树当前在 `main` 分支，`HEAD=59dca63`（0.9.3），干净且与 `origin/main` 同步；动代码前仍先看 `git status` 与 diff。
 3. 当前没有 `HANDOFF.md` 旧版；本文件为新建交接记录。
 
 ## 交接导航（2026-12-07）
