@@ -83,6 +83,19 @@ public final class RuntimePaths {
     public static final String HOOK_OFF_FILE = SYNC_DIR + "/hook_off";
 
     /**
+     * 0.9.1：通知来源开关的轻量文件（一行 CSV，被关掉的内置来源）。
+     *
+     * <p>与 {@link #HOOK_OFF_FILE} 同一套理由：`app_state.json` 走 root 常驻通道，
+     * 而 App 冷启动时 RootShell 还没就绪，`ProcessSync.push()` 直接返回 →
+     * 用户关掉某个 App 的通知提取后，system_server 侧白名单一直是旧的。
+     * 这个文件只需要 App 自身写权限，写完 system_server 靠 mtime 就能读。
+     */
+    public static final String NOTI_OFF_FILE = SYNC_DIR + "/noti_off";
+
+    /** 0.9.1：被用户从「已支持的 App」里删掉的内置来源（可恢复）。 */
+    public static final String NOTI_REMOVED_FILE = SYNC_DIR + "/noti_removed";
+
+    /**
      * 需要「让 system_server 读得到」的全部配置文件。
      *
      * <p>App 用 root 写进 {@link #SYNC_DIR} 的文件，SELinux 标签默认是

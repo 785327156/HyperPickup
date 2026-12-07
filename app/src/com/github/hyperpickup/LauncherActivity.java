@@ -35,7 +35,7 @@ import java.util.List;
  *  - 规则：用户自定义规则（子页面）、黑名单关键词
  *  - 设置：工具（规则库、写入目标、链路测试、AI 补漏识别、AI 本机学习、体检与诊断）
  *          / 偏好（视图模式、小组件、外观、通知、包裹状态、更新开关）
- *          / 关于（版本、源码仓库、漏抓记录、作者主页、酷安主页、反馈、打赏、清理）
+ *          / 关于（版本、源码仓库、漏抓记录、作者主页（GitHub + 酷安）、反馈、打赏、清理）
  *
  * 交互约定：所有编辑类操作都在页面内「就地展开」（不用 AlertDialog 承载 EditText——
  * 历史实测部分 ROM 上 dialog window 会吞掉触摸事件），选择类操作用系统单选弹窗。
@@ -253,6 +253,9 @@ public class LauncherActivity extends Activity {
         new Thread(() -> {
             try { Repair.ensureInstalledSilently(this); } catch (Throwable ignored) { }
         }, "pickup-ensure-sqlite").start();
+        // 0.9.2：轻量开关文件要 App 自己写，目录必须对它可写。
+        // 不可写时后台补一次 0771（唯一需要 root 的场合），不阻塞启动。
+        try { ProcessSync.ensureSyncDirWritable(this); } catch (Throwable ignored) { }
         ProcessSync.pushThrottled(this);
         // v4.0.3 第二轮：内部记录开着、Provider 却被停用，说明状态不一致
         // （可能来自旧版本的误操作），放回来。关着的时候不碰——那时它本就该是停用的。
@@ -1231,22 +1234,96 @@ public class LauncherActivity extends Activity {
         notiCard.addView(notiScopeHintView);
         box.addView(notiCard, UiKit.cardLp(this, 0f));
 
+        // 0.9.0：内置来源也能单独开关（用户截图的「不要内置」）。
+        // 关掉只影响「要不要读它的通知」，不影响短信通道。
         box.addView(UiKit.groupLabel(this, P, "已支持的 App"));
         LinearLayout appCard = UiKit.card(this, P);
+        final java.util.List<String> removedBuiltin = NotiSources.removed(this);
+        int shownBuiltin = 0;
         for (int i = 0; i < AppIcons.PKGS.length; i++) {
-            String pkg = AppIcons.PKGS[i];
-            if (i > 0) appCard.addView(UiKit.divider(this, P));
+            final String pkg = AppIcons.PKGS[i];
+            if (removedBuiltin.contains(pkg)) continue;   // 已移除的不再显示
+            if (shownBuiltin++ > 0) appCard.addView(UiKit.divider(this, P));
             ImageView iv = new ImageView(this);
             iv.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(38)));
             AppIcons.bind(iv, this, pkg);
-            LinearLayout row = UiKit.row(this, P, 0, AppIcons.nameOf(pkg), pkg,
-                    UiKit.badgeMute(this, P, "内置"));
+            final UiKit.Switch sw = new UiKit.Switch(this, P, NotiSources.isEnabled(this, pkg));
+            sw.setOnToggle(on -> {
+                NotiSources.setEnabled(this, pkg, on);
+                if (!NotiSources.lastWriteOk) {
+                    // 0.9.3 定稿：开关现在走 Provider 通道（不依赖 /data/local/tmp），
+                    // 失败只可能是模块自身进程没起来或 Provider 被禁用。
+                    // 原来引导「补目录权限」已经过时——补了也不解决问题，会把人带偏。
+                    UiKit.dialog(this, P, R.drawable.ic_alert, "开关没传出去",
+                            "模块自己的配置通道没响应，system_server 拿不到这个开关。\n\n"
+                                    + "先到「体检与诊断」看模块进程是否正常，再试一次。", null,
+                            UiKit.primary("重试一次", () -> {
+                                NotiSources.setEnabled(this, pkg, on);
+                                rebuildUi();
+                                Toast.makeText(this,
+                                        NotiSources.lastWriteOk ? "已生效" : "仍失败，请到「体检与诊断」检查",
+                                        Toast.LENGTH_LONG).show();
+                            }),
+                            UiKit.ghost("稍后", null));
+                    return;
+                }
+                Toast.makeText(this, on
+                        ? "已开启 " + AppIcons.nameOf(pkg) + " 的通知提取"
+                        : "已关闭 " + AppIcons.nameOf(pkg) + " 的通知提取（短信通道不受影响）",
+                        Toast.LENGTH_SHORT).show();
+            });
+            // 0.9.1：长按整行 = 从列表里删掉（可恢复），短按开关 = 临时关闭
+            LinearLayout row = UiKit.row(this, P, 0, AppIcons.nameOf(pkg), pkg, sw);
+            row.setOnLongClickListener(v -> {
+                UiKit.dialog(this, P, R.drawable.ic_alert, "移除 " + AppIcons.nameOf(pkg),
+                        "移除后它不再出现在这个列表里，也不会读取它的通知。\n"
+                                + "可以随时在下方「已移除」里恢复。", null,
+                        UiKit.primary("移除", () -> {
+                            NotiSources.remove(this, pkg);
+                            rebuildUi();
+                            Toast.makeText(this, "已移除 " + AppIcons.nameOf(pkg), Toast.LENGTH_SHORT).show();
+                        }),
+                        UiKit.ghost("只关闭", () -> {
+                            NotiSources.setEnabled(this, pkg, false);
+                            rebuildUi();
+                        }),
+                        UiKit.ghost("取消", null));
+                return true;
+            });
             LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(dp(38), dp(38));
             ivLp.setMargins(0, 0, dp(13), 0);
             iv.setLayoutParams(ivLp);
             row.addView(iv, 0);
             appCard.addView(row);
         }
+        // 0.9.1：已移除的内置来源（可恢复）
+        if (!removedBuiltin.isEmpty()) {
+            box.addView(UiKit.groupLabel(this, P, "已移除（点一下恢复）"));
+            LinearLayout rmCard = UiKit.card(this, P);
+            boolean first = true;
+            for (final String pkg : removedBuiltin) {
+                if (!first) rmCard.addView(UiKit.divider(this, P));
+                first = false;
+                LinearLayout row = UiKit.row(this, P, 0,
+                        AppIcons.nameOf(pkg), pkg, UiKit.value(this, P, "恢复"));
+                row.setOnClickListener(v -> {
+                    NotiSources.restore(this, pkg);
+                    rebuildUi();
+                    Toast.makeText(this, "已恢复 " + AppIcons.nameOf(pkg), Toast.LENGTH_SHORT).show();
+                });
+                rmCard.addView(row);
+            }
+            box.addView(rmCard, UiKit.cardLp(this, 0f));
+        }
+
+        // 一键恢复全部
+        appCard.addView(UiKit.divider(this, P));
+        appCard.addView(toolRow(R.drawable.ic_refresh, "恢复全部内置来源",
+                "把所有 App 的通知提取重新打开，并清空已移除列表", v -> {
+                    NotiSources.resetAll(this);
+                    rebuildUi();
+                    Toast.makeText(this, "已恢复：所有内置来源都开启", Toast.LENGTH_SHORT).show();
+                }));
 
         // v4.7：手动添加的来源排在内置之后，右侧放红色叉叉（可点移除）。
         // 内置项显示「内置」徽标、不可移除；手动项显示「手动添加」+ 红叉，
@@ -1876,12 +1953,9 @@ public class LauncherActivity extends Activity {
         aboutCard.addView(UiKit.divider(this, P));
         aboutCard.addView(buildMissedRow());
         aboutCard.addView(UiKit.divider(this, P));
+        // 0.9.0：作者主页与酷安主页合并成一行，点开再选去哪个。
         aboutCard.addView(toolRow(R.drawable.ic_globe, "作者主页",
-                "github.com/oi", v -> openUrl(AUTHOR_URL)));
-        aboutCard.addView(UiKit.divider(this, P));
-        // 0.5.2：作者酷安主页入口
-        aboutCard.addView(toolRow(R.drawable.ic_globe, "酷安主页",
-                "www.coolapk.com/u/1083447", v -> openUrl(COOLAPK_URL)));
+                "GitHub github.com/oi · 酷安 u/1083447", v -> showAuthorLinks()));
         aboutCard.addView(UiKit.divider(this, P));
         // v4.8.0：反馈 / 打赏从页首移入「关于」组（界面精简）。
         aboutCard.addView(toolRow(R.drawable.ic_github, "反馈",
@@ -2592,12 +2666,9 @@ public class LauncherActivity extends Activity {
         qqRow2.setOnClickListener(v -> showFeedbackChannels());
         wrap.addView(qqRow2);
         wrap.addView(UiKit.divider(this, P));
+        // 0.9.0：简洁模式同样合并成一行。
         wrap.addView(toolRow(R.drawable.ic_globe, "作者主页",
-                "github.com/oi", v -> openUrl(AUTHOR_URL)));
-        wrap.addView(UiKit.divider(this, P));
-        // 0.5.2：简洁模式「更多选项」同样提供酷安主页
-        wrap.addView(toolRow(R.drawable.ic_globe, "酷安主页",
-                "www.coolapk.com/u/1083447", v -> openUrl(COOLAPK_URL)));
+                "GitHub github.com/oi · 酷安 u/1083447", v -> showAuthorLinks()));
         wrap.addView(UiKit.divider(this, P));
         wrap.addView(toolRow(R.drawable.ic_info, "关于 HyperPickup",
                 appVersionLabel() + " · 软件简介", v -> showAboutDialog()));
@@ -4396,19 +4467,29 @@ public class LauncherActivity extends Activity {
      *
      * <p>派生版：统一走本仓库的 GitHub Issues，不再维护第三方群组/社区入口。
      */
+    /** 0.9.0：作者主页的两个入口（GitHub / 酷安）合成一个弹窗。 */
+    private void showAuthorLinks() {
+        UiKit.chooser(this, P, R.drawable.ic_globe, "作者主页",
+                new CharSequence[]{
+                        "GitHub · github.com/oi",
+                        "酷安 · u/1083447"
+                }, -1, which -> {
+                    if (which == 0) openUrl(AUTHOR_URL);
+                    else openUrl(COOLAPK_URL);
+                });
+    }
+
     private void showFeedbackChannels() {
+        // 0.9.0：源码仓库已放在「关于」里的独立一行，反馈弹窗不再重复。
         UiKit.chooser(this, P, R.drawable.ic_chat, "反馈",
                 new CharSequence[]{
                         "QQ 群 " + QQ_GROUP + "（点按复制群号）",
-                        "GitHub Issues（附诊断信息最快定位）",
-                        "项目源码仓库"
+                        "GitHub Issues（附诊断信息最快定位）"
                 }, -1, which -> {
                     if (which == 0) {
                         copyText(QQ_GROUP, "已复制 QQ 群号 " + QQ_GROUP + "，在 QQ 里搜索加入");
-                    } else if (which == 1) {
-                        openFeedbackIssues();
                     } else {
-                        openUrl(REPO_URL);
+                        openFeedbackIssues();
                     }
                 });
     }

@@ -27,6 +27,30 @@ public class TodoProvider extends ContentProvider {
     private static final String TAG = "PICKUPDEBUG";
     private static final String METHOD_ON_SMS = "onSms";
     private static final String METHOD_MARK_DONE = "markDone";
+    /**
+     * 0.9.3：通知来源开关的双向通道。
+     *
+     * <p>为什么走 Provider 而不是文件：{@code /data/local/tmp/pickup_sqlite}
+     * 在 App 进程的 mount namespace 下不可写（实测 chmod 0771 后仍 EACCES），
+     * 所以「App 直接写轻量文件、system_server 读」这条路走不通。
+     * 这里用已经 exported 的 TodoProvider 做双向传输：
+     * <ul>
+     *   <li>{@code notiOffSet}：App → 本进程，写开关（arg = CSV）；</li>
+     *   <li>{@code notiOff}：system_server → 本进程，读开关（返回 Bundle["csv"]）。</li>
+     * </ul>
+     */
+    private static final String METHOD_NOTI_OFF_GET = "notiOff";
+    private static final String METHOD_NOTI_OFF_SET = "notiOffSet";
+    /**
+     * 0.9.3 定稿：手动追加来源的同一套双向通道。
+     *
+     * <p>为什么需要：{@link ProcessSync#setExtraNotiPkgs} 只调 {@code push()}，
+     * 而它在 {@code RootShell.isReady()} 为 false 时直接返回——
+     * 冷启动后刚加完来源，system_server 侧要等 30 秒轮询 + 快照 mtime 变化才认。
+     * 这里让增删也走 Provider，改完立刻可拉取。
+     */
+    private static final String METHOD_NOTI_EXTRA_GET = "notiExtra";
+    private static final String METHOD_NOTI_EXTRA_SET = "notiExtraSet";
 
     private static final int MAX_BODY_CHARS = 4000;
     private static final int MAX_SENDER_CHARS = 128;
@@ -98,6 +122,59 @@ public class TodoProvider extends ContentProvider {
             Bundle r = new Bundle();
             r.putInt("rc", rc);
             return r;
+        }
+
+        if (METHOD_NOTI_OFF_SET.equals(method)) {
+            // 只允许本进程写（UI 在自己的 Activity 里调）
+            if (!CallerPolicy.isSelf(callingUid)) {
+                return denied(ctx, callingUid, method);
+            }
+            if (ctx == null) return error("no_context");
+            String csv = arg == null ? "" : arg.trim();
+            NotiSources.setCsvLocal(ctx, csv);
+            Bundle rb = new Bundle();
+            rb.putInt("rc", 0);
+            rb.putString("csv", csv);
+            Log.i(TAG, "NOTI_OFF_SET: len=" + csv.length());
+            return rb;
+        }
+
+        if (METHOD_NOTI_OFF_GET.equals(method)) {
+            // system_server / 短信进程来拉
+            if (!CallerPolicy.isTrustedSmsUid(ctx, callingUid)) {
+                return denied(ctx, callingUid, method);
+            }
+            if (ctx == null) return error("no_context");
+            Bundle rb = new Bundle();
+            rb.putInt("rc", 0);
+            rb.putString("csv", NotiSources.getCsvLocal(ctx));
+            return rb;
+        }
+
+        if (METHOD_NOTI_EXTRA_SET.equals(method)) {
+            // 同 notiOffSet：只允许本进程写
+            if (!CallerPolicy.isSelf(callingUid)) {
+                return denied(ctx, callingUid, method);
+            }
+            if (ctx == null) return error("no_context");
+            String csv = arg == null ? "" : arg.trim();
+            NotiSources.setExtraLocal(ctx, csv);
+            Bundle rb = new Bundle();
+            rb.putInt("rc", 0);
+            rb.putString("csv", csv);
+            Log.i(TAG, "NOTI_EXTRA_SET: len=" + csv.length());
+            return rb;
+        }
+
+        if (METHOD_NOTI_EXTRA_GET.equals(method)) {
+            if (!CallerPolicy.isTrustedSmsUid(ctx, callingUid)) {
+                return denied(ctx, callingUid, method);
+            }
+            if (ctx == null) return error("no_context");
+            Bundle rb = new Bundle();
+            rb.putInt("rc", 0);
+            rb.putString("csv", NotiSources.getExtraLocal(ctx));
+            return rb;
         }
 
         if (METHOD_ON_SMS.equals(method)) {

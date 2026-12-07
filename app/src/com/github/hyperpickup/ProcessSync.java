@@ -53,6 +53,8 @@ public class ProcessSync {
         public int todoMode = 1;           // 0=极简 1=完整 2=自定义
         public String customTpl = "";      // 自定义模板
         public String notiPkgs = "";       // 逗号分隔的通知白名单（含内置 + 用户追加）
+        /** 0.9.0：用户关掉的内置通知来源，逗号分隔（空 = 全开）。 */
+        public String notiOff = "";
         /**
          * v3.1.0：写入目标后端。
          * 此前漏了这个字段，冻结兜底通道只能用 NotesBackend.propsBackend() 按 ROM 属性猜后端——
@@ -171,6 +173,45 @@ public class ProcessSync {
         push(ctx);
     }
 
+    /**
+     * 0.9.2：确保同步目录对 App 自己可写。
+     *
+     * <p>{@code /data/local/tmp/pickup_sqlite} 原先由 root 以 755 建出来，
+     * App（普通 uid）既写不进文件，也没有在父目录建子目录的权限，
+     * 于是 {@code hook_off} / {@code noti_off} 这类「不依赖 root 的轻量开关文件」
+     * 全部写入失败（EACCES），表现为「开关点了但完全不生效」。
+     *
+     * <p>这里只做一件事：目录不可写时用一次 root 把权限补到 0771。
+     * 有常驻 root 通道就直接走它，没有再现开一次（这是唯一必须用 root 的场合）。
+     *
+     * @return true = 目录现在可写
+     */
+    public static boolean ensureSyncDirWritable(final Context ctx) {
+        File dir = new File(SYNC_DIR);
+        if (dir.isDirectory() && dir.canWrite()) return true;
+        markPending(ctx);
+        if (RootShell.isReady()) {
+            String out = RootShell.exec("mkdir -p " + SYNC_DIR + "; chmod 0771 " + SYNC_DIR, 8000);
+            if (dir.canWrite()) {
+                Log.i(TAG, "ProcessSync: sync dir unlocked (0771)");
+                return true;
+            }
+            Log.w(TAG, "ProcessSync: chmod 0771 failed, out=" + out);
+            return false;
+        }
+        // 没有常驻通道：后台现开一次，不阻塞调用方
+        new Thread(() -> {
+            try {
+                String out = RootShell.exec("mkdir -p " + SYNC_DIR + "; chmod 0771 " + SYNC_DIR, 8000);
+                Log.i(TAG, "ProcessSync: sync dir unlock attempted, out=" + out
+                        + " writable=" + dir.canWrite());
+            } catch (Throwable t) {
+                Log.w(TAG, "ProcessSync: sync dir unlock failed", t);
+            }
+        }, "pickup-syncdir-unlock").start();
+        return false;
+    }
+
     /** 记一个「待同步」标记（下次有 root 会话时一起带出去） */
     public static void markPending(Context ctx) {
         if (ctx == null) return;
@@ -230,7 +271,10 @@ public class ProcessSync {
                 //   静默回落到编译内置规则 + 默认黑名单 + 错误的写入目标 ——
                 //   正是本类要消灭的「组合债」。同目录 rename 是原子的。
                 // 走常驻 root 通道：不再单独起一次 su（那又会弹一次授权框）
-                String script = "mkdir -p " + SYNC_DIR + "; chmod 755 " + SYNC_DIR + "; "
+                // 0.9.2：目录必须给 App 自己留写权限（0771 = others 可写可进入），
+                // 否则 hook_off / noti_off 这些「App 直写的轻量开关文件」全部 EACCES，
+                // 开关看起来生效了、其实一个字节都没落盘。
+                String script = "mkdir -p " + SYNC_DIR + "; chmod 0771 " + SYNC_DIR + "; "
                         + "cat > " + SYNC_FILE + ".tmp << 'PICKUP_EOF'\n" + b64 + "\nPICKUP_EOF\n"
                         + "chmod 644 " + SYNC_FILE + ".tmp; "
                         + "mv -f " + SYNC_FILE + ".tmp " + SYNC_FILE
@@ -275,6 +319,7 @@ public class ProcessSync {
             o.put("todoMode", sp.getInt("todo_mode", 1));
             o.put("customTpl", sp.getString("todo_custom", ""));
             o.put("notiPkgs", notiPkgsOf(ctx));
+            o.put("notiOff", NotiSources.disabledCsv(ctx));
             // v3.1.0：写入目标也进快照，保证主通道与冻结兜底通道写同一个库
             o.put("backend", sp.getString("backend_override", ""));
             // v4.0.3：多选目标（0~N 个）。空串表示「只写小组件」。
@@ -313,10 +358,13 @@ public class ProcessSync {
         return sb.toString();
     }
 
-    /** 通知白名单 = 内置固定项 + 用户追加项（v3.1.0 P4：让用户规则/自定义能覆盖更多 App） */
+    /** 通知白名单 = 内置固定项（去掉用户关掉的）+ 用户追加项 */
     public static String notiPkgsOf(Context ctx) {
         StringBuilder sb = new StringBuilder();
+        // 0.9.0：内置项也可以单独关掉，这里按用户设置过滤
+        java.util.List<String> off = NotiSources.disabled(ctx);
         for (String p : NotiHook.BUILTIN_PKGS) {
+            if (off.contains(p)) continue;
             if (sb.length() > 0) sb.append(",");
             sb.append(p);
         }
@@ -345,8 +393,13 @@ public class ProcessSync {
 
     /** 供设置页保存用户追加的通知包名 */
     public static void setExtraNotiPkgs(Context ctx, String raw) {
+        String csv = raw == null ? "" : raw.trim();
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString("noti_extra_pkgs", raw == null ? "" : raw.trim()).apply();
+                .putString("noti_extra_pkgs", csv).apply();
+        // 0.9.3 定稿：先走 Provider 通道（不依赖 root，立刻可被 system_server 拉到）。
+        // 原来只调 push()，而 push() 在 RootShell 未就绪时静默返回，
+        // 冷启动后加/删来源要等下次 root 会话或重启才生效。
+        try { NotiSources.pushExtraViaProvider(ctx, csv); } catch (Throwable ignored) { }
         push(ctx);
     }
 
@@ -400,6 +453,10 @@ public class ProcessSync {
             st.todoMode = o.optInt("todoMode", 1);
             st.customTpl = o.optString("customTpl", "");
             st.notiPkgs = o.optString("notiPkgs", "");
+            st.notiOff = o.optString("notiOff", "");
+            // 0.9.0：通知来源开关（判定在 handleEnqueueModern 里按条生效）
+            NotiSources.applyFromSnapshot(st.notiOff);
+            NotiSources.applyExtraFromSnapshot(st.notiPkgs);
             st.backend = o.optString("backend", "");
             st.backends = o.optString("backends", "");
             st.noTodo = o.optBoolean("noTodo", false);

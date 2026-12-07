@@ -83,10 +83,14 @@ public class NotiHook {
                 ProcessSync.State st = ProcessSync.load();
                 PickupExtractor.initForSystemProcess(st != null ? st.rulesJson : null);
                 PickupExtractor.loadUserRules(null, UserRules.loadForSystemProcess());
+                // 0.9.3 定稿：内置清单必须按用户的开关过滤，否则 system_server 一重启
+                // 就把关掉的来源全塞回白名单（要等 30 秒轮询才纠正）。
+                // 顺序：先把 App 里的 CSV 拉进来灌进 NotiSources，再据此重建白名单。
+                pullNotiOffFromApp();
+                NotiSources.applyExtraFromSnapshot(st != null ? st.notiPkgs : null);
+                rebuildWhitelistFromSources();
                 if (st != null && st.notiPkgs != null && !st.notiPkgs.trim().isEmpty()) {
                     synchronized (PKG_WHITELIST) {
-                        PKG_WHITELIST.clear();
-                        PKG_WHITELIST.addAll(java.util.Arrays.asList(BUILTIN_PKGS));
                         for (String p : st.notiPkgs.split("[,，\\s]+")) {
                             String t = p.trim();
                             if (!t.isEmpty()) PKG_WHITELIST.add(t);
@@ -134,6 +138,8 @@ public class NotiHook {
             refreshConfig();
             String pkg = (String) args[0];
             if (pkg == null || !isWhitelisted(pkg)) return;
+            // 0.9.0：内置来源被单独关掉时，即便白名单还没刷新也立即跳过
+            if (!NotiSources.isEnabledInHook(pkg)) return;
             if (!isFlagOn()) return;
             // 0.8.8：通知链路挂在 system 项上，关掉后已注入的 hook 要短路。
             if (!HookTargets.anyEnabled("system")) return;
@@ -222,14 +228,28 @@ public class NotiHook {
         Boolean flag = readFlagFile();
         if (flag != null) flagOn = flag;
 
+        // 0.9.3 定稿：通知来源开关每轮都要拉，且必须排在快照 mtime 判断之前。
+        // 原来放在 stamp<=0 的 return 之后，等于「快照文件不存在时开关永远不生效」。
+        // 拉到了且开关集合有变化，就地重建白名单——不依赖 /data/local/tmp 的文件。
+        boolean sourcesChanged = pullNotiOffFromApp();
+
         try {
             java.io.File f = new java.io.File(ProcessSync.SYNC_FILE);
             long stamp = f.lastModified();
             if (stamp <= 0L) {
+                if (sourcesChanged) rebuildWhitelistFromSources();
                 logUnreadable("mtime=0（文件不存在或不可 stat）");
                 return;
             }
-            if (stamp == configStamp) return;
+            if (stamp == configStamp) {
+                // 整份快照没变：只按已拉到的开关重建白名单后返回
+                rebuildWhitelistFromSources();
+                if (sourcesChanged) {
+                    logModern(android.util.Log.INFO,
+                            "noti sources reloaded (provider pull)", null);
+                }
+                return;
+            }
 
             ProcessSync.State st = ProcessSync.load();
             if (st == null) {
@@ -243,7 +263,10 @@ public class NotiHook {
             int pkgCount;
             synchronized (PKG_WHITELIST) {
                 PKG_WHITELIST.clear();
-                PKG_WHITELIST.addAll(java.util.Arrays.asList(BUILTIN_PKGS));
+                // 内置清单里被用户关掉的不再塞回去（开关已由 pullNotiOffFromApp 灌入）
+                for (String p : BUILTIN_PKGS) {
+                    if (NotiSources.isEnabledInHook(p)) PKG_WHITELIST.add(p);
+                }
                 if (st.notiPkgs != null) {
                     for (String p : st.notiPkgs.split("[,，\\s]+")) {
                         String t = p.trim();
@@ -258,6 +281,100 @@ public class NotiHook {
         } catch (Throwable t) {
             logModern(android.util.Log.WARN, "config reload skipped: " + t, t);
         }
+    }
+
+    /**
+     * 0.9.3：从模块 App 的 TodoProvider 拉通知来源开关。
+     *
+     * <p>通道：{@code ContentResolver.call(content://pkg.provider, "notiOff", null, null)}
+     * → 返回 {@code Bundle["csv"]}。失败（App 未装/Provider 未起）时保留上一次的值。
+     *
+     * <p><b>0.9.3 定稿</b>：返回值改为「开关集合是否真的变了」。
+     * 原来只有 mtime 变化才重建白名单，而这里拉到的 CSV 变化时 mtime 不变
+     * （不动快照文件），于是关了开关要等下次快照变化才生效。
+     *
+     * @return true = 拉到且集合有变化，调用方应重建白名单
+     */
+    private static boolean pullNotiOffFromApp() {
+        boolean changed = false;
+        try {
+            android.content.Context ctx = appContext();
+            if (ctx == null) return false;
+            android.os.Bundle r = ctx.getContentResolver().call(
+                    android.net.Uri.parse("content://" + RuntimePaths.PKG + ".provider"),
+                    "notiOff", null, null);
+            if (r != null && r.getInt("rc", -1) == 0) {
+                // 老版本 Provider 可能不认识这个方法，别把 null 当「全开」
+                String csv = r.getString("csv", null);
+                if (csv != null) {
+                    String before = NotiSources.hookOffCsv();
+                    NotiSources.applyFromSnapshot(csv);
+                    changed |= !before.equals(NotiSources.hookOffCsv());
+                }
+            }
+            // 0.9.3 定稿：手动追加来源也在这条通道上，一起拉。
+            // 否则 setExtraNotiPkgs 只调 push()，RootShell 没就绪时根本不落盘，
+            // 用户加完来源要等重启才有效。
+            android.os.Bundle re = ctx.getContentResolver().call(
+                    android.net.Uri.parse("content://" + RuntimePaths.PKG + ".provider"),
+                    "notiExtra", null, null);
+            if (re != null && re.getInt("rc", -1) == 0) {
+                String csv = re.getString("csv", null);
+                if (csv != null) {
+                    String before = NotiSources.hookExtraCsv();
+                    NotiSources.applyExtraFromSnapshot(csv);
+                    changed |= !before.equals(NotiSources.hookExtraCsv());
+                }
+            }
+        } catch (Throwable t) {
+            // 拉不到就沿用上次集合，不打断通知处理
+        }
+        return changed;
+    }
+
+    /** 0.9.3 定稿：只按当前开关集合重建白名单（不重读整份快照）。 */
+    private static void rebuildWhitelistFromSources() {
+        synchronized (PKG_WHITELIST) {
+            PKG_WHITELIST.clear();
+            for (String p : BUILTIN_PKGS) {
+                if (NotiSources.isEnabledInHook(p)) PKG_WHITELIST.add(p);
+            }
+            for (String p : NotiSources.hookExtra()) PKG_WHITELIST.add(p);
+        }
+    }
+
+    /**
+     * system_server 里取一个能用的 Context。
+     *
+     * <p><b>0.9.3 定稿</b>：原来只试 {@code ActivityThread.currentApplication()}，
+     * 而它在 system_server 里通常返回 null（那是「应用进程」的概念），
+     * Provider 通道会整段失效且无声无息。这里按可用性依次回退。
+     */
+    private static android.content.Context appContext() {
+        try {
+            Class<?> at = Class.forName("android.app.ActivityThread");
+            Object app = at.getMethod("currentApplication").invoke(null);
+            if (app instanceof android.content.Context) return (android.content.Context) app;
+        } catch (Throwable ignored) { }
+        try {
+            Class<?> at = Class.forName("android.app.ActivityThread");
+            Object sys = at.getMethod("systemMain").invoke(null);
+            if (sys != null) {
+                java.lang.reflect.Method m = at.getMethod("getSystemContext");
+                Object c = m.invoke(sys);
+                if (c instanceof android.content.Context) return (android.content.Context) c;
+            }
+        } catch (Throwable ignored) { }
+        try {
+            Class<?> at = Class.forName("android.app.ActivityThread");
+            Object sys = at.getMethod("systemMain").invoke(null);
+            if (sys != null) {
+                java.lang.reflect.Method m = at.getMethod("getSystemUiContext");
+                Object c = m.invoke(sys);
+                if (c instanceof android.content.Context) return (android.content.Context) c;
+            }
+        } catch (Throwable ignored) { }
+        return null;
     }
 
     /** 读不到配置时节流记一行——要有痕迹，但不能刷屏 */

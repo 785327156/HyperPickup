@@ -1,5 +1,20 @@
 # 更新日志（Changelog）
 
+## 0.9.3 — 2026-12-07 — 通知来源开关走 Provider 通道（定稿）
+- **通道换向**：`/data/local/tmp/pickup_sqlite` 实测 App 进程写不进（`chmod 0771` 后仍 EACCES），「App 写轻量文件、system_server 读」这条路走不通。改为经已 exported 的 `TodoProvider` 双向传输：App 侧 `call("notiOffSet", csv)`，system_server 侧 `call("notiOff")` 取回 `Bundle["csv"]`。`notiOff` 只允许 `isTrustedSmsUid`（含 UID 1000/1001），`notiOffSet` 只允许本进程。
+- **定稿修复 5 处**：① `installModern` 初始化白名单时仍 `addAll(BUILTIN_PKGS)`，system_server 重启会把关掉的来源全塞回来——改为按开关过滤；② `pullNotiOffFromApp()` 只试 `ActivityThread.currentApplication()`（system_server 里通常为 null，通道静默失效）——补 `systemMain().getSystemContext()/getSystemUiContext()` 兜底；③ 拉取排在 `stamp<=0` 的 `return` 之后，快照文件缺失时开关永远不生效——提到判断之前；④ 拉到 CSV 但快照 mtime 未变时不重建白名单——返回值改为「集合是否变化」，变化即重建；⑤ 老用户升级时 `KEY_CSV` 为空会返回 `""` 把已关来源冲成全开——缺键时以 `KEY_OFF` 重建并回填。
+- **失败提示对齐现实**：开关写失败不再是「目录没权限、补一次 root」，改为提示模块配置通道无响应、去「体检与诊断」核查——旧文案引导的动作已经无效。
+- **手动来源增删即时生效**：短信页「添加自定义来源」/ 红叉删除原先只调 `ProcessSync.push()`，而它在 `RootShell.isReady()` 为 false 时静默返回，冷启动后加/删要等下次 root 会话或重启。现补 `notiExtraSet`/`notiExtra` Provider 通道，改完 30 秒内被 system_server 拉到；`getExtraLocal()` 首次访问时从 `ProcessSync` 回填老用户的手动来源，避免升级后全部失效。
+- **清理死代码**：删除 `notiQuickStamp`、`readQuickHookOff()`、`quickStamp()`（文件通道废弃后无消费方）。
+
+## 0.9.0 — 2026-12-07 — 通知来源可调、界面重构
+- **通知来源可逐项开关**（用户截图「已支持的 App 不要内置」）：新增 `NotiSources`，9 个内置 App 从写死常量变成可调状态；短信页每行右侧由「内置」徽标改为开关，关掉只影响读取它的通知，短信通道不受影响。开关随快照以 `notiOff` 下发，`NotiHook` 在 `handleEnqueueModern` 逐条判定；底部新增「恢复全部内置来源」。
+- **弹窗穿透修复**：`UiKit.dialog` 给 `wrap` 垫 `alpha(pageBgColor, 0.94f)` 底色。此前玻璃面板全透明，设置页标题与行文字会透进「Hook 目标」弹窗。
+- **状态说明**：`HookStatus.Item.hint()` 按缺失环节给出可执行提示（作用域没勾 / 进程没跑 / 打开一次应用就会注入）；汇总改为「N 项开启 · N 项已生效 · N 项已就绪（等第一条短信/通知触发）· N 项未生效（见下方逐项说明）」；标题 `setSingleLine` 防止「已就绪 · 未触发过」被挤成两行。
+- **入口整理**：作者主页与酷安主页合并成一行（点开二选一）；源码仓库留在「关于」；反馈弹窗移除「项目源码仓库」，只留 QQ 群 1025304834（点按复制）与 GitHub Issues。
+- **P1/P2**：多段拼接窗口 8s/4 段 → 30s/8 段；`RECENT` 去重指纹加 10 分钟时间窗；`HookHit` 落盘 30s → 2s 并加 `flushNow()`（`TodoProvider.onLowMemory` 主动落盘）；设置页「Hook 目标」副标题加 60s 缓存，不再每次 rebuildUi 都跑 `su + tail 400`；`NotificationActionActivity.handleCopy` 改名 `openTargetAndFinish`。
+- **P0（本版前序）**：`hook_off` 轻量开关文件（不依赖 root）、`TodoProvider.onSms` 先回执后后台写库、`HookReload` 对 phone 二次 kill 补注入。
+
 ## 0.8.9 — 2026-12-07 — 开关即时生效、短信不丢、反馈加群、作者主页
 - **开关不再等 root**：新增 `RuntimePaths.HOOK_OFF_FILE`（`/data/local/tmp/pickup_sqlite/hook_off`，一行 CSV）。`HookTargets.writeQuickHookOff()` 在改开关/加删自定义项/恢复默认时立刻写（App 自身权限，无需 su）；`applyFromSnapshot()` 优先读它，`refreshIfChanged()` 同时看它与 `app_state.json` 的 mtime。此前 `RootShell.warmUp()` 无调用点 + `push()` 前置 `isReady()`，冷启动后改开关不会刷新快照。
 - **短信不再被 Binder 超时丢**：`TodoProvider.call()` 的 `onSms` 改为「立刻返回 `rc=0 / status=accepted`」，真正的提取→Room→`TodoWriter.handleDetailed`→`runSqlForOutput`（内含 RootShell，最长 20s）挪到单线程 `pickup-provider`。原来 `SmsBridge` 先 `RECENT.add(fingerprint)` 再 call，一旦超时那条短信既没写入也不会重试。

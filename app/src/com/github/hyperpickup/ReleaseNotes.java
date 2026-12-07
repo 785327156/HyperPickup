@@ -30,9 +30,9 @@ package com.github.hyperpickup;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 590;
+    static final int CURRENT_CODE = 603;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V0.8.9";
+    static final String CURRENT_VERSION = "V0.9.3";
 
     static final String REPO_URL = "https://github.com/785327156/HyperPickup";
 
@@ -72,11 +72,12 @@ final class ReleaseNotes {
      * 「版本轨迹」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
-            { "改开关立即生效", "开关先落一份轻量文件，不再等 root 通道；改完最多 30 秒就按新开关跑，不必重启" },
-            { "短信不再卡丢", "写库与通知挪到后台线程：以前 root 慢一点就 Binder 超时、那条短信彻底丢；现在先受理再处理" },
-            { "电话进程 Hook 不再丢", "改开关后结束电话进程会补一次重启注入，S1/S8 不会永久消失" },
-            { "反馈加 QQ 群", "关于 → 反馈里新增 QQ 群 1025304834，点一下复制群号" },
-            { "作者主页", "统一为 github.com/oi" },
+            { "通知来源可逐项开关", "短信页每个内置 App 都能单独关掉：只影响读它的通知，短信通道不受影响" },
+            { "来源可自行增删", "内置之外的 App 也能加进来（手输或从已安装挑），红叉随时删掉，改完不用重启" },
+            { "开关真生效了", "开关改走模块自己的配置通道，不再依赖写不进的临时目录；关掉后重启也不回弹" },
+            { "界面修复", "弹窗不再透出底层文字；每条 Hook 目标都说明「为什么没生效、下一步做什么」" },
+            { "短信不再卡丢", "写库与通知挪到后台线程，root 慢一点也不会 Binder 超时丢短信" },
+            { "入口整理", "作者主页合并 GitHub + 酷安；源码仓库留在关于；反馈含 QQ 群 1025304834" },
     };
 
     private ReleaseNotes() { }

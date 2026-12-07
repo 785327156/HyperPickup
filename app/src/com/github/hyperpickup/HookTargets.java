@@ -375,7 +375,14 @@ public final class HookTargets {
             java.io.File main = new java.io.File(RuntimePaths.SYNC_FILE);
             java.io.File quick = new java.io.File(RuntimePaths.HOOK_OFF_FILE);
             long stamp = Math.max(main.lastModified(), quick.lastModified());
-            if (stamp <= 0L || stamp == lastStamp) return;
+            // 0.9.3 定稿：两个文件都不存在时 stamp<=0 直接返回，会让开关永久不刷新；
+            // 快照缺失时上层的 load() 自己会回退内置默认值，这里不该短路。
+            if (stamp <= 0L) {
+                if (!stateOn.isEmpty()) return;   // 已经灌过一次就保持
+                ProcessSync.load();
+                return;
+            }
+            if (stamp == lastStamp) return;
             String csv = readQuickHookOff();
             if (csv != null) {
                 // 只需要开关：跳过整份快照的 Base64 解码
@@ -463,8 +470,16 @@ public final class HookTargets {
         }
     }
 
+    /** 0.9.2：上一次轻量写入是否成功（UI 据此提示补目录权限）。 */
+    private static volatile boolean lastQuickOk = true;
+
+    public static boolean lastQuickOk() {
+        return lastQuickOk;
+    }
+
     /** 0.8.9：App 进程侧写这个文件（不需要 root）。 */
     public static void writeQuickHookOff(String csv) {
+        lastQuickOk = false;
         try {
             java.io.File dir = new java.io.File(RuntimePaths.SYNC_DIR);
             if (!dir.exists()) dir.mkdirs();
@@ -478,6 +493,7 @@ public final class HookTargets {
                 out.close();
             }
             f.setReadable(true, false);
+            lastQuickOk = true;
             Log.d(TAG, "quick hook_off written: " + csv);
         } catch (Throwable t) {
             Log.w(TAG, "writeQuickHookOff failed: " + t);
