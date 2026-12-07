@@ -63,7 +63,12 @@ public final class ModernXposedEntry extends XposedModule {
             // 一个 hookAllMethods / findClassIfExists 都不会执行。
             // canonical 负责把 android 归一成 system，避免 system_server 双入口绕过开关。
             String canon = HookTargets.canonical(pkg);
-            if (canon != null && !HookTargets.shouldHook(canon)) {
+            boolean wantHook = (canon == null) || HookTargets.shouldHook(canon);
+            // gate 恒打一行：线上「关了仍装 Hook」只能靠这行定位（含快照内容，不含用户数据）
+            runtime.log(Log.INFO, "PICKUPDEBUG",
+                    "gate pkg=" + pkg + " canon=" + canon + " wantHook=" + wantHook
+                            + " snap=" + HookTargets.snapshotDebug());
+            if (canon != null && !wantHook) {
                 runtime.log(Log.INFO, "PICKUPDEBUG",
                         "hook NOT-INSTALLED（用户已关闭）pkg=" + pkg + " target=" + canon);
                 return;

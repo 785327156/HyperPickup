@@ -7,6 +7,7 @@
 - **上游开关双向**：关闭「系统框架」时连带关掉下游，并记 `autooff.<pkg>`；重新打开上游时只恢复这些被连带关掉的项，不动用户自己关的。
 - **UI 收尾**：开关后弹窗自动重开（此前 `rebuildUi()` 只刷主界面，弹窗行仍是旧状态）；自定义包名选择器改成带搜索框、最多 60 行（原来一次性列 160+ 项无过滤）；移除自定义包名加确认。
 - **写放大**：`HookHit.record` 改为内存累计 + 30 秒落盘一次，不再每命中一次就重写整份 JSON。
+- **修「关了仍装 Hook」的根因（SELinux）**：快照目录 `/data/local/tmp/pickup_sqlite` 原标签 `system_data_file`，短信进程（`com.android.mms`，priv_app 域）读它抛 `FileNotFoundException`，于是开关快照读不到、`stateOn` 恒为空、默认全开——表现为「关了短信 App 却仍在抓」。改用 `shell_data_file` 标签（`/data/local/tmp` 本身即此标签），短信进程与 system_server 实测都能读，开关双向生效（关 → `gate wantHook=false` 且不装 Hook；开 → `S4/S5H/S6 hooks=1`）。
 
 ## 0.8.7 — 2026-12-07 — Hook 目标开关与逐项生效判定
 - 新增 `HookTargets`（内置 6 项目标的唯一事实源）与 `HookStatus`（作用域 / 注入 / 命中三段证据）、`HookHit`（命中时间与次数，不记正文）、`HookReload`（改开关后结束对应进程）。

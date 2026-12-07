@@ -108,10 +108,24 @@ public class ProcessSync {
      * chcon 会失败。<b>失败不能影响配置写入</b>（文件本身已经就位，只是可能读不到），
      * 所以让它静默失败。
      */
+    /**
+     * 让系统进程读得到配置文件的收尾命令（v4.0.2 第八轮，来自 PR #14）。
+     *
+     * <p><b>0.8.8 实测修正标签</b>：原先 chcon 成 {@code system_data_file}，那是为了
+     * system_server 能读。但实测 HyperOS 的短信进程（{@code priv_app} 域，如
+     * {@code com.android.mms}）对 {@code system_data_file} <b>没有读权限</b>——
+     * hook 进程里 {@code new FileInputStream(SYNC_FILE)} 直接抛
+     * {@code FileNotFoundException}，于是 {@code HookTargets.stateOn} 永远是空的，
+     * 「关掉短信 App」的开关在这类进程里完全不生效。
+     *
+     * <p>改用 {@code shell_data_file}：{@code /data/local/tmp} 本身就是这个标签，
+     * priv_app 与 system_server 对它都有读权限。注释仍保留 {@code || true}：
+     * 少数 ROM 没有该上下文时 chcon 失败不影响文件本身已就位。
+     */
     public static String readableConfigCommand(String file) {
         // 路径都是内部常量，不拼接任何用户输入
         return "; chmod 755 " + SYNC_DIR
-                + "; chcon u:object_r:system_data_file:s0 " + SYNC_DIR + " " + file
+                + "; chcon u:object_r:shell_data_file:s0 " + SYNC_DIR + " " + file
                 + " 2>/dev/null || true";
     }
 

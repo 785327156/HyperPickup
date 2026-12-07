@@ -472,6 +472,53 @@ public final class HookTargets {
         return sb.toString();
     }
 
+    /** 诊断：Hook 进程侧当前开关快照（仅日志用，不包含任何用户数据）。 */
+    static String snapshotDebug() {
+        StringBuilder sb = new StringBuilder("stateOn={");
+        boolean first = true;
+        for (java.util.Map.Entry<String, Boolean> e : stateOn.entrySet()) {
+            if (!first) sb.append(',');
+            sb.append(e.getKey()).append('=').append(e.getValue());
+            first = false;
+        }
+        sb.append("} custom=").append(hookCustom);
+        return sb.toString();
+    }
+
+    /**
+     * SELinux 探针：列出 hook 进程实际能读到的候选快照位置。
+     *
+     * <p>0.8.8 实测：短信进程（{@code com.android.mms}，priv_app 域）读
+     * {@code system_data_file} 标签的 {@code pickup_sqlite/app_state.json} 会抛
+     * {@code FileNotFoundException}，而 {@code /data/local/tmp} 根下
+     * {@code shell_data_file} 标签的文件可读。这就是「关了短信 App 却仍在抓」的根因，
+     * {@code ProcessSync.readableConfigCommand} 已改用 shell_data_file。
+     * 保留本方法以便日后排查同类 SELinux 问题（正常路径不调用）。
+     */
+    static String probeReadable() {
+        String[] paths = {
+                "/data/local/tmp/pickup_sqlite/app_state.json",
+                "/data/local/tmp/hp_a.json",   // shell_data_file
+                "/data/local/tmp/hp_b.json",   // mlstrustedsubject
+                "/data/local/tmp/hp_c.json",   // unlabeled
+        };
+        StringBuilder sb = new StringBuilder();
+        for (String p : paths) {
+            try {
+                java.io.File f = new java.io.File(p);
+                if (!f.exists()) { sb.append(p).append("=missing; "); continue; }
+                java.io.FileInputStream in = new java.io.FileInputStream(f);
+                int n = in.read(new byte[32]);
+                in.close();
+                sb.append(p.substring(p.lastIndexOf('/') + 1)).append("=ok(").append(n).append("); ");
+            } catch (Throwable t) {
+                sb.append(p.substring(p.lastIndexOf('/') + 1))
+                  .append("=ERR:").append(t.getClass().getSimpleName()).append("; ");
+            }
+        }
+        return sb.toString();
+    }
+
     /** 极简的「这个包装了没」工具（Hook 进程里也安全）。 */
     static final class Installed {
         private Installed() { }
