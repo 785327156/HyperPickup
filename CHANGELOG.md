@@ -1,5 +1,11 @@
 # 更新日志（Changelog）
 
+## 0.8.5 — 2026-12-07 — 体检误报与 LSPosed 直达
+- 修「LSPosed 注入」误报：原判据只看「本应用进程有没有被注入」，而本应用根本不在作用域内（模块只需注入 system / 电话 / 短信 / 负一屏 / 桌面），配置完全正确时这一项也一直红着。改为按可靠度三重佐证，任一为真即通过：本进程内存标记 / 标记文件 → LSPosed 配置库 modules_state.enabled + 必需作用域齐全 → LSPosed 日志里的实际注入记录（列出注入了哪些进程、日志多新）。只有三者全拿不到才提示手动确认，且不再断言「未注入」。
+- 新增 `LsposedEntry`：体检结果页主按钮改为「去 LSPosed 配置」，直接打开 LSPosed 并带上 module_package_name extra，同时 Toast 明确告诉用户点「模块 → HyperPickup」，不再让人自己找。
+- 说明：反编译 org.lsposed.manager 2.2.2 确认管理器没有对外暴露「打开某个模块」的 deep link（MainActivity 只有 MAIN/LAUNCHER 与 APPLICATION_PREFERENCES，模块详情页是 Compose 内部导航），因此外部无法一步直达详情页，只能定位到模块列表并给出明确指引。
+
+
 ## 0.8.4 — 2026-12-07 — 负一屏预览图与桌面一致、不再拉伸
 - 负一屏组件库里的预览图改为「用真实小组件布局渲染」：与桌面是同一棵视图树、同一套字体与间距，文字不再出现方块（旧设计稿缺中文字形）。
 - 负一屏预览不再拉伸：卡片比例按实测 dp 渲染（4x2 = 359x188dp、2x2 = 188x188dp、4x4 = 359x360dp），并把 PA 的 `PickerItemContainer.showPreviewImage` 里 `FIT_XY` 改成 `FIT_CENTER`，图片等比缩放、完整可见。

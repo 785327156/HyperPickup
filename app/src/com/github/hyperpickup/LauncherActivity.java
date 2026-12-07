@@ -821,22 +821,27 @@ public class LauncherActivity extends Activity {
     }
 
     /** 尽量直接把用户送到 LSPosed 管理器；找不到就告诉他从哪进 */
+    /**
+     * 打开 LSPosed 中的 HyperPickup 配置页（0.8.5）。
+     *
+     * <p>反编译 org.lsposed.manager 2.2.2 确认：管理器没有对外提供「打开某个模块」的 deep link
+     * （MainActivity 只声明 MAIN/LAUNCHER 与 APPLICATION_PREFERENCES，模块详情页是 Compose
+     * 内部导航）。因此这里做三件事，保证用户以最短路径到达：
+     * <ol>
+     *   <li>带上 module_package_name extra 打开管理器（支持的分支会直接定位到本模块）；</li>
+     *   <li>Toast 明确告诉用户点哪里，不再让人自己去翻；</li>
+     *   <li>没装管理器时给出准确的手动路径。</li>
+     * </ol>
+     */
     private void openLsposedManager() {
-        String[] pkgs = {"org.lsposed.manager", "io.github.lsposed.manager",
-                "org.lsposed.manager.debug"};
-        for (String pkg : pkgs) {
-            try {
-                android.content.Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
-                if (i != null) {
-                    i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(i);
-                    return;
-                }
-            } catch (Throwable ignored) { }
+        if (LsposedEntry.openModule(this)) {
+            Toast.makeText(this,
+                    "已打开 LSPosed。若没直接停在 HyperPickup：点底部「模块」→ 点 HyperPickup",
+                    Toast.LENGTH_LONG).show();
+            return;
         }
         Toast.makeText(this,
-                "没找到 LSPosed 管理器入口——从 LSPosed 的通知或快捷方式打开，"
-                        + "再进「模块 → HyperPickup → 作用域」",
+                "没找到 LSPosed 管理器入口。\n" + LsposedEntry.manualHint(),
                 Toast.LENGTH_LONG).show();
     }
 
@@ -4122,7 +4127,8 @@ public class LauncherActivity extends Activity {
         body.setPadding(dp(3), dp(3), dp(3), dp(3));
         scroll.addView(body);
         UiKit.dialog(this, P, R.drawable.ic_shield, title, subtitle, scroll, 40,
-                UiKit.primary("打开配置", this::showSetupGuide),
+                UiKit.primary("去 LSPosed 配置", this::openLsposedManager),
+                UiKit.ghost("打开配置向导", this::showSetupGuide),
                 UiKit.ghost("导出诊断", this::exportDiag),
                 UiKit.ghost("关闭", null));
     }

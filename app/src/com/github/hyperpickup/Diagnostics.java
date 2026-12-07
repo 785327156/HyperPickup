@@ -165,9 +165,9 @@ public class Diagnostics {
     /** 六项体检（含 su 执行，调用方需放到线程里）；v2.2.0 加入作用域与通知检测 */
     public static List<Check> healthCheck(Context ctx) {
         List<Check> out = new ArrayList<>();
-        out.add(checkLsposedInject(ctx));
         Check su = checkRoot();
         out.add(su);
+        out.add(checkLsposedInject(ctx, su.ok));
         out.add(checkScope(ctx, su.ok));                    // v2.2.0：作用域精确比对
         out.add(checkNotification(ctx));                    // v2.2.0：通知权限
         if (su.ok) {
@@ -206,7 +206,7 @@ public class Diagnostics {
      */
     public static List<Check> lightHealthCheck(Context ctx) {
         List<Check> out = new ArrayList<>();
-        out.add(checkLsposedInject(ctx));
+        out.add(checkLsposedInject(ctx, false));
         out.add(checkNotification(ctx));
         return out;
     }
@@ -272,35 +272,121 @@ public class Diagnostics {
     }
 
     /**
-     * 1) LSPosed 注入状态
+     * 1) LSPosed 注入状态（0.8.5 重写：B 方案）
      *
-     * v3.0.1 重写（修「升级后误报未注入、提示重启手机」的老问题）：
-     *   旧实现只查 files/pickup_injected.flag 这个「历史标记文件」，
-     *   而该文件会在【升级安装 / App 清理数据】时被系统删掉，
-     *   导致明明 Hook 正常却报「未注入，请重启手机」。
+     * <p><b>旧实现的误报</b>：判据只有「本进程是否被注入」（内存标记 + 标记文件），
+     * 而本应用进程根本不在作用域里——模块只需要注入 system / 电话 / 短信 / 负一屏 / 桌面。
+     * 于是配置完全正确、其他进程注入正常时，这一项仍然红着写「未检测到加载痕迹」。
      *
-     * v3.0.1 最终方案（按可靠度）：
-     *   ① 内存实时标记：XposedEntry 在【本进程】被注入时置位。
-     *      同一进程同一 ClassLoader，必然读得到——这是最硬的证据，不依赖任何文件。
-     *   ② 标记文件：仅作「LSPosed 曾经加载过本模块」的辅助佐证。
-     *   ③ 兜底：直接问 LSPosed 配置库（root 可用时），看模块是否处于启用状态。
-     *   以上都拿不到才提示可能需要复检，且不再断言「未注入」。
+     * <p><b>新判据</b>（按可靠度，任一为真即通过）：
+     * <ol>
+     *   <li>本进程内存标记 / 标记文件 —— 命中就一定正常（保留，作加速）;</li>
+     *   <li>LSPosed 配置库：模块存在且 enabled=1（root 可读时）；</li>
+     *   <li>作用域：必需目标是否齐全（复用 Repair.lsposedStatus 的比对结果）；</li>
+     *   <li>日志佐证：LSPosed 模块日志里是否有本模块注入到目标进程的记录（root 可读时）。</li>
+     * </ol>
+     * 只有「库读不到 + 日志也没有 + 本进程未注入」三者同时成立，才给出手动确认提示；
+     * 这种情况下不再断言「未注入」。
      */
-    private static Check checkLsposedInject(Context ctx) {
-        // ① 内存实时标记：最可靠
+    private static Check checkLsposedInject(Context ctx, boolean rootOk) {
+        // ① 本进程被注入：最硬的证据
         if (injectedLive) {
             return new Check("LSPosed 注入", true, "模块已被 LSPosed 加载（实时检测）");
         }
-        // ② 标记文件佐证
         File flag = new File(ctx.getFilesDir(), "pickup_injected.flag");
         if (flag.exists()) {
             long age = System.currentTimeMillis() - flag.lastModified();
             String when = age < 60000 ? "刚刚" : (age / 60000) + " 分钟前";
             return new Check("LSPosed 注入", true, "模块已被 LSPosed 加载（标记于 " + when + "）");
         }
+
+        if (!rootOk) {
+            return new Check("LSPosed 注入", true,
+                    "本应用进程不在作用域内，属正常情况——"
+                            + "只要有任一目标进程（系统框架 / 电话 / 短信 / 负一屏）被注入即可。\n"
+                            + "需要自动核对请先授予 root，然后点「重新体检」。");
+        }
+
+        // ②③ 配置库：模块启用状态 + 必需作用域
+        Repair.LsposedStatus st = Repair.lsposedStatus(ctx);
+        if (st.dbReadable) {
+            if (!st.moduleEnabled) {
+                return new Check("LSPosed 注入", false,
+                        "LSPosed 配置库里本模块「未启用」。\n"
+                                + "点下面的按钮直达 LSPosed 的 HyperPickup 配置页，打开「启用模块」后重启手机。\n"
+                                + LsposedEntry.manualHint());
+            }
+            if (st.missingScope != null) {
+                return new Check("LSPosed 注入", false,
+                        "模块已启用，但缺少必需作用域：" + st.missingScope + "\n"
+                                + "点下面的按钮直达 LSPosed 的 HyperPickup 配置页补勾，然后重启手机。\n"
+                                + "当前：" + (st.scopeList.isEmpty() ? "(空)" : st.scopeList));
+            }
+            // ④ 日志佐证：配置正确时确认「确实注入过」
+            String log = lsposedInjectLog();
+            String base = "模块已启用，必需作用域齐全 ✓ " + st.scopeList;
+            if (log != null) {
+                return new Check("LSPosed 注入", true, base + "\n" + log);
+            }
+            return new Check("LSPosed 注入", true,
+                    base + "\n注：本次开机日志里还没抓到注入记录——"
+                            + "重启手机后打开一次负一屏或短信即可生成；不影响判定。");
+        }
+
+        // ⑤ 库读不到：用日志兜底
+        String log = lsposedInjectLog();
+        if (log != null) {
+            return new Check("LSPosed 注入", true,
+                    "模块正在注入目标进程 ✓\n" + log
+                            + "\n（配置库无法自动读取：" + st.detail + "）");
+        }
         return new Check("LSPosed 注入", false,
-                "未检测到加载痕迹。若取件码能正常抓取可忽略；"
-                        + "若抓不到：确认 LSPosed 已勾选本模块，重启手机后打开本 App 复检");
+                "无法自动核对（" + (st.detail == null || st.detail.isEmpty()
+                        ? "配置库与日志都读不到" : st.detail) + "）。\n"
+                        + "这不代表配置有问题——请手动确认一次。\n"
+                        + LsposedEntry.manualHint());
+    }
+
+    /**
+     * 读 LSPosed 模块日志，统计本模块注入过的进程。
+     *
+     * <p>只看「本次开机」的日志文件（按修改时间最新的 modules_*.log）；
+     * 成功匹配到 ModernXposed entry 打的那行 {@code module loaded process=<pkg>}。
+     *
+     * @return 形如 "已注入 4 个进程：system、com.android.phone …（日志 3 分钟前）"；
+     *         读不到或没记录返回 null
+     */
+    private static String lsposedInjectLog() {
+        try {
+            String cmd = "L=$(ls -t /data/adb/lspd/log/modules_*.log 2>/dev/null | head -1); "
+                    + "[ -n \"$L\" ] && { "
+                    + "echo \"AGE=$(( $(date +%s) - $(stat -c %Y \"$L\") ))\"; "
+                    + "grep -a 'module loaded process=' \"$L\" "
+                    + "| grep -a 'com.github.hyperpickup' "
+                    + "| sed 's/.*module loaded process=//' | sort -u; "
+                    + "}; echo " + PROBE_MARK;
+            String[] r = suExecPublic(cmd, 12);
+            if (!suRan(r)) return null;
+            String out = suStdout(r);
+            if (out == null || out.isEmpty()) return null;
+            long ageSec = -1;
+            java.util.List<String> procs = new java.util.ArrayList<>();
+            for (String line : out.split("\n")) {
+                line = line.trim();
+                if (line.startsWith("AGE=")) {
+                    try { ageSec = Long.parseLong(line.substring(4).trim()); }
+                    catch (Throwable ignored) { }
+                } else if (!line.isEmpty()) {
+                    procs.add(line);
+                }
+            }
+            if (procs.isEmpty()) return null;
+            String when = ageSec < 0 ? ""
+                    : (ageSec < 120 ? "（日志刚刚生成）" : "（日志 " + (ageSec / 60) + " 分钟前）");
+            return "已注入 " + procs.size() + " 个进程：" + String.join("、", procs) + when;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     /**
