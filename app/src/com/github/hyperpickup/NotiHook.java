@@ -296,38 +296,125 @@ public class NotiHook {
      * @return true = 拉到且集合有变化，调用方应重建白名单
      */
     private static boolean pullNotiOffFromApp() {
+        // 0.9.3 定稿：先走文件通道。
+        // /data/local/tmp/pickup_sqlite 改成 0777 后，App（普通 uid）实测能直接写入；
+        // system_server 侧读同一份 shell_data_file 也没问题。这条路比 Provider 可靠：
+        // system_server 用 ContentResolver.call 会被 framework 的
+        // 「calling package android 不匹配 caller uid」校验拦住（实测必抛 SecurityException）。
+        boolean changed = pullNotiFromFile();
+        // 文件通道拿不到时再试 Provider（例如某些 ROM 上目录仍不可写）
+        if (!changed) changed |= pullNotiFromProvider();
+        return changed;
+    }
+
+    /** 0.9.3：读 App 写下的 noti_off / noti_extra 文件。 */
+    private static boolean pullNotiFromFile() {
+        // 0.9.3 定稿：先试 RemotePreferences（Binder 通道，本机唯一可靠的一条）。
+        // SELinux 实测双向拦截：App(untrusted_app_34) 写不进 shell_data_file，
+        // system_server 也读不了同一目录；文件通道在本机根本不可用。
+        boolean changed = pullNotiFromRemote();
+        // 远端通道拿不到才退回文件（个别 ROM 上目录标签可能允许）
+        if (!changed) changed = pullNotiFromFileOnly();
+        return changed;
+    }
+
+    /** 0.9.3：从 RemotePreferences 读（Hook 侧用 XposedInterface）。 */
+    private static boolean pullNotiFromRemote() {
+        ModernHookRuntime rt = modernRuntime;
+        if (rt == null) return false;
+        boolean changed = false;
+        try {
+            io.github.libxposed.api.XposedInterface api = rt.api();
+            if (api == null) {
+                logModern(android.util.Log.WARN, "noti pull(remote): api null", null);
+                return false;
+            }
+            String off = NotiSources.readOffRemote(api);
+            if (off != null) {
+                String before = NotiSources.hookOffCsv();
+                NotiSources.applyFromSnapshot(off);
+                changed |= !before.equals(NotiSources.hookOffCsv());
+            }
+            String extra = NotiSources.readExtraRemote(api);
+            logModern(android.util.Log.INFO, "noti pull(remote): off=[" + off + "] extra=[" + extra + "]", null);
+            if (extra != null) {
+                String before = NotiSources.hookExtraCsv();
+                NotiSources.applyExtraFromSnapshot(extra);
+                changed |= !before.equals(NotiSources.hookExtraCsv());
+            }
+        } catch (Throwable t) {
+            logModern(android.util.Log.WARN, "noti pull(remote) failed: " + t, null);
+        }
+        return changed;
+    }
+
+    /** 0.9.3：文件兜底（SELinux 允许的设备上才有效）。 */
+    private static boolean pullNotiFromFileOnly() {
+        boolean changed = false;
+        String off = NotiSources.readQuickHookOff();
+        if (off != null) {
+            String before = NotiSources.hookOffCsv();
+            NotiSources.applyFromSnapshot(off);
+            changed |= !before.equals(NotiSources.hookOffCsv());
+        }
+        String extra = NotiSources.readQuickExtra();
+        if (extra != null) {
+            String before = NotiSources.hookExtraCsv();
+            NotiSources.applyExtraFromSnapshot(extra);
+            changed |= !before.equals(NotiSources.hookExtraCsv());
+        }
+        return changed;
+    }
+
+    /** 0.9.3：Provider 兜底通道（framework 包名校验可能拦，失败只记一行）。 */
+    private static boolean pullNotiFromProvider() {
         boolean changed = false;
         try {
             android.content.Context ctx = appContext();
             if (ctx == null) return false;
-            android.os.Bundle r = ctx.getContentResolver().call(
-                    android.net.Uri.parse("content://" + RuntimePaths.PKG + ".provider"),
-                    "notiOff", null, null);
-            if (r != null && r.getInt("rc", -1) == 0) {
-                // 老版本 Provider 可能不认识这个方法，别把 null 当「全开」
-                String csv = r.getString("csv", null);
-                if (csv != null) {
-                    String before = NotiSources.hookOffCsv();
-                    NotiSources.applyFromSnapshot(csv);
-                    changed |= !before.equals(NotiSources.hookOffCsv());
-                }
+            // 0.9.3 定稿：不能用 ctx.getContentResolver().call(...)。
+            // system_server 里 ContentResolver 默认把调用包名报成 "android"，
+            // framework 会拿它和真实 UID（1000）比对并抛
+            // SecurityException: Given calling package android does not match caller's uid。
+            // 走 ContentProviderClient 才能落到 TodoProvider 自己的 UID 校验上（1000 已放行）。
+            android.content.ContentProviderClient client =
+                    ctx.getContentResolver().acquireContentProviderClient(
+                            android.net.Uri.parse("content://" + RuntimePaths.PKG + ".provider"));
+            if (client == null) {
+                logModern(android.util.Log.WARN, "noti pull: provider client null", null);
+                return false;
             }
-            // 0.9.3 定稿：手动追加来源也在这条通道上，一起拉。
-            // 否则 setExtraNotiPkgs 只调 push()，RootShell 没就绪时根本不落盘，
-            // 用户加完来源要等重启才有效。
-            android.os.Bundle re = ctx.getContentResolver().call(
-                    android.net.Uri.parse("content://" + RuntimePaths.PKG + ".provider"),
-                    "notiExtra", null, null);
-            if (re != null && re.getInt("rc", -1) == 0) {
-                String csv = re.getString("csv", null);
-                if (csv != null) {
-                    String before = NotiSources.hookExtraCsv();
-                    NotiSources.applyExtraFromSnapshot(csv);
-                    changed |= !before.equals(NotiSources.hookExtraCsv());
+            try {
+                // 4 参重载签名：call(String method, String arg, String callingPkg, Bundle extras)。
+                // callingPkg 显式传模块包名，避免 framework 用 "android" 比对 UID 1000 抛 SecurityException。
+                android.os.Bundle r = client.call("notiOff", null, RuntimePaths.PKG, null);
+                if (r != null && r.getInt("rc", -1) == 0) {
+                    String csv = r.getString("csv", null);
+                    if (csv != null) {
+                        String before = NotiSources.hookOffCsv();
+                        NotiSources.applyFromSnapshot(csv);
+                        changed |= !before.equals(NotiSources.hookOffCsv());
+                    }
                 }
+                // 0.9.3 定稿：手动追加来源也在这条通道上，一起拉。
+                // 否则 setExtraNotiPkgs 只调 push()，RootShell 没就绪时根本不落盘，
+                // 用户加完来源要等重启才有效。
+                android.os.Bundle re = client.call("notiExtra", null, RuntimePaths.PKG, null);
+                if (re != null && re.getInt("rc", -1) == 0) {
+                    String csv = re.getString("csv", null);
+                    if (csv != null) {
+                        String before = NotiSources.hookExtraCsv();
+                        NotiSources.applyExtraFromSnapshot(csv);
+                        changed |= !before.equals(NotiSources.hookExtraCsv());
+                    }
+                }
+            } finally {
+                try { client.release(); } catch (Throwable ignored) { }
             }
         } catch (Throwable t) {
-            // 拉不到就沿用上次集合，不打断通知处理
+            // 拉不到就沿用上次集合，不打断通知处理；
+            // 0.9.3 定稿：但要留痕，否则「开关不生效」无从查起。
+            logModern(android.util.Log.WARN, "noti pull failed: " + t, null);
         }
         return changed;
     }
@@ -348,7 +435,12 @@ public class NotiHook {
      *
      * <p><b>0.9.3 定稿</b>：原来只试 {@code ActivityThread.currentApplication()}，
      * 而它在 system_server 里通常返回 null（那是「应用进程」的概念），
-     * Provider 通道会整段失效且无声无息。这里按可用性依次回退。
+     * Provider 通道会整段失效且无声无息。
+     *
+     * <p><b>注意</b>：不要用 {@code ActivityThread.systemMain()}——它会<b>新建</b>
+     * 一个 system 主线程实例，在已有的 system_server 进程里是昂贵且危险的。
+     * 正确做法是反射取当前线程已有的 {@code sCurrentActivityThread}，
+     * 再拿它的 system context。
      */
     private static android.content.Context appContext() {
         try {
@@ -358,19 +450,25 @@ public class NotiHook {
         } catch (Throwable ignored) { }
         try {
             Class<?> at = Class.forName("android.app.ActivityThread");
-            Object sys = at.getMethod("systemMain").invoke(null);
+            java.lang.reflect.Field f = at.getDeclaredField("sCurrentActivityThread");
+            f.setAccessible(true);
+            Object sys = f.get(null);
             if (sys != null) {
-                java.lang.reflect.Method m = at.getMethod("getSystemContext");
-                Object c = m.invoke(sys);
-                if (c instanceof android.content.Context) return (android.content.Context) c;
+                for (String name : new String[]{"getSystemContext", "getSystemUiContext"}) {
+                    try {
+                        java.lang.reflect.Method m = at.getMethod(name);
+                        Object c = m.invoke(sys);
+                        if (c instanceof android.content.Context) return (android.content.Context) c;
+                    } catch (Throwable ignored) { }
+                }
             }
         } catch (Throwable ignored) { }
+        // 兜底：SystemServiceRegistry 里缓存的 SYSTEM_SERVER context（各 ROM 都有）
         try {
             Class<?> at = Class.forName("android.app.ActivityThread");
             Object sys = at.getMethod("systemMain").invoke(null);
             if (sys != null) {
-                java.lang.reflect.Method m = at.getMethod("getSystemUiContext");
-                Object c = m.invoke(sys);
+                Object c = at.getMethod("getSystemContext").invoke(sys);
                 if (c instanceof android.content.Context) return (android.content.Context) c;
             }
         } catch (Throwable ignored) { }

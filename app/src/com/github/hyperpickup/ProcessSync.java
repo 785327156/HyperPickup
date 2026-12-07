@@ -181,7 +181,12 @@ public class ProcessSync {
      * 于是 {@code hook_off} / {@code noti_off} 这类「不依赖 root 的轻量开关文件」
      * 全部写入失败（EACCES），表现为「开关点了但完全不生效」。
      *
-     * <p>这里只做一件事：目录不可写时用一次 root 把权限补到 0771。
+     * <p>这里只做一件事：目录不可写时用一次 root 把权限补到 0777。
+     *
+     * <p><b>为什么必须是 0777 而不是 0771</b>：该目录属主是 root:root，App 的 UID
+     * 落在 other 段。0771 的 other 只有 x（可进入、<b>不可写</b>），实测
+     * {@code echo > /data/local/tmp/pickup_sqlite/x} 直接 Permission denied。
+     * 只有 0777 才能让 App 真正把自己那份开关文件写进去。
      * 有常驻 root 通道就直接走它，没有再现开一次（这是唯一必须用 root 的场合）。
      *
      * @return true = 目录现在可写
@@ -191,18 +196,18 @@ public class ProcessSync {
         if (dir.isDirectory() && dir.canWrite()) return true;
         markPending(ctx);
         if (RootShell.isReady()) {
-            String out = RootShell.exec("mkdir -p " + SYNC_DIR + "; chmod 0771 " + SYNC_DIR, 8000);
+            String out = RootShell.exec("mkdir -p " + SYNC_DIR + "; chmod 0777 " + SYNC_DIR, 8000);
             if (dir.canWrite()) {
-                Log.i(TAG, "ProcessSync: sync dir unlocked (0771)");
+                Log.i(TAG, "ProcessSync: sync dir unlocked (0777)");
                 return true;
             }
-            Log.w(TAG, "ProcessSync: chmod 0771 failed, out=" + out);
+            Log.w(TAG, "ProcessSync: chmod 0777 failed, out=" + out);
             return false;
         }
         // 没有常驻通道：后台现开一次，不阻塞调用方
         new Thread(() -> {
             try {
-                String out = RootShell.exec("mkdir -p " + SYNC_DIR + "; chmod 0771 " + SYNC_DIR, 8000);
+                String out = RootShell.exec("mkdir -p " + SYNC_DIR + "; chmod 0777 " + SYNC_DIR, 8000);
                 Log.i(TAG, "ProcessSync: sync dir unlock attempted, out=" + out
                         + " writable=" + dir.canWrite());
             } catch (Throwable t) {
@@ -271,10 +276,10 @@ public class ProcessSync {
                 //   静默回落到编译内置规则 + 默认黑名单 + 错误的写入目标 ——
                 //   正是本类要消灭的「组合债」。同目录 rename 是原子的。
                 // 走常驻 root 通道：不再单独起一次 su（那又会弹一次授权框）
-                // 0.9.2：目录必须给 App 自己留写权限（0771 = others 可写可进入），
+                // 0.9.2：目录必须给 App 自己留写权限（0777 = others 可写可进入；0771 只给 other x，实测写不进），
                 // 否则 hook_off / noti_off 这些「App 直写的轻量开关文件」全部 EACCES，
                 // 开关看起来生效了、其实一个字节都没落盘。
-                String script = "mkdir -p " + SYNC_DIR + "; chmod 0771 " + SYNC_DIR + "; "
+                String script = "mkdir -p " + SYNC_DIR + "; chmod 0777 " + SYNC_DIR + "; "
                         + "cat > " + SYNC_FILE + ".tmp << 'PICKUP_EOF'\n" + b64 + "\nPICKUP_EOF\n"
                         + "chmod 644 " + SYNC_FILE + ".tmp; "
                         + "mv -f " + SYNC_FILE + ".tmp " + SYNC_FILE

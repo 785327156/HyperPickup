@@ -123,6 +123,11 @@ final class ScopeRequester {
         return sService != null;
     }
 
+    /** 0.9.3 定稿：给同一进程内的其它模块复用的 service 句柄（未连接返回 null）。 */
+    static XposedService service() {
+        return sService;
+    }
+
     /** 框架信息，未连接时返回 null。 */
     String frameworkDesc() {
         XposedService svc = sService;

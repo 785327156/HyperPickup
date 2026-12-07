@@ -95,6 +95,9 @@ public final class RuntimePaths {
     /** 0.9.1：被用户从「已支持的 App」里删掉的内置来源（可恢复）。 */
     public static final String NOTI_REMOVED_FILE = SYNC_DIR + "/noti_removed";
 
+    /** 0.9.3 定稿：手动追加来源的轻量文件（与 noti_off 同目录，同一套权限前提）。 */
+    public static final String NOTI_EXTRA_FILE = SYNC_DIR + "/noti_extra";
+
     /**
      * 需要「让 system_server 读得到」的全部配置文件。
      *
