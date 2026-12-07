@@ -5,9 +5,16 @@
 
 > 路径约定：文中 `<项目根>`、`<Android SDK>`、`<Gradle 缓存>`、`<JDK 21>`、`<设备临时目录>`、`<设备数据目录>`、`<导出目录>` 是本机真实路径的占位符，换机时按自己的环境替换即可。
 
-## 当前状态（2026-12-07 20:26 更新；权威事实源仍是 `.todo.md`）
-- `HEAD=8fa45f1`（0.9.3 热重载），未推 origin。
+## 当前状态（2026-12-07 20:35 更新；权威事实源仍是 `.todo.md`）
+- `HEAD` 见 `.todo.md`，未推 origin。
 - **已装机** `HyperPickup_0.9.3_1207-1224_api28.apk`（lastUpdateTime 2026-12-07 20:24:08）。
+- **热重载通道已真机验证通过（20:32:41）**：关→开京东开关，日志链
+  `off pushed via remote prefs: []` → `hotReload system 已提交 (pid=4114, state=UP_TO_DATE)` →
+  `onHotReloading: 同意热重载` → `onHotReloaded: 重载完成，重建配置` →
+  `config cache invalidated` → `hotReload system 成功`，约 11ms；
+  随后 hook 侧 `noti pull(remote): off=[]` → `noti whitelist rebuilt: pkgs=9 off=`。
+- 剩余：git push / tag `v0.9.3` / Release（APK 已在 `/sdcard/Download/Eta/`）。
+- 测试注意：虚拟屏 App 会被系统 `freezeUid(WIDGET_APP)` 冻结导致窗口空白，`am force-stop` 后重启即可。
 
 ### 下一步（新会话从这里开始）
 **需要重启一次手机**（让带 `onHotReloading` 的新 Hook 进入 system_server），然后验证：
