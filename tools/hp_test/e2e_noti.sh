@@ -66,15 +66,36 @@ fi
 SS_PID="$(pidof system_server)"
 [ -n "$SS_PID" ] || fail "system_server 没在跑"
 
-VER="$(dumpsys package com.github.hyperpickup 2>/dev/null | grep lastUpdateTime | head -1 | tr -d ' ')"
+VER="$(dumpsys package com.github.hyperpickup 2>/dev/null | grep lastUpdateTime | head -1 | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
 echo "== HyperPickup e2e =="
 echo "  取件码=$CODE  期望=$EXPECT  超时=${TIMEOUT}s"
 echo "  system_server=$SS_PID  $VER"
 
+# 版本一致性自检（踩过：装完 APK 没重启，system_server 里跑的还是旧代码，
+# 新行为自然不出现，看起来像「修复没生效」，白查很久）。
+#
+# 判据用「模块加载日志的时间」vs「APK 的 lastUpdateTime」，都是可读的日期串，
+# 不用 epoch 换算（USER_HZ、时区这些容易算错，反而不如直接比字符串。
+# 两者格式都是 YYYY-MM-DD HH:MM:SS，字典序即时间序）。
+LSPD_LOG="$(ls -t "$LSPD_LOG_DIR"/modules_*.log 2>/dev/null | head -1)"
+# 版本一致性自检
+UPD_AT="$(echo "$VER" | sed 's/.*lastUpdateTime=//' | awk '{print $1" "$2}' | sed 's/[[:space:]]*$//')"
+LOADED_AT="$(grep -m1 'NotiHook installed' "$LSPD_LOG" 2>/dev/null \
+             | sed -E 's/^\[ ([0-9-]+)T([0-9:]+).*/\1 \2/')"
+if [ -n "$UPD_AT" ] && [ -n "$LOADED_AT" ]; then
+    if [ "$UPD_AT" \> "$LOADED_AT" ]; then
+        echo ""
+        echo "  !! 警告：APK 更新于模块加载之后"
+        echo "     APK 安装:  $UPD_AT"
+        echo "     模块加载:  $LOADED_AT"
+        echo "     → system_server 里跑的是旧代码，新行为不会出现。请先重启手机。"
+        echo ""
+    fi
+fi
+
 # ---- 1. 记录基线 ----------------------------------------------------------
 # 用「当前日志最后一行号」做基线，而不是用时间戳过滤。
 # 时间戳会被时钟精度和多线程写序搞乱，行号是单调的。
-LSPD_LOG="$(ls -t "$LSPD_LOG_DIR"/modules_*.log 2>/dev/null | head -1)"
 [ -n "$LSPD_LOG" ] || fail "找不到 modules 日志"
 
 BASE_LSPD=$(wc -l < "$LSPD_LOG")
@@ -150,10 +171,17 @@ else
     elif [ "$HIT" = "extract" ]; then
         ok "提取成功但未写入（转发被拒/去重）"
     else
+        # 没有任何痕迹 —— 但先排除「新旧代码版本不一致」这个最常见原因：
+        # 装完 APK 没重启时，system_server 里跑的还是上一版代码，
+        # 行为与新版本预期不同，看起来就像「hook 没生效」。
+        PID="$(pidof system_server)"
+        LOADED="$(grep -m1 'NotiHook installed' "$LSPD_LOG" 2>/dev/null | cut -c1-22)"
         echo ""
         echo "--- 本次新增 LSPosed 日志 ---"
-        echo "$NEW_LSPD" | tail -15
-        fail "期望跳过，但没有任何可识别的处理痕迹（hook 可能没生效）"
+        echo "$NEW_LSPD" | tail -10
+        echo "--- system_server=$PID  模块加载于 $LOADED ---"
+        echo "提示：如果刚装完 APK 没重启，跑的还是旧代码，请先重启。"
+        fail "期望跳过，但没有任何可识别的处理痕迹"
     fi
 fi
 
