@@ -113,7 +113,17 @@ public class NotiHook {
             int count;
             synchronized (INSTALLED_LOCK) {
                 if (installedFor == nms) {
-                    count = -1;   // 已装过，跳过
+                    // 0.9.4：不能直接跳过。热重载补装也走这条路，而它恰恰需要在
+                    // 「hook 已存在」时把 hooker 换成新类里的实现——直接 return 会让
+                    // 补装变成空转（历史现象：重载成功、行为没变）。
+                    // 改为：先替换已装 hook 的实现，替换不到才是真的重复。
+                    int replaced = replaceHooksForHotReload(runtime);
+                    if (replaced > 0) {
+                        logModern(android.util.Log.INFO,
+                                "NotiHook re-hooked after reload, replaced=" + replaced, null);
+                        return;
+                    }
+                    count = -1;   // 确实已装且无可替换，跳过
                 } else {
                     count = runtime.hookAllMethods(nms, "enqueueNotificationInternal",
                             enqueueHooker(runtime)).size();
@@ -166,6 +176,21 @@ public class NotiHook {
     }
 
     /**
+     * 0.9.4 诊断：不经 {@link ModernHookRuntime}，直接写系统日志。
+     *
+     * <p>为什么必须要有这一层：{@code ModernHookRuntime.log()} 内部是
+     * {@code try { api.log(...) } catch (Throwable ignored) {}}。热重载后
+     * {@code runtime.api()} 可能指向已失效的旧对象，所有日志就<b>整体静默</b>——
+     * 表现为「hook 明明进去了，日志里却一条诊断都没有」，上一轮 6 个 GD 探针
+     * 全部失灵就是这个原因。诊断代码不能依赖被诊断的东西。
+     */
+    private static void rawLog(String message) {
+        try {
+            android.util.Log.println(android.util.Log.INFO, TAG, "[RAW] " + message);
+        } catch (Throwable ignored) { }
+    }
+
+    /**
      * 0.9.3：热重载后清掉本轮配置缓存，强制下一轮重新读。
      *
      * <p>为什么需要：{@code RemotePreferences} 的 {@code mMap} 只在构造时赋值一次，
@@ -207,10 +232,14 @@ public class NotiHook {
                 logModern(android.util.Log.INFO, "GD arg0 非字符串", null);
                 return;
             }
+            // 0.9.4 诊断：裸 Log 直写，绕开 logModern/rt.log 的静默 catch。
+            // 上一轮 6 个 GD 探针一个都没出现，原因就是 logModern 里 rt.log() 抛异常被吞。
+            rawLog("RA pre-refresh arg0=" + args[0]);
             refreshConfig();
+            rawLog("RA post-refresh arg0=" + args[0] + " wl=" + PKG_WHITELIST.size());
             String pkg = (String) args[0];
             if (pkg == null || !isWhitelisted(pkg)) {
-                logModern(android.util.Log.INFO, "GD 不在白名单 pkg=" + pkg, null);
+                rawLog("RA not-whitelisted pkg=" + pkg + " wl=" + PKG_WHITELIST);
                 return;
             }
             // 0.9.0：内置来源被单独关掉时，即便白名单还没刷新也立即跳过
@@ -224,13 +253,14 @@ public class NotiHook {
             }
             // 0.8.8：通知链路挂在 system 项上，关掉后已注入的 hook 要短路。
             if (!HookTargets.anyEnabled("system")) {
-                logModern(android.util.Log.INFO, "GD system项关闭 pkg=" + pkg, null);
+                rawLog("RA system项关闭 pkg=" + pkg);
                 return;
             }
+            rawLog("RA passed gates pkg=" + pkg);
 
             // 取 Notification 对象（倒数第 2/3 个参数位置因版本而异，稳妥做法：全参数扫）
             Notification n = findNotification(args);
-            if (n == null) { logModern(android.util.Log.INFO, "noti skip: 无 Notification 参数 pkg=" + pkg, null); return; }
+            if (n == null) { rawLog("RA 无 Notification 参数 pkg=" + pkg + " n=" + args.length); return; }
 
             String text = buildText(n);
             if (text == null || text.isEmpty()) { logModern(android.util.Log.INFO, "noti skip: 正文为空 pkg=" + pkg, null); return; }
@@ -271,6 +301,8 @@ public class NotiHook {
         } catch (Throwable t) {
             // 以前这里是 catch (Throwable ignored){}：
             // system_server 里出错完全不留痕，排查时只能靠猜。现在记一行。
+            // 0.9.4：两条都走——rawLog 保证一定落盘，logModern 保留堆栈。
+            rawLog("handle err: " + t);
             logModern(android.util.Log.ERROR, "NotiHook handle err: " + t, t);
         }
     }
@@ -317,7 +349,14 @@ public class NotiHook {
         // 0.9.3 定稿：通知来源开关每轮都要拉，且必须排在快照 mtime 判断之前。
         // 原来放在 stamp<=0 的 return 之后，等于「快照文件不存在时开关永远不生效」。
         // 拉到了且开关集合有变化，就地重建白名单——不依赖 /data/local/tmp 的文件。
-        boolean sourcesChanged = pullNotiOffFromApp();
+        // 0.9.4 诊断：单独包一层，确认抛的时候是哪一步。
+        boolean sourcesChanged = false;
+        try {
+            sourcesChanged = pullNotiOffFromApp();
+        } catch (Throwable t) {
+            rawLog("refreshConfig pull threw: " + t);
+            throw t;
+        }
 
         try {
             java.io.File f = new java.io.File(ProcessSync.SYNC_FILE);
