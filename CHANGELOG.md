@@ -1,5 +1,69 @@
 # 更新日志（Changelog）
 
+## 0.14.0 — 2026-12-08 — 配置清单页：每项权限 ✓/✗，点进去直接配
+
+- **新增独立页「配置清单」**：设置 →「开始配置」→「配置清单」。把需要配的东西列成一张清单，
+  已就绪的打 ✓、待配置的打 ✗，**待配置的排在上面**（先看还差什么）。
+  每行是「标记 + 标题 + 详情 + 右侧按钮」，未就绪显示「去配置」，已就绪显示「查看」。
+  整行和按钮都能点——按钮内部会消费点击不冒泡，所以两处监听分开挂。
+- **数据源复用体检结果**：直接吃 `Diagnostics.healthCheck()` 返回的 `List<Check>`，
+  不再另写一套判定，避免「体检说好了、清单说没配」。
+- **修复动作按项分派**：root → Root 管理器；LSPosed 注入 / 作用域 / 配置通道 → LSPosed；
+  通知权限 → 系统通知设置；sqlite3 → 重新部署；待办库 → 提示先建一条待办。
+- **从系统设置或 LSPosed 返回后自动重查**（`onResume`），不用手动刷新。
+- **顺带把三处 smali 补丁回写进 Java 源码**：0.12.1–0.13.1 期间是「apktool 解包改 smali 单 dex 替换」，
+  源码一直停在 0.12.1。本次构建前已回写 `Diagnostics.injectedEvidence()`、`showSetupGuide` 弹窗高度、
+  `openLsposedManager` 三段式、`LsposedEntry` 死代码清理，否则一编译就把那些修复全丢掉。
+- **arm64 aapt2 已装好**：Gradle 加 `-Pandroid.aapt2FromMavenOverride=/usr/local/lib/aarch64/aapt2`
+  即可正常 `processDebugResources`，不再需要 qemu 转译或「只换 dex」的绕路。
+- 真机验证：清单页显示「全部 7 项已就绪」（root 授权 / LSPosed 注入 / LSPosed 作用域 /
+  通知权限 / sqlite3 部署 / 待办库访问 / 配置通道），7 项全 ✓，每项都有「查看」按钮。
+
+## 0.13.1 — 2026-12-08 — 点「启用模块与配置作用域」不再无脑跳 LSPosed
+
+- **问题**：设置里点这一行只会打开 LSPosed 首页，不是模块配置页，用户以为模块没启用。
+- **根因**：`LsposedEntry.openModule()` 里 `putExtra("module_package_name", PKG)` 是死代码——
+  反编译 LSPosed 2.2.2 确认全包 **0 处** `getIntent()` / `getStringExtra()`，只有一个纯 Compose
+  的 Activity，Manifest 也没有任何 deep link。所以除了打开首页什么也做不了。
+- **三种判据都试过，前两种不可用**：
+  1. `ScopeRequester.isConnected()` 判 `sService != null`，而 `sService` 只有本 App 自己也在作用域里
+     才会绑定；本机作用域表里没有本模块，恒 false。
+  2. `Repair.lsposedStatus()` 依赖 `/data/data/<pkg>/files/rt/sqlite3`，本机该路径不存在
+     （ROM 数据目录重定向），读库失败。
+  3. **采用**：root grep LSPosed 的 modules 日志，看有没有本模块注入记录（本机实测 1945 条，
+     system / com.android.mms 都有）。
+- **最终行为**：日志里有本模块注入记录 → Toast「模块已启用且已注入，无需进 LSPosed」；
+  没有 → 才打开 LSPosed，并提示「点模块 → HyperPickup → 启用」。
+- 真机验证：连续两次点击该行，前台始终是 HyperPickup，`lsposed manager opened` 一次都没出现。
+
+## 0.12.3 — 2026-12-08 — 「开始配置」弹窗放大到 88% 屏高
+
+- **问题**：点进「开始配置」后弹窗只占屏幕一小块（内容区 24% 高），只能看到前 4 项。
+- **根因**：`UiKit.dialog(...)` 第 7 个参数是**内容区高度占屏幕百分比**，`showSetupGuide()`
+  传的是 24，所以内容区只有屏幕 24%。
+- **改动**：24% → 88%。实测对比：24% 时弹窗顶部 y=366、可见 4 条；72% 时 y=438、9 条偏小；
+  88% 时 y=309、9 条全可见；100% 与 88% 几乎一致（受 22dp 内边距限制）。
+  选 88% 更稳，不会因状态栏/导航栏高度差异被裁切。
+- 注：本版是 smali 单 dex 替换交付，`versionName` 当时仍显示 0.12.1，已在 0.14.0 一并回写源码。
+
+## 0.12.2 — 2026-12-08 — 修「Hook 目标」全判 ✗ + 设置项归并
+
+- **问题 1**：「Hook 目标」里全部显示「注入 ✗」，但系统框架 / 电话 / 短信 / 负一屏其实都在工作。
+- **根因（静态反编译确认）**：`Diagnostics.injectedPackages()` 只读**最新的一个** `modules_*.log`
+  的**末尾 400 行**。本机实测 `tail -n 400` 只能看到 `system` 一个进程，而全量日志里
+  `com.android.mms`、`com.android.phone`、`com.android.providers.telephony`、
+  `com.miui.personalassistant`、`system` 全都有 `package ready pkg=` 记录。
+  **注入其实成功，是取证窗口太小导致判 ✗。**
+- **改法**：`newestModulesLog()` 改为 glob 全部 `modules*.log`；`tail -n 400` → `4000`；
+  新增 `injectedEvidence()`，对 6 个期望目标逐个 `grep -aqF` 精确取证
+  （`(pkg)[com.github.hyperpickup,` 或 `package ready pkg=pkg`），不受日志轮转与行数限制。
+- **顺带修**：`XposedEntry.hookReceiverModern()` 原先丢弃 `before/after` 标志恒传 `true`，
+  导致 S1 走 after-hook 路径，已改为透传。
+- **问题 2**：要求把「体检与诊断 / 补全作用域 / Hook 目标」三行从设置页移进「开始配置」。
+  已移入，行为不变（仍调 `runTroubleshoot` / `confirmRequestScope` / `showHookTargetsDialog`）。
+- 真机验证：「Hook 目标」从全部「注入 ✗」变为「已就绪 · 未触发过 · 作用域✓ · 注入✓」。
+- 注：本版同样是 smali 单 dex 替换，`versionName` 当时仍显示 0.12.1，已在 0.14.0 回写源码。
+
 ## 0.12.1 — 2026-12-08 — 修体检「配置快照」恒红
 - **问题**：体检里「配置快照」每台机器都恒定失败（`0/3 个文件是 system_data_file`），用户以为坏了。实测确认这是**代码自相矛盾**：
   - `ProcessSync` 每次写配置都 chcon 成 `shell_data_file`（0.8.8 实测：短信进程 priv_app 域读不了 `system_data_file`）；
