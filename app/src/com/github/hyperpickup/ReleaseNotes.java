@@ -30,9 +30,9 @@ package com.github.hyperpickup;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 606;
+    static final int CURRENT_CODE = 603;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V0.9.6";
+    static final String CURRENT_VERSION = "V0.9.3";
 
     static final String REPO_URL = "https://github.com/785327156/HyperPickup";
 
@@ -48,7 +48,7 @@ final class ReleaseNotes {
      * 4.4.0 只改小组件渲染、外观偏好与本地包裹档案，未动 system_server / 短信 Provider，
      * 故为 false（点掉叉叉后不再重复提醒）。以后发版只改这一个字段，不用动提醒逻辑。
      */
-    static final boolean NEEDS_REBOOT = true;
+    static final boolean NEEDS_REBOOT = false;
 
     /**
      * 每条 = { 关键标题, 说明 }。标题单独放大加粗，说明保持正文。
@@ -72,10 +72,12 @@ final class ReleaseNotes {
      * 「版本轨迹」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
-            { "不再把电话当取件码", "「取件码问题请咨询 400-123-4567」这类客服热线不会再被误存" },
-            { "残缺码不再入列", "「取件码 12.3456」以前会被截成 3456 存进待办，现在直接跳过——不抓比抓错好" },
-            { "门牌号不再误抓", "「3 栋 502 户」「302 房」这类号码已排除" },
-            { "语料扩到 213 条", "覆盖客服电话、分隔符、门牌号、空格写法等易混场景" },
+            { "通知来源可逐项开关", "短信页每个内置 App 都能单独关掉：只影响读它的通知，短信通道不受影响" },
+            { "来源可自行增删", "内置之外的 App 也能加进来（手输或从已安装挑），红叉随时删掉，改完不用重启" },
+            { "开关真生效了", "开关改走模块自己的配置通道，不再依赖写不进的临时目录；关掉后重启也不回弹" },
+            { "界面修复", "弹窗不再透出底层文字；每条 Hook 目标都说明「为什么没生效、下一步做什么」" },
+            { "短信不再卡丢", "写库与通知挪到后台线程，root 慢一点也不会 Binder 超时丢短信" },
+            { "入口整理", "作者主页合并 GitHub + 酷安；源码仓库留在关于；反馈含 QQ 群 1025304834" },
     };
 
     private ReleaseNotes() { }

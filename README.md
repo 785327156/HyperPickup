@@ -281,8 +281,6 @@ CI 只产出 debug 包。改完规则可以跑 `bash tools/run_all_tests.sh`（1
 |---|---|
 | [`docs/ARCHITECTURE-4.0.md`](docs/ARCHITECTURE-4.0.md) | 4.0 架构：进程拓扑、链路、数据模型（接手开发先读这份） |
 | [`docs/14-hooks.md`](docs/14-hooks.md) | Hook 点清单与捕获链路 |
-| [`docs/20-rule-maintenance.md`](docs/20-rule-maintenance.md) | **改提取规则前必读**：单源结构、判定分层、语义排类目、语料规范 |
-| [`docs/19-portability.md`](docs/19-portability.md) | 路径可移植性：不写死任何机器路径，SDK 位置统一从 `TestPaths` 取 |
 | [`docs/WIDGET-HYPEROS-2026-10-30.md`](docs/WIDGET-HYPEROS-2026-10-30.md) | 桌面小组件的坑（资源 ID / dp 缩放 / RemoteViews 白名单） |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | 决策记录：为什么这么选，以及哪些决定被推翻了 |
 | [`docs/HISTORY.md`](docs/HISTORY.md) | 完整演进史 |
