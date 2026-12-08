@@ -1274,10 +1274,12 @@ public class LauncherActivity extends Activity {
             }
         }
 
+        // 副标题直接说明「点它会得到什么」，而不是只报数量。
+        // 之前只有「已手动添加 N 个」，用户不知道点进去能做什么。
         final LinearLayout addBox = UiKit.row(this, P, R.drawable.ic_plus, "添加自定义来源",
                 extras.isEmpty()
-                        ? "填入任意 App 包名，或从已安装应用中选择"
-                        : "已手动添加 " + extras.size() + " 个",
+                        ? "内置清单之外还能加：选一个 App，它的通知也会被读取"
+                        : "已手动添加 " + extras.size() + " 个 · 点击继续添加或查看",
                 UiKit.chevron(this, P));
         toolsCard.addView(addBox);
         // 0.9.9：去掉了「恢复全部内置来源」。
@@ -1289,7 +1291,17 @@ public class LauncherActivity extends Activity {
 
         // 0.9.0：内置来源也能单独开关（用户截图的「不要内置」）。
         // 关掉只影响「要不要读它的通知」，不影响短信通道。
+        // 列表的操作说明：把「开关」「删除」各自的作用讲清楚。
+        // 原来这两列的语义全靠用户猜——开关关了到底是「不读它的通知」还是
+        // 「整个 App 不支持」，删除是不是连短信通道一起关，界面上都没写。
         box.addView(UiKit.groupLabel(this, P, "已支持的 App"));
+        TextView appHint = UiKit.text(this,
+                "右侧开关：打开才会读取这个 App 的通知（关闭不影响短信通道）\n"
+                        + "「删除」：从列表里移除，可在下方「已移除」里恢复",
+                12f, UiKit.INK3);
+        appHint.setLineSpacing(dp(3), 1.1f);
+        appHint.setPadding(dp(6), 0, dp(6), dp(8));
+        box.addView(appHint);
         LinearLayout appCard = UiKit.card(this, P);
         final java.util.List<String> removedBuiltin = NotiSources.removed(this);
 
@@ -1342,10 +1354,14 @@ public class LauncherActivity extends Activity {
             });
             acc.addView(sw);
 
-            // 删除按钮放在开关后面，带文字（不是图标）：
-            // 文字比红叉更容易被发现，也不用猜长按能做什么。
-            TextView delBtn = UiKit.text(this, "删除", 12.5f, UiKit.DANGER);
-            delBtn.setPadding(dp(12), dp(6), dp(4), dp(6));
+            // 删除：真正的按钮（浅红底 + 红字 + 圆角），不是纯文字。
+            // 纯文字看起来像标签，用户点之前不确定能不能点；
+            // 加了胶囊底色之后，「这是一个可点的控件」一目了然。
+            TextView delBtn = UiKit.chipButton(this, P, "删除", "danger");
+            LinearLayout.LayoutParams chLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            chLp.setMargins(dp(8), 0, 0, 0);
+            delBtn.setLayoutParams(chLp);
             delBtn.setOnClickListener(v -> confirmRemoveSource(pkg, isExtra));
             acc.addView(delBtn);
 
@@ -1371,7 +1387,13 @@ public class LauncherActivity extends Activity {
         // 既然所有删除都走同一个入口，恢复也必须有一个统一出口。
         final java.util.List<String> removedList = NotiSources.removed(this);
         if (!removedList.isEmpty()) {
-            box.addView(UiKit.groupLabel(this, P, "已移除（点一下恢复）"));
+            box.addView(UiKit.groupLabel(this, P, "已移除"));
+            TextView rmHint = UiKit.text(this,
+                    "这些来源已从列表删掉，不再读取它们的通知。点右侧「恢复」即可加回。",
+                    12f, UiKit.INK3);
+            rmHint.setLineSpacing(dp(3), 1.1f);
+            rmHint.setPadding(dp(6), 0, dp(6), dp(8));
+            box.addView(rmHint);
             LinearLayout rmCard = UiKit.card(this, P);
             boolean firstRm = true;
             for (final String pkg : removedList) {
@@ -1379,7 +1401,7 @@ public class LauncherActivity extends Activity {
                 firstRm = false;
                 final String rmLabel = AppLabels.displayName(this, pkg);
                 LinearLayout row = UiKit.row(this, P, 0,
-                        rmLabel, pkg, UiKit.value(this, P, "恢复"));
+                        rmLabel, pkg, UiKit.chipButton(this, P, "恢复", "ghost"));
                 row.setOnClickListener(v -> {
                     NotiSources.restore(this, pkg);
                     rebuildUi();
