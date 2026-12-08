@@ -21,13 +21,14 @@ public class ProbeRule {
     public static void main(String[] args) throws Exception {
         String body = args.length > 0 ? args[0]
                 : "【驿小哥】您的快递圆通，已到江南绿城西门北50米顺丰速运驿收发，凭4-3-5120免费取，如有疑问可到店咨询，谢谢。";
-        String repo = TestPaths.repo().toString();
+        String repo = args.length > 1 ? args[1] : "D:\\project\\Xiaomi-HyperOs-pickup-code-grabber";
 
-        Path srcDir = Paths.get(repo, "app", "src", "com", "github", "hyperpickup");
+        Path srcDir = Paths.get(repo, "app", "src", "io", "github", "okaidev", "pickupcode");
         Path tmp = Files.createTempDirectory("probe");
         for (String f : NEED) Files.copy(srcDir.resolve(f), tmp.resolve(f));
 
-        String androidJar = TestPaths.androidJar();
+        String androidJar = System.getenv().getOrDefault("ANDROID_JAR",
+                "D:\\develop\\android-sdk\\platforms\\android-34\\android.jar");
 
         StringBuilder cmd = new StringBuilder("javac -encoding UTF-8 -nowarn -cp ")
                 .append(androidJar).append(" -d ").append(tmp);

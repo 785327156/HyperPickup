@@ -53,20 +53,6 @@ public final class ModernXposedEntry extends XposedModule {
         Log.i("PICKUPDEBUG", "onHotReloaded: 重载完成，重建配置");
         if (runtime == null) runtime = new ModernHookRuntime(this);
         try {
-            // 0.9.4 关键修复：必须把新 runtime 绑回 NotiHook。
-            //
-            // 热重载会 new 一个 ModernHookRuntime（持有新的 XposedInterface），
-            // 而 NotiHook.modernRuntime 是静态字段，还指着**热重载前**那个实例。
-            // RemotePreferences 的 mMap 只在构造时赋值一次、getString 从不刷新，
-            // 旧 api 拿到的就是旧映射 —— 于是 App 明明推了新值，
-            // Hook 侧 readEnabledRemote 恒读到旧值（实测恒为 "0"）。
-            // 不重新绑，热重载等于白做。
-            NotiHook.bindRuntimeAfterReload(runtime);
-            Log.i("PICKUPDEBUG", "onHotReloaded: runtime 已重新绑定");
-        } catch (Throwable t) {
-            Log.w("PICKUPDEBUG", "onHotReloaded 重绑 runtime 失败: " + t);
-        }
-        try {
             // 让 NotiHook 重新读 RemotePreferences（新实例 → 新快照）
             NotiHook.invalidateConfigCache();
         } catch (Throwable t) {
@@ -90,21 +76,6 @@ public final class ModernXposedEntry extends XposedModule {
         int oldCount = olds == null ? -1 : olds.size();
         Log.i("PICKUPDEBUG", "onHotReloaded 框架侧旧 Hook 数=" + oldCount
                 + " 进程=" + param.getProcessName() + " 是系统=" + param.isSystemServer());
-        // 0.9.4 兜底：静态表可能是空的（例如上一次热重载发生在旧版本、当时还是实例字段），
-        // 而框架侧明明握着 4 个旧 Hook。这时直接按框架给的句柄替换，路径最短也最可靠。
-        if (replaced <= 0 && olds != null && !olds.isEmpty()) {
-            int fixed = 0;
-            for (io.github.libxposed.api.XposedInterface.HookHandle h : olds) {
-                try {
-                    h.replaceHook(NotiHook.enqueueHooker(runtime));
-                    fixed++;
-                } catch (Throwable t) {
-                    Log.w("PICKUPDEBUG", "旧 Hook 替换失败: " + t);
-                }
-            }
-            Log.i("PICKUPDEBUG", "onHotReloaded 按框架句柄替换=" + fixed);
-            replaced = fixed;
-        }
         if (replaced == 0 && (oldCount <= 0)) {
             try {
                 Log.i("PICKUPDEBUG", "onHotReloaded: 本进程从未装过 Hook → 补装");
