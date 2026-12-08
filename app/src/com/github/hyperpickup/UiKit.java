@@ -871,35 +871,6 @@ public final class UiKit {
         return b;
     }
 
-    /**
-     * 行内小按钮（0.10.0）。
-     *
-     * <p>为什么需要它：{@link #button} 是 MATCH_PARENT 的整行大按钮，用在列表行里会把
-     * 开关挤走。而原来列表里的「删除」只是普通 TextView，看起来像标签不像按钮，
-     * 用户点之前不确定它能不能点。
-     *
-     * <p>这里给出行内尺寸的胶囊按钮：圆角背景 + 内边距，视觉上明确是「可点的控件」。
-     *
-     * @param kind 语义色：{@code "danger"} 危险操作（红）、{@code "ghost"} 中性（描边）
-     */
-    public static TextView chipButton(Context ctx, Palette p, String s, String kind) {
-        TextView b = text(ctx, s, 12.5f, UiKit.DANGER);
-        b.setGravity(Gravity.CENTER);
-        b.setTypeface(null, Typeface.BOLD);
-        if ("danger".equals(kind)) {
-            // 浅红底 + 红字：既能读清，又不会像实心红那么刺眼
-            b.setTextColor(UiKit.DANGER);
-            b.setBackground(bg(UiKit.DANGER_SOFT, ctx, 999));
-        } else {
-            b.setTextColor(p.accentInk);
-            b.setBackground(bg(0x00000000, ctx, 999, p.accent, 1f));
-        }
-        b.setPadding(dp(ctx, 11), dp(ctx, 5), dp(ctx, 11), dp(ctx, 5));
-        b.setClickable(true);
-        b.setFocusable(true);
-        return b;
-    }
-
     // ================================================================
     //  开关（52×31dp 胶囊，强调色轨道）
     // ================================================================

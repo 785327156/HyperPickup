@@ -1234,141 +1234,126 @@ public class LauncherActivity extends Activity {
         notiCard.addView(notiScopeHintView);
         box.addView(notiCard, UiKit.cardLp(this, 0f));
 
-        // 0.9.7：两个功能按钮提到列表**顶部**，不再夹在 App 列表中间。
-        //
-        // 原来的位置：一个是内置列表之后、一个是自定义列表之后，
-        // 中间被十几行 App 条目隔开，用户想「加一个来源」得先滚过整张表；
-        // 而且夹在列表里看着像「某一个 App 的附属操作」，不像全局动作。
-        // 现在统一放在「已支持的 App」标题上方，列表本身保持连续、只放 App。
-        LinearLayout toolsCard = UiKit.card(this, P);
-
-        // 手动添加的来源：工具行（计数）与下方列表共用同一份，只算一次。
-        //
-        // 0.9.7 修复：自定义来源在历史上有**三条**存储路径，必须取并集，
-        // 否则界面上会「看起来没加过」：
-        //   1. NotiSources 新键 KEY_EXTRA（0.9.3 起的主通道）
-        //   2. ProcessSync 旧键 noti_extra_pkgs（升级前写入的残留）
-        //   3. 快照里的 notiPkgs（system_server 实际在用的白名单，含内置）
-        // 之前只读其中一条，用户后加的（如支付宝）就看不到了——
-        // 数据没问题、Hook 侧也在读，纯粹是设置页读漏了。
-        final java.util.List<String> extras = new java.util.ArrayList<>();
-        final java.util.List<String> builtinList =
-                java.util.Arrays.asList(NotiHook.BUILTIN_PKGS);
-
-        java.util.List<String> sources = new java.util.ArrayList<>();
-        sources.add(NotiSources.getExtraLocal(this));
-        sources.add(ProcessSync.getExtraNotiPkgs(this));
-        // 0.9.7：「自定义 Hook 目标」同时也是通知来源
-        // （notiPkgsOf 会把它们并进白名单，所以 system_server 一直在用），
-        // 但本列表之前没读这一路，于是这类来源只在实际生效、界面看不见。
-        // 支付宝就是这样：加在了 Hook 目标里，通知照读，来源列表却没显示。
-        sources.add(android.text.TextUtils.join(",", HookTargets.custom(this)));
-        sources.add(ProcessSync.notiPkgsOf(this));
-        for (String csv : sources) {
-            if (csv == null) continue;
-            for (String p : csv.split("[\\n,，\\s]+")) {
-                String t = p.trim();
-                if (t.isEmpty()) continue;
-                if (builtinList.contains(t)) continue;   // 内置项单列，不算手动
-                if (!extras.contains(t)) extras.add(t);
-            }
-        }
-
-        // 副标题直接说明「点它会得到什么」，而不是只报数量。
-        // 之前只有「已手动添加 N 个」，用户不知道点进去能做什么。
-        final LinearLayout addBox = UiKit.row(this, P, R.drawable.ic_plus, "添加自定义来源",
-                extras.isEmpty()
-                        ? "内置清单之外还能加：选一个 App，它的通知也会被读取"
-                        : "已手动添加 " + extras.size() + " 个 · 点击继续添加或查看",
-                UiKit.chevron(this, P));
-        toolsCard.addView(addBox);
-        // 0.9.9：去掉了「恢复全部内置来源」。
-        // 它本来是为了兜住「误删了内置项不知怎么找回」，
-        // 现在每条删掉的来源都会出现在下方「已移除」里、点一下就能恢复，
-        // 一个全局重置按钮反而成了多余的大按钮（还可能一键清掉用户的手动配置）。
-        box.addView(toolsCard, UiKit.cardLp(this, 0f));
-        addBox.setOnClickListener(v -> showCustomSourceDialog());
-
         // 0.9.0：内置来源也能单独开关（用户截图的「不要内置」）。
         // 关掉只影响「要不要读它的通知」，不影响短信通道。
-        // 列表的操作说明：把「开关」「删除」各自的作用讲清楚。
-        // 原来这两列的语义全靠用户猜——开关关了到底是「不读它的通知」还是
-        // 「整个 App 不支持」，删除是不是连短信通道一起关，界面上都没写。
         box.addView(UiKit.groupLabel(this, P, "已支持的 App"));
-        TextView appHint = UiKit.text(this,
-                "右侧开关：打开才会读取这个 App 的通知（关闭不影响短信通道）\n"
-                        + "「删除」：从列表里移除，可在下方「已移除」里恢复",
-                12f, UiKit.INK3);
-        appHint.setLineSpacing(dp(3), 1.1f);
-        appHint.setPadding(dp(6), 0, dp(6), dp(8));
-        box.addView(appHint);
         LinearLayout appCard = UiKit.card(this, P);
         final java.util.List<String> removedBuiltin = NotiSources.removed(this);
+        int shownBuiltin = 0;
+        for (int i = 0; i < AppIcons.PKGS.length; i++) {
+            final String pkg = AppIcons.PKGS[i];
+            if (removedBuiltin.contains(pkg)) continue;   // 已移除的不再显示
+            if (shownBuiltin++ > 0) appCard.addView(UiKit.divider(this, P));
+            ImageView iv = new ImageView(this);
+            iv.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(38)));
+            AppIcons.bind(iv, this, pkg);
+            final UiKit.Switch sw = new UiKit.Switch(this, P, NotiSources.isEnabled(this, pkg));
+            sw.setOnToggle(on -> {
+                NotiSources.setEnabled(this, pkg, on);
+                if (!NotiSources.lastWriteOk) {
+                    // 0.9.3 定稿：开关现在走 Provider 通道（不依赖 /data/local/tmp），
+                    // 失败只可能是模块自身进程没起来或 Provider 被禁用。
+                    // 原来引导「补目录权限」已经过时——补了也不解决问题，会把人带偏。
+                    UiKit.dialog(this, P, R.drawable.ic_alert, "开关没传出去",
+                            "模块自己的配置通道没响应，system_server 拿不到这个开关。\n\n"
+                                    + "先到「体检与诊断」看模块进程是否正常，再试一次。", null,
+                            UiKit.primary("重试一次", () -> {
+                                NotiSources.setEnabled(this, pkg, on);
+                                rebuildUi();
+                                Toast.makeText(this,
+                                        NotiSources.lastWriteOk ? "已生效" : "仍失败，请到「体检与诊断」检查",
+                                        Toast.LENGTH_LONG).show();
+                            }),
+                            UiKit.ghost("稍后", null));
+                    return;
+                }
+                Toast.makeText(this, on
+                        ? "已开启 " + AppIcons.nameOf(pkg) + " 的通知提取"
+                        : "已关闭 " + AppIcons.nameOf(pkg) + " 的通知提取（短信通道不受影响）",
+                        Toast.LENGTH_SHORT).show();
+            });
+            // 0.9.1：长按整行 = 从列表里删掉（可恢复），短按开关 = 临时关闭
+            LinearLayout row = UiKit.row(this, P, 0, AppIcons.nameOf(pkg), pkg, sw);
+            row.setOnLongClickListener(v -> {
+                UiKit.dialog(this, P, R.drawable.ic_alert, "移除 " + AppIcons.nameOf(pkg),
+                        "移除后它不再出现在这个列表里，也不会读取它的通知。\n"
+                                + "可以随时在下方「已移除」里恢复。", null,
+                        UiKit.primary("移除", () -> {
+                            NotiSources.remove(this, pkg);
+                            rebuildUi();
+                            Toast.makeText(this, "已移除 " + AppIcons.nameOf(pkg), Toast.LENGTH_SHORT).show();
+                        }),
+                        UiKit.ghost("只关闭", () -> {
+                            NotiSources.setEnabled(this, pkg, false);
+                            rebuildUi();
+                        }),
+                        UiKit.ghost("取消", null));
+                return true;
+            });
+            LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(dp(38), dp(38));
+            ivLp.setMargins(0, 0, dp(13), 0);
+            iv.setLayoutParams(ivLp);
+            row.addView(iv, 0);
+            appCard.addView(row);
+        }
+        // 0.9.1：已移除的内置来源（可恢复）
+        if (!removedBuiltin.isEmpty()) {
+            box.addView(UiKit.groupLabel(this, P, "已移除（点一下恢复）"));
+            LinearLayout rmCard = UiKit.card(this, P);
+            boolean first = true;
+            for (final String pkg : removedBuiltin) {
+                if (!first) rmCard.addView(UiKit.divider(this, P));
+                first = false;
+                LinearLayout row = UiKit.row(this, P, 0,
+                        AppIcons.nameOf(pkg), pkg, UiKit.value(this, P, "恢复"));
+                row.setOnClickListener(v -> {
+                    NotiSources.restore(this, pkg);
+                    rebuildUi();
+                    Toast.makeText(this, "已恢复 " + AppIcons.nameOf(pkg), Toast.LENGTH_SHORT).show();
+                });
+                rmCard.addView(row);
+            }
+            box.addView(rmCard, UiKit.cardLp(this, 0f));
+        }
 
-        // 0.9.7：内置与手动添加的来源**合并成一个按名称排序的列表**。
-        //
-        // 原来分成两段：内置在前、手动在后，各带自己的分隔线与徽标。
-        // 后果是同一个 App 出现在两个位置、新增的排在最后面，
-        // 用户找起来要上下翻。现在统一按显示名排序，
-        // 「内置 / 手动添加」只用右侧徽标区分，不再影响位置。
-        // 汇总：内置（去掉已移除的）+ 手动添加（去重，避免同一包名出现两次）
-        final java.util.List<String> allPkgs = new java.util.ArrayList<>();
-        for (String pkg : AppIcons.PKGS) {
-            if (removedBuiltin.contains(pkg)) continue;
-            if (!allPkgs.contains(pkg)) allPkgs.add(pkg);
+        // 一键恢复全部
+        appCard.addView(UiKit.divider(this, P));
+        appCard.addView(toolRow(R.drawable.ic_refresh, "恢复全部内置来源",
+                "把所有 App 的通知提取重新打开，并清空已移除列表", v -> {
+                    NotiSources.resetAll(this);
+                    rebuildUi();
+                    Toast.makeText(this, "已恢复：所有内置来源都开启", Toast.LENGTH_SHORT).show();
+                }));
+
+        // v4.7：手动添加的来源排在内置之后，右侧放红色叉叉（可点移除）。
+        // 内置项显示「内置」徽标、不可移除；手动项显示「手动添加」+ 红叉，
+        // 让「哪些能删、哪些不能删」一眼可辨。
+        final java.util.List<String> extras = new java.util.ArrayList<>();
+        for (String p : ProcessSync.getExtraNotiPkgs(this).split("[\\n,，\\s]+")) {
+            String t = p.trim();
+            if (!t.isEmpty()) extras.add(t);
         }
         for (String pkg : extras) {
-            if (!allPkgs.contains(pkg)) allPkgs.add(pkg);
-        }
+            appCard.addView(UiKit.divider(this, P));
+            String label = NotiHook.PKG_LABELS.containsKey(pkg)
+                    ? NotiHook.PKG_LABELS.get(pkg) : pkg;
 
-        // 按显示名排序。用 Collator 而不是 String.compareTo：
-        // 后者按 UTF-16 码点比，中文顺序会显得随机（「阿」排在「张」后面）。
-        final java.text.Collator coll = java.text.Collator.getInstance(java.util.Locale.CHINA);
-        java.util.Collections.sort(allPkgs, (a, b) ->
-                coll.compare(AppLabels.displayName(this, a), AppLabels.displayName(this, b)));
-
-        int shown = 0;
-        for (final String pkg : allPkgs) {
-            final boolean isExtra = extras.contains(pkg);
-            if (shown++ > 0) appCard.addView(UiKit.divider(this, P));
-
-            String label = AppLabels.displayName(this, pkg);
-
-            // 右侧配件：开关 + 「删除」文字按钮。
-            //
-            // 0.9.9：删除入口统一到这里。
-            // 之前是「自定义项点红叉 / 内置项长按整行」两套手势，都不可发现——
-            // 红叉太小、长按没有任何视觉提示，用户根本不知道能删。
-            // 现在两种来源都是同一个带文字的按钮，位置固定在开关后面。
+            // 右侧配件：先「手动添加」徽标，再红色叉叉
             LinearLayout acc = new LinearLayout(this);
             acc.setOrientation(LinearLayout.HORIZONTAL);
             acc.setGravity(Gravity.CENTER_VERTICAL);
+            acc.addView(UiKit.badgeMute(this, P, "手动添加"));
+            ImageView del = UiKit.icon(this, R.drawable.ic_x, 18, UiKit.DANGER);
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(18), dp(18));
+            dlp.setMargins(dp(10), 0, dp(4), 0);
+            del.setLayoutParams(dlp);
+            acc.addView(del);
 
-            final UiKit.Switch sw = new UiKit.Switch(this, P, NotiSources.isEnabled(this, pkg));
-            sw.setOnToggle(on -> {
-                NotiSources.setEnabled(LauncherActivity.this, pkg, on);
-                Toast.makeText(LauncherActivity.this, on
-                        ? "已开启 " + AppLabels.displayName(LauncherActivity.this, pkg) + " 的通知提取"
-                        : "已关闭 " + AppLabels.displayName(LauncherActivity.this, pkg) + " 的通知提取（短信通道不受影响）",
-                        Toast.LENGTH_SHORT).show();
-            });
-            acc.addView(sw);
-
-            // 删除：真正的按钮（浅红底 + 红字 + 圆角），不是纯文字。
-            // 纯文字看起来像标签，用户点之前不确定能不能点；
-            // 加了胶囊底色之后，「这是一个可点的控件」一目了然。
-            TextView delBtn = UiKit.chipButton(this, P, "删除", "danger");
-            LinearLayout.LayoutParams chLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            chLp.setMargins(dp(8), 0, 0, 0);
-            delBtn.setLayoutParams(chLp);
-            delBtn.setOnClickListener(v -> confirmRemoveSource(pkg, isExtra));
-            acc.addView(delBtn);
-
-            // 整行不再有点击/长按行为：点击行什么都删不掉，
-            // 删除只认那个写着「删除」的按钮，避免误触。
             LinearLayout row = UiKit.row(this, P, 0, label, pkg, acc);
 
+            // v4.8：手动添加项也要显示应用图标，与上面内置项保持一致的排版。
+            // 直接复用 AppIcons.bind —— 它会先查内置资源、再查系统图标，
+            // 最后兜底到通用图标，不需要在这里重写一套取图逻辑。
             ImageView iv = new ImageView(this);
             AppIcons.bind(iv, this, pkg);
             LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(dp(38), dp(38));
@@ -1376,50 +1361,26 @@ public class LauncherActivity extends Activity {
             iv.setLayoutParams(ivLp);
             row.addView(iv, 0);
 
+            // 整行可点 + 红叉单独可点，都走移除确认
+            row.setOnClickListener(v -> confirmRemoveExtra(pkg));
+            del.setOnClickListener(v -> confirmRemoveExtra(pkg));
             appCard.addView(row);
         }
+
+        appCard.addView(UiKit.divider(this, P));
+        LinearLayout addBox = UiKit.row(this, P, R.drawable.ic_plus, "添加自定义来源",
+                extras.isEmpty()
+                        ? "填入任意 App 包名，或从已安装应用中选择"
+                        : "已手动添加 " + extras.size() + " 个",
+                UiKit.chevron(this, P));
+        appCard.addView(addBox);
         box.addView(appCard);
 
-        // 0.9.9：恢复「已移除（点一下恢复）」区域。
-        //
-        // 它在中途合并列表时被一起替换掉了——这是个严重遗漏：
-        // 删掉的来源没有任何地方能找回来，用户只能卸载重装。
-        // 既然所有删除都走同一个入口，恢复也必须有一个统一出口。
-        final java.util.List<String> removedList = NotiSources.removed(this);
-        if (!removedList.isEmpty()) {
-            box.addView(UiKit.groupLabel(this, P, "已移除"));
-            TextView rmHint = UiKit.text(this,
-                    "这些来源已从列表删掉，不再读取它们的通知。点右侧「恢复」即可加回。",
-                    12f, UiKit.INK3);
-            rmHint.setLineSpacing(dp(3), 1.1f);
-            rmHint.setPadding(dp(6), 0, dp(6), dp(8));
-            box.addView(rmHint);
-            LinearLayout rmCard = UiKit.card(this, P);
-            boolean firstRm = true;
-            for (final String pkg : removedList) {
-                if (!firstRm) rmCard.addView(UiKit.divider(this, P));
-                firstRm = false;
-                final String rmLabel = AppLabels.displayName(this, pkg);
-                LinearLayout row = UiKit.row(this, P, 0,
-                        rmLabel, pkg, UiKit.chipButton(this, P, "恢复", "ghost"));
-                row.setOnClickListener(v -> {
-                    NotiSources.restore(this, pkg);
-                    rebuildUi();
-                    Toast.makeText(this, "已恢复 " + rmLabel, Toast.LENGTH_SHORT).show();
-                });
-                // 与列表里一样补图标，避免同一批数据两种排版
-                ImageView riv = new ImageView(this);
-                AppIcons.bind(riv, this, pkg);
-                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(38), dp(38));
-                rlp.setMargins(0, 0, dp(13), 0);
-                riv.setLayoutParams(rlp);
-                row.addView(riv, 0);
-                rmCard.addView(row);
-            }
-            box.addView(rmCard, UiKit.cardLp(this, 0f));
-        }
-
-        // v4.5：自定义来源改用弹窗承载（设置监听在顶部工具行处完成）。
+        // v4.5：自定义来源改用弹窗承载。
+        // 原先是「就地展开」——extraBox 挂在 box 里、addBox 在 appCard 里，
+        // 两者不同父容器，展开后位置在卡片下方，用户滚到的地方看不到，
+        // 表现为「点了没反应、根本点不开」。弹窗不受滚动与父容器影响，最可靠。
+        addBox.setOnClickListener(v -> showCustomSourceDialog());
 
         // v4.0 收口：把「需要重启」的两处说法合成一条提示（见上方注释）。
         TextView scopeNote = UiKit.text(this,
@@ -1437,61 +1398,25 @@ public class LauncherActivity extends Activity {
     /**
      * v4.6：从列表里直接移除某个手动添加的来源（二次确认）。
      */
-    /**
-     * 统一的「删除来源」入口（0.9.9）。
-     *
-     * <p>以前删除有三条互不相同的路：
-     * <ul>
-     *   <li>自定义来源：点行 / 点红叉 → confirmRemoveExtra（只删旧键）</li>
-     *   <li>内置来源：长按行 → 弹窗（删到「已移除」列表）</li>
-     *   <li>恢复全部内置来源：顶部工具行</li>
-     * </ul>
-     * 三条路的数据落点、可恢复性、二次确认文案都不一样，用户很难预期，
-     * 代码里也要维护三套。现在统一成：每行开关后面一个「删除」按钮，
-     * 内置和自定义走同一个确认弹窗，内部再按类型分派到正确的存储。
-     *
-     * <p>可恢复性刻意保持一致：两者都能在「已移除」里点一下恢复。
-     */
-    private void confirmRemoveSource(final String pkg, final boolean isExtra) {
-        final String label = AppLabels.displayName(this, pkg);
-        UiKit.dialog(this, P, R.drawable.ic_ban, "删除「" + label + "」？",
-                "删除后不再读取它的通知，短信通道不受影响。\n"
-                        + "可以在下方「已移除」里点一下恢复。",
+    private void confirmRemoveExtra(final String pkg) {
+        UiKit.dialog(this, P, R.drawable.ic_ban, "移除这个来源？",
+                pkg + "\n\n移除后它的通知不再被读取，约 30 秒生效。",
                 null,
-                UiKit.primary("删除", () -> {
-                    if (isExtra) {
-                        // 自定义来源：从「手动添加」列表里摘掉
-                        java.util.List<String> keep = new java.util.ArrayList<>();
-                        for (String p : ProcessSync.getExtraNotiPkgs(this).split("[\\n,，\\s]+")) {
-                            String t = p.trim();
-                            if (!t.isEmpty() && !t.equals(pkg)) keep.add(t);
-                        }
-                        StringBuilder sb = new StringBuilder();
-                        for (String p : keep) {
-                            if (sb.length() > 0) sb.append(',');
-                            sb.append(p);
-                        }
-                        ProcessSync.setExtraNotiPkgs(this, sb.toString());
-                        // 新键也一并清，否则 NotiSources 那边还留着
-                        try {
-                            java.util.List<String> keep2 = new java.util.ArrayList<>();
-                            for (String p : NotiSources.getExtraLocal(this).split("[\\n,，\\s]+")) {
-                                String t = p.trim();
-                                if (!t.isEmpty() && !t.equals(pkg)) keep2.add(t);
-                            }
-                            StringBuilder sb2 = new StringBuilder();
-                            for (String p : keep2) {
-                                if (sb2.length() > 0) sb2.append(',');
-                                sb2.append(p);
-                            }
-                            NotiSources.setExtraLocal(this, sb2.toString());
-                        } catch (Throwable ignored) { }
-                    } else {
-                        // 内置来源：进「已移除」，可恢复
-                        NotiSources.remove(this, pkg);
+                UiKit.primary("移除", () -> {
+                    java.util.List<String> keep = new java.util.ArrayList<>();
+                    for (String p : ProcessSync.getExtraNotiPkgs(this).split("[\\n,，\\s]+")) {
+                        String t = p.trim();
+                        if (!t.isEmpty() && !t.equals(pkg)) keep.add(t);
                     }
+                    StringBuilder sb = new StringBuilder();
+                    for (String p : keep) {
+                        if (sb.length() > 0) sb.append(',');
+                        sb.append(p);
+                    }
+                    ProcessSync.setExtraNotiPkgs(this, sb.toString());
+                    Toast.makeText(this, "已移除 " + pkg + "（约 30 秒生效）",
+                            Toast.LENGTH_SHORT).show();
                     rebuildUi();
-                    Toast.makeText(this, "已删除 " + label, Toast.LENGTH_SHORT).show();
                 }),
                 UiKit.ghost("取消", null)).show();
     }
@@ -3331,14 +3256,6 @@ public class LauncherActivity extends Activity {
 
     private void toggleNotiHookFlag(boolean on) {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("noti_hook", on).apply();
-        // 0.9.4：主通道先走 RemotePreferences（Binder），文件只作为兼容兜底。
-        // 原因：文件标签是 shell_data_file，system_server 读它被 SELinux 拒绝
-        // （avc: denied { open } ... tclass=file），只写文件等于开关对 Hook 完全不可见，
-        // 实测表现为每条通知都停在「GD 总开关关」。
-        if (NotiSources.pushEnabledRemote(on)) {
-            android.util.Log.i("PICKUPDEBUG", "noti_enabled pushed via remote prefs: " + on);
-            try { ModuleReloader.reloadSystem(); } catch (Throwable ignored) { }
-        }
         new Thread(() -> {
             String flag = Repair.TARGET_DIR + "/enable_noti_hook";
             try {
