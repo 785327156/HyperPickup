@@ -187,22 +187,6 @@ public class NotiHook {
     }
 
     /**
-     * 0.9.4 诊断：不经 {@link ModernHookRuntime}，直接写系统日志。
-     *
-     * <p>为什么必须要有这一层：{@code ModernHookRuntime.log()} 内部是
-     * {@code try { api.log(...) } catch (Throwable ignored) {}}。热重载后
-     * {@code runtime.api()} 可能指向已失效的旧对象，所有日志就<b>整体静默</b>——
-     * 表现为「hook 明明进去了，日志里却一条诊断都没有」，上一轮 6 个 GD 探针
-     * 全部失灵就是这个原因。诊断代码不能依赖被诊断的东西。
-     *
-     * @deprecated 0.9.4 起统一用 {@link HookLog}（同样的裸写实现，多了分级与开关）。
-     */
-    @Deprecated
-    private static void rawLog(String message) {
-        HookLog.info(message);
-    }
-
-    /**
      * 0.9.3：热重载后清掉本轮配置缓存，强制下一轮重新读。
      *
      * <p>为什么需要：{@code RemotePreferences} 的 {@code mMap} 只在构造时赋值一次，
@@ -241,9 +225,9 @@ public class NotiHook {
             if (args == null || args.length == 0 || !(args[0] instanceof String)) {
                 return;
             }
-            // 诊断：rawLog 用裸 Log.println 直写，因为 logModern → rt.log() 是
-            // try/catch(Throwable ignored)，热重载后 api 失效时会把诊断整体静默。
-            // 0.9.4 已修复重绑问题，这里只保留门槛级别的必要诊断，不再逐条打。
+            // 门槛顺序：白名单 → 来源开关 → 总开关 → system 项开关。
+            // 这里只保留「被拦下」时的诊断（走 logModern），不做逐条流水日志：
+            // 热重载后 api 可能短暂失效，逐条打会把日志刷满又读不到有效信息。
             refreshConfig();
             String pkg = (String) args[0];
             if (pkg == null || !isWhitelisted(pkg)) {
