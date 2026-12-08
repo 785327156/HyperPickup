@@ -3256,14 +3256,6 @@ public class LauncherActivity extends Activity {
 
     private void toggleNotiHookFlag(boolean on) {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("noti_hook", on).apply();
-        // 0.9.4：主通道先走 RemotePreferences（Binder），文件只作为兼容兜底。
-        // 原因：文件标签是 shell_data_file，system_server 读它被 SELinux 拒绝
-        // （avc: denied { open } ... tclass=file），只写文件等于开关对 Hook 完全不可见，
-        // 实测表现为每条通知都停在「GD 总开关关」。
-        if (NotiSources.pushEnabledRemote(on)) {
-            android.util.Log.i("PICKUPDEBUG", "noti_enabled pushed via remote prefs: " + on);
-            try { ModuleReloader.reloadSystem(); } catch (Throwable ignored) { }
-        }
         new Thread(() -> {
             String flag = Repair.TARGET_DIR + "/enable_noti_hook";
             try {

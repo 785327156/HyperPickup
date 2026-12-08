@@ -663,17 +663,7 @@ public class PickupExtractor {
             }
         }
         // 3) 后接量词/单位/时间（6折/132号/284号格口/3天/0.50元）
-        //
-        // 0.9.4 修复：原来直接 body.substring(end, end+4) 做 startsWith，
-        // 原文只要写成「284 号格口」「500 元」（数字与量词之间有空格）就整条失效——
-        // 实测「请到 3 号柜 284 号格口取件」误取 284、「取件码服务费 500 元」误取 500。
-        // 现在先跳过空白再匹配，与第 3.5 步短语匹配的处理保持一致。
-        int tailStart = end;
-        while (tailStart < body.length()
-                && (body.charAt(tailStart) == ' ' || body.charAt(tailStart) == '\u3000')) {
-            tailStart++;
-        }
-        String tail = body.substring(tailStart, Math.min(body.length(), tailStart + 4));
+        String tail = body.substring(end, Math.min(body.length(), end + 4));
         if (r != null && r.excludeTailWords != null) {
             for (String w : r.excludeTailWords) {
                 if (!w.isEmpty() && tail.startsWith(w)) return true;
