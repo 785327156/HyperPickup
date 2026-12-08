@@ -27,6 +27,9 @@ DEFAULT_SYMBOLS=(
     "readFlagAnywhere"    # 0.9.4 总开关读取入口
     "bindRuntimeAfterReload"  # 0.9.4 热重载重绑
     "replaceAllHooks"     # 0.9.4 Hook 替换
+    "HookState"           # 0.9.4 状态单一所有者
+    "hookHandles"         # 0.9.4 句柄表访问器
+    "replaceOffSources"   # 0.9.4 来源快照整体替换
 )
 
 SYMBOLS=("${DEFAULT_SYMBOLS[@]}")

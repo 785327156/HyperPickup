@@ -439,11 +439,14 @@ public final class NotiSources {
 
     // ==================== Hook 进程侧（从快照灌入） ====================
 
-    private static volatile List<String> hookOff = new ArrayList<>();
+    /** 0.9.4：关闭来源快照归 HookState 所有（唯一的跨热重载状态所有者）。 */
+    private static List<String> hookOff() {
+        return new ArrayList<>(HookState.get().offSources);
+    }
 
     /** 0.9.3 定稿：Hook 进程侧当前「被关掉的内置来源」CSV（用于变化检测）。 */
     static String hookOffCsv() {
-        return join(hookOff);
+        return join(hookOff());
     }
 
     /**
@@ -512,12 +515,10 @@ public final class NotiSources {
                 if (!t.isEmpty() && !cur.contains(t)) cur.add(t);
             }
         }
-        hookOff = cur;
+        HookState.get().replaceOffSources(new java.util.LinkedHashSet<>(cur));
     }
 
     /** Hook 进程侧：追加来源（来自快照 notiPkgs 里不在内置清单的部分）。 */
-    private static volatile List<String> hookExtra = new ArrayList<>();
-
     static void applyExtraFromSnapshot(String notiPkgs) {
         List<String> cur = new ArrayList<>();
         if (notiPkgs != null && !notiPkgs.trim().isEmpty()) {
@@ -529,21 +530,21 @@ public final class NotiSources {
                 if (!builtin && !cur.contains(t)) cur.add(t);
             }
         }
-        hookExtra = cur;
+        HookState.get().replaceExtraSources(new java.util.LinkedHashSet<>(cur));
     }
 
     static List<String> hookExtra() {
-        return new ArrayList<>(hookExtra);
+        return new ArrayList<>(HookState.get().extraSources);
     }
 
     /** 0.9.3 定稿：Hook 进程侧当前手动来源 CSV（用于变化检测）。 */
     static String hookExtraCsv() {
-        return join(hookExtra);
+        return join(hookExtra());
     }
 
     /** system_server 侧：这个包名是否被用户关掉了。 */
     public static boolean isEnabledInHook(String pkg) {
-        return pkg != null && !hookOff.contains(pkg);
+        return pkg != null && !HookState.get().offSources.contains(pkg);
     }
 
     /** App 侧：给快照用的 CSV。 */
