@@ -397,9 +397,36 @@ public class Diagnostics {
      * 读不到日志时返回 null —— 调用方必须把 null 当作「未知」而不是「没注入」，
      * 否则又会退回到 0.8.5 修掉的那个误报。
      */
+    /**
+     * 0.12.2：本模块在 LSPosed 日志里的注入证据（精确 grep，不受行数/轮转影响）。
+     *
+     * <p>原来的 injectedPackages() 只读「最新一个 modules_*.log 的末尾 400 行」，
+     * 本机实测只能覆盖 system 一个进程，其余目标全被误判成未注入。
+     * 这里改为 glob 全部日志 + 逐个目标精确匹配。
+     */
+    private static String injectedEvidence() {
+        String[] pkgs = {
+                "com.android.phone", "com.android.mms",
+                "com.android.providers.telephony", "com.miui.personalassistant",
+                "com.miui.home", "system"
+        };
+        StringBuilder cmd = new StringBuilder("grep -ah -o -F");
+        for (String p : pkgs) {
+            cmd.append(" -e '(").append(p).append(")[com.github.hyperpickup,'");
+            cmd.append(" -e 'package ready pkg=").append(p).append("'");
+        }
+        cmd.append(" /data/adb/lspd/log/modules*.log")
+           .append(" /data/adb/lsposed/logs/modules*.log")
+           .append(" /data/adb/lsposed/modules*.log 2>/dev/null | sort -u; echo ")
+           .append(PROBE_MARK);
+        String[] r = suExecPublic(cmd.toString(), 25);
+        if (!hasMark(r)) return "";
+        return stdoutOf(r);
+    }
+
     public static java.util.List<String> injectedPackages() {
         try {
-            String log = readModulesLog();
+            String log = injectedEvidence();
             if (log == null || log.isEmpty()) log = launchLog();
             if (log == null || log.isEmpty()) return null;
             java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();

@@ -122,6 +122,12 @@
             android:exported="false"
             android:theme="@style/AppTheme.NoActionBar" />
 
+        <!-- 0.14.0 配置清单页：每项权限 ✅/✗，点进去直接修 -->
+        <activity
+            android:name=".SetupChecklistActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme.NoActionBar" />
+
         <!--
           v4.2.1：长按图标「添加小部件」的中转页（全透明、无动画）。
           快捷方式只能指向**已导出**的 Activity；这里指它而不是主界面，

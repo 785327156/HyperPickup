@@ -60,8 +60,7 @@ final class LsposedEntry {
             Intent i = ctx.getPackageManager().getLaunchIntentForPackage(pkg);
             if (i == null) return false;
             // 带一个自解释的 extra：部分分支会把它显示在标题里，便于确认点对了模块
-            i.putExtra("module_package_name", RuntimePaths.PKG);
-            i.putExtra("module_pkg_name", RuntimePaths.PKG);
+            // 0.13.1：LSPosed 2.2.2 全包不读 Intent，这两个 extra 是死代码。
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(i);
             Log.i(TAG, "lsposed manager opened: " + pkg);

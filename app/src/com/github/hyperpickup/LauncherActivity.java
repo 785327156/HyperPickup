@@ -876,16 +876,52 @@ public class LauncherActivity extends Activity {
      *   <li>没装管理器时给出准确的手动路径。</li>
      * </ol>
      */
+    /**
+     * 0.13.1：「启用模块与配置作用域」按真实状态分流，绝大多数情况不需要进 LSPosed。
+     *
+     * <h3>为什么不能直接打开模块页</h3>
+     * 反编译 LSPosed 2.2.2 确认：全包 0 处 {@code getIntent()}/{@code getStringExtra()}，
+     * 只有 1 个 Activity（纯 Compose），Manifest 无任何 deep link。
+     * 所以 {@code putExtra("module_package_name")} 是死代码，只会打开首页。
+     *
+     * <h3>为什么用日志判据</h3>
+     * 另外两种判据实测都不可用：
+     * <ul>
+     *   <li>{@code ScopeRequester.isConnected()} —— 依赖 sService，而 sService 只有
+     *       本 App 自己在作用域里才绑定；实测 scope 表里没有本 App，恒 false；</li>
+     *   <li>{@code Repair.lsposedStatus()} —— 依赖 {@code files/rt/sqlite3}，
+     *       本机该路径不存在（ROM 数据目录重定向），读库失败。</li>
+     * </ul>
+     * 所以改为 root grep LSPosed 的 modules 日志，看有没有本模块注入记录。
+     */
     private void openLsposedManager() {
-        if (LsposedEntry.openModule(this)) {
+        String cmd = "grep -arq --include=modules_*.log com.github.hyperpickup "
+                + "/data/adb/lspd/log /data/adb/lsposed/logs /data/adb/lsposed 2>/dev/null "
+                + "&& echo HP_INJECTED";
+        String[] r = Diagnostics.suExecPublic(cmd, 20);
+        boolean injected = false;
+        if (r != null && r.length > 0 && r[0] != null
+                && r[0].contains("HP_INJECTED")) {
+            injected = true;
+        }
+
+        if (injected) {
             Toast.makeText(this,
-                    "已打开 LSPosed。若没直接停在 HyperPickup：点底部「模块」→ 点 HyperPickup",
+                    "模块已启用且已注入，无需进 LSPosed。\n"
+                            + "若某个功能仍不生效，请点下方「Hook 目标」逐项核对。",
                     Toast.LENGTH_LONG).show();
             return;
         }
-        Toast.makeText(this,
-                "没找到 LSPosed 管理器入口。\n" + LsposedEntry.manualHint(),
-                Toast.LENGTH_LONG).show();
+
+        if (LsposedEntry.openModule(this)) {
+            Toast.makeText(this,
+                    "请在 LSPosed 里点「模块」→ HyperPickup → 打开「启用模块」，"
+                            + "勾选作用域后重启手机。",
+                    Toast.LENGTH_LONG).show();
+        } else {
+            Toast.makeText(this, "没找到 LSPosed 管理器入口。\n"
+                    + LsposedEntry.manualHint(), Toast.LENGTH_LONG).show();
+        }
     }
 
     /** 首页只构建包裹记录卡；其余配置统一从「设置」进入。 */
@@ -2387,8 +2423,9 @@ public class LauncherActivity extends Activity {
         // 0.4.0：首页只放包裹记录，其余功能入口统一收到「设置 → 工具」。
         box.addView(UiKit.groupLabel(this, P, "工具"));
         LinearLayout toolCard = UiKit.card(this, P);
-        toolCard.addView(toolRow(R.drawable.ic_rocket, "开始配置",
-                "权限可直接跳转到 LSPosed、Root 管理器或系统设置", v -> showSetupGuide()));
+        // 0.14.0：从一次性弹窗改成独立清单页——可以反复打开、逐项对照 ✅/✗。
+        toolCard.addView(toolRow(R.drawable.ic_rocket, "配置清单",
+                "每项权限标 ✓/✗，点进去直接配置", v -> openSetupChecklist()));
         toolCard.addView(UiKit.divider(this, P));
         TextView ruleToolBadge = UiKit.badgeAccent(this, P, "已是最新");
         ruleBadgeView = ruleToolBadge;
@@ -4179,6 +4216,16 @@ public class LauncherActivity extends Activity {
     }
 
     /** 设置内的配置入口；权限行负责跳转对应管理器或系统设置。 */
+    /** 0.14.0：打开配置清单页（替代原来的一次性「开始配置」弹窗）。 */
+    private void openSetupChecklist() {
+        try {
+            startActivity(new Intent(this, SetupChecklistActivity.class));
+        } catch (Throwable t) {
+            Toast.makeText(this, "打开配置清单失败：" + t.getMessage(),
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void showSetupGuide() {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(false);
@@ -4212,8 +4259,9 @@ public class LauncherActivity extends Activity {
                 "打开链路测试验证短信 → 识别 → 写入",
                 this::precheckThenOpenChainTest);
         scroll.addView(content);
+        // 0.12.3：内容区高度从 24% 提到 88%，原来只显示前 4 项。
         UiKit.dialog(this, P, R.drawable.ic_rocket, "开始配置",
-                null, scroll, 24,
+                null, scroll, 88,
                 UiKit.primary("完成", null),
                 UiKit.ghost("检查状态", this::runTroubleshoot)).show();
     }
