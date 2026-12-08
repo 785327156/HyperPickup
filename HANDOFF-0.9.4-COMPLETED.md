@@ -157,6 +157,39 @@ sh /data/local/tmp/hp_test/e2e_noti.sh --expect skip          # 期望被拦截�
 
 ### 待做：离线提取回归
 
-规则引擎已有离线验证基础（`PickupExtractor.initForSystemProcess` + 反射调用），
-应固化成单元测试：5 条真实文案 + 20 条干扰文案（URL / 手机号 / 单号 / 量词 / 时间）。
-目标是**提取逻辑永远不需要上真机验证**。
+**✅ 已完成（2026-12-08）**，且抓到一个没人知道的真缺陷。
+
+新增 `test/ExtractRegressionTest.java`（22 项）+ `tools/run_tests_linux.sh`。
+
+**真缺陷**：`isExcludedToken` 取尾词用 `body.substring(end, end+4)` 直接 `startsWith`，
+原文写成「284 号格口」「500 元」（数字与量词间有空格）时整条排除**静默失效**：
+
+| 输入 | 修复前 | 修复后 |
+|---|---|---|
+| 请到 3 号柜 284 号格口取件 | `[284]` | `[]` |
+| 取件码服务费 500 元，请在线支付 | `[500]` | `[]` |
+
+关键规律：**有真码存在时排除逻辑正常工作**（因为特征词锚点让 `r` 与窗口都到位），
+只有「纯噪声、无锚点」时 TierD 会把噪声当结果。所以老用例一直没测出来。
+
+修复：匹配前跳过空格/全角空格，与第 3.5 步短语匹配保持一致。
+
+### 顺带修复的既有测试漂移（均非本轮引入）
+
+| 问题 | 成因 |
+|---|---|
+| `CallerPolicyTest` 断言 oplus/coloros 被信任 | 0.8.1 移除小米以外适配时测试没跟着改，一直红着 |
+| `FullReg`/`ChannelParity` 运行时重编源码 | `NEED` 清单缺依赖（ProcessSync/RuntimePaths/GeneratedRules）就崩 |
+| 多个测试写死 `D:\project\...` | 只在该 Windows 机器上能跑 |
+
+改法：路径改 `-Dhp.repo` / `HP_REPO` 可配置；运行时重编改成**直接用已编译的 app classes**
+（就是装机同一份字节码，比重新编译更能代表真实行为）。
+
+### 离线测试现状（6 组全绿）
+
+```bash
+./tools/run_tests_linux.sh
+# Extract 22 / FullReg 20 / ChannelParity 7 / TierExclusion 32 / CallerPolicy 9 / NotiEventWindow 8
+```
+
+提取逻辑从此**不需要真机验证**。
