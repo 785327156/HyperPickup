@@ -356,9 +356,9 @@ public final class HookTargets {
             // 自定义目标：没追加过 → 一律跳过；追加过则与内置项同规则看快照开关。
             // 旧写法直接 return hookCustom.contains(pkg)，把 on.<pkg>=false 整个丢掉，
             // 于是「关掉一个自定义包名」在 Hook 进程侧等于没关。
-            if (!st().targetCustom.contains(pkg)) return false;
+            if (!hookCustom.contains(pkg)) return false;
         }
-        Boolean v = st().targetStateOn.get(pkg);
+        Boolean v = stateOn.get(pkg);
         return v == null || v;   // 快照里没有 = 默认开启
     }
 
@@ -369,8 +369,8 @@ public final class HookTargets {
      */
     public static void refreshIfChanged() {
         long now = android.os.SystemClock.elapsedRealtime();
-        if (now < st().targetNextCheck) return;
-        st().targetNextCheck = now + 30_000L;
+        if (now < nextCheck) return;
+        nextCheck = now + 30_000L;
         try {
             java.io.File main = new java.io.File(RuntimePaths.SYNC_FILE);
             java.io.File quick = new java.io.File(RuntimePaths.HOOK_OFF_FILE);
@@ -378,11 +378,11 @@ public final class HookTargets {
             // 0.9.3 定稿：两个文件都不存在时 stamp<=0 直接返回，会让开关永久不刷新；
             // 快照缺失时上层的 load() 自己会回退内置默认值，这里不该短路。
             if (stamp <= 0L) {
-                if (!st().targetStateOn.isEmpty()) return;   // 已经灌过一次就保持
+                if (!stateOn.isEmpty()) return;   // 已经灌过一次就保持
                 ProcessSync.load();
                 return;
             }
-            if (stamp == st().targetStamp) return;
+            if (stamp == lastStamp) return;
             String csv = readQuickHookOff();
             if (csv != null) {
                 // 只需要开关：跳过整份快照的 Base64 解码
@@ -390,7 +390,7 @@ public final class HookTargets {
             } else {
                 ProcessSync.load();
             }
-            st().targetStamp = stamp;
+            lastStamp = stamp;
             Log.i(TAG, "hook targets reloaded (mtime=" + stamp + ")");
         } catch (Throwable t) {
             Log.w(TAG, "hook targets reload failed: " + t);
@@ -399,12 +399,12 @@ public final class HookTargets {
 
     /** 0.8.9：只按 CSV 重算 stateOn（不碰 custom 列表）。 */
     static void applyDisabledCsvOnly(String disabledCsv) {
-        st().targetStateOn.clear();
-        for (Target t : BUILTIN) st().targetStateOn.put(t.pkg, true);
+        stateOn.clear();
+        for (Target t : BUILTIN) stateOn.put(t.pkg, true);
         if (disabledCsv != null && !disabledCsv.trim().isEmpty()) {
             for (String p : disabledCsv.split("[,，\\s]+")) {
                 String t = p.trim();
-                if (!t.isEmpty()) st().targetStateOn.put(t, false);
+                if (!t.isEmpty()) stateOn.put(t, false);
             }
         }
     }
@@ -426,9 +426,9 @@ public final class HookTargets {
      * 失效方向反了。首次安装（文件不存在）不走这里，仍是全开。
      */
     static void failClosed() {
-        st().targetStateOn.clear();
-        for (Target t : BUILTIN) st().targetStateOn.put(t.pkg, false);
-        st().targetCustom = java.util.Collections.emptyList();
+        stateOn.clear();
+        for (Target t : BUILTIN) stateOn.put(t.pkg, false);
+        hookCustom = new ArrayList<>();
         Log.w(TAG, "HookTargets FAIL-CLOSED: 快照不可解析，全部按关闭处理");
     }
 
@@ -436,18 +436,18 @@ public final class HookTargets {
     static String canonical(String pkg) {
         if ("android".equals(pkg)) return "system";
         if (builtinOf(pkg) != null) return pkg;
-        if (st().targetCustom.contains(pkg)) return pkg;
+        if (hookCustom.contains(pkg)) return pkg;
         return null;
     }
 
     // ==================== Hook 进程侧状态（从 ProcessSync 快照灌入） ====================
 
-    // 0.9.4：目标开关状态、自定义目标、快照节流戳全部迁到 HookState。
-    // 原来它们是散落的静态字段，热重载后新类看不到旧值，
-    // 会在下个刷新周期前把「已关闭」误判成「全开」。
-    private static HookState st() {
-        return HookState.get();
-    }
+    /** Hook 进程读不到 SharedPreferences，用这份内存状态（默认全开，保持旧行为）。 */
+    private static final java.util.Map<String, Boolean> stateOn = new java.util.concurrent.ConcurrentHashMap<>();
+    private static volatile List<String> hookCustom = new ArrayList<>();
+    /** 热刷新用：上次读到的快照 mtime 与下次允许检查的时刻 */
+    private static volatile long lastStamp = Long.MIN_VALUE;
+    private static volatile long nextCheck;
 
     /**
      * 0.8.9：读 {@link RuntimePaths#HOOK_OFF_FILE}（一行 CSV）。
@@ -504,15 +504,15 @@ public final class HookTargets {
     static void applyFromSnapshot(String disabledCsv, String customCsv) {
         // 每次快照都是全量语义：先清掉上一份（含已删除的自定义项），
         // 只对 BUILTIN 置 true 而不 clear，会把上一轮的 false 残留下来。
-        st().targetStateOn.clear();
-        for (Target t : BUILTIN) st().targetStateOn.put(t.pkg, true);
+        stateOn.clear();
+        for (Target t : BUILTIN) stateOn.put(t.pkg, true);
         // 0.8.9：轻量文件优先——它不带 root 依赖，刚改完开关就能生效
         String quick = readQuickHookOff();
         if (quick != null) disabledCsv = quick;
         if (disabledCsv != null && !disabledCsv.trim().isEmpty()) {
             for (String p : disabledCsv.split("[,，\\s]+")) {
                 String t = p.trim();
-                if (!t.isEmpty()) st().targetStateOn.put(t, false);
+                if (!t.isEmpty()) stateOn.put(t, false);
             }
         }
         List<String> cur = new ArrayList<>();
@@ -522,7 +522,7 @@ public final class HookTargets {
                 if (!t.isEmpty() && !cur.contains(t)) cur.add(t);
             }
         }
-        st().targetCustom = cur;
+        hookCustom = cur;
         Log.d(TAG, "HookTargets snapshot applied disabled=" + disabledCsv + " custom=" + customCsv);
     }
 
@@ -556,12 +556,12 @@ public final class HookTargets {
     static String snapshotDebug() {
         StringBuilder sb = new StringBuilder("stateOn={");
         boolean first = true;
-        for (java.util.Map.Entry<String, Boolean> e : st().targetStateOn.entrySet()) {
+        for (java.util.Map.Entry<String, Boolean> e : stateOn.entrySet()) {
             if (!first) sb.append(',');
             sb.append(e.getKey()).append('=').append(e.getValue());
             first = false;
         }
-        sb.append("} custom=").append(st().targetCustom);
+        sb.append("} custom=").append(hookCustom);
         return sb.toString();
     }
 

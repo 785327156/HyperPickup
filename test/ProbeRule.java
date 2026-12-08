@@ -21,12 +21,9 @@ public class ProbeRule {
     public static void main(String[] args) throws Exception {
         String body = args.length > 0 ? args[0]
                 : "【驿小哥】您的快递圆通，已到江南绿城西门北50米顺丰速运驿收发，凭4-3-5120免费取，如有疑问可到店咨询，谢谢。";
-        // 0.9.4：不再写死 Windows 路径。优先系统属性 -Dhp.repo，其次环境变量 HP_REPO，
-        // 最后回退到 user.dir（测试一般就在仓库根目录启动）。
-        String repo = System.getProperty("hp.repo", System.getenv("HP_REPO"));
-        if (repo == null || repo.isEmpty()) repo = System.getProperty("user.dir");
+        String repo = args.length > 1 ? args[1] : "D:\\project\\Xiaomi-HyperOs-pickup-code-grabber";
 
-        Path srcDir = Paths.get(repo, "app", "src", "com", "github", "hyperpickup");
+        Path srcDir = Paths.get(repo, "app", "src", "io", "github", "okaidev", "pickupcode");
         Path tmp = Files.createTempDirectory("probe");
         for (String f : NEED) Files.copy(srcDir.resolve(f), tmp.resolve(f));
 

@@ -22,56 +22,24 @@ public class FullReg {
     }
 
     public static void main(String[] args) throws Exception {
-        // 0.9.4：原来把仓库路径和 android.jar 写死成 Windows 路径（D:\project\...），
-        // 换机/换平台就跑不了。改成优先取系统属性，其次环境变量，最后回退到
-        // 「当前工作目录」——测试通常就在仓库根目录下启动。
-        String repo = System.getProperty("hp.repo", System.getenv("HP_REPO"));
-        if (repo == null || repo.isEmpty()) repo = System.getProperty("user.dir");
-        Path srcDir = Paths.get(repo, "app", "src", "com", "github", "hyperpickup");
-        if (!Files.isDirectory(srcDir)) {
-            // 老布局兜底（0.8.1 之前的包名）
-            srcDir = Paths.get(repo, "app", "src", "io", "github", "okaidev", "pickupcode");
-        }
+        String repo = "D:\\project\\Xiaomi-HyperOs-pickup-code-grabber";
+        Path srcDir = Paths.get(repo, "app", "src", "io", "github", "okaidev", "pickupcode");
         Path tmp = Files.createTempDirectory("full");
-        // 0.9.4：GeneratedRules 是构建期生成的（app/build/generated/rules/java/...），
-        // 源码树里没有。漏了它 javac 会报 "cannot find symbol: GeneratedRules"，
-        // 表现为 FullReg 直接 rc=2。
-        Path gen = Paths.get(repo, "app", "build", "generated", "rules", "java",
-                "com", "github", "hyperpickup", "GeneratedRules.java");
-        if (!Files.exists(gen)) {
-            gen = Paths.get(repo, "app", "build", "generated", "rules", "java",
-                    "io", "github", "okaidev", "pickupcode", "GeneratedRules.java");
-        }
-        if (Files.exists(gen)) Files.copy(gen, tmp.resolve("GeneratedRules.java"));
+        for (String f : NEED) Files.copy(srcDir.resolve(f), tmp.resolve(f));
 
-        for (String f : NEED) {
-            Path p = srcDir.resolve(f);
-            if (Files.exists(p)) Files.copy(p, tmp.resolve(f));
-        }
-
-        // 0.9.4：不再运行时重编译选中的几个源文件。
-        //
-        // 原做法是拷贝 NEED 列表里的 .java 到临时目录再 javac，但它天然脆弱：
-        // 只要被测类多出一个依赖（ProcessSync / RuntimePaths / GeneratedRules…），
-        // 编译就崩，测试变成「维护源码清单」而不是「验证行为」。
-        // 现在直接复用 assembleDebug 已经编译好的 app classes ——
-        // 那正是装机代码的同一份字节码，比重新编译更能代表真实行为。
-        String appCls = System.getProperty("hp.classes",
-                Paths.get(repo, "app", "build", "intermediates", "javac", "debug", "classes").toString());
-        if (!Files.isDirectory(Paths.get(appCls))) {
-            System.out.println("缺少已编译的 app classes: " + appCls);
-            System.out.println("先运行 tools/build_apk.sh");
+        String androidJar = "D:\\develop\\android-sdk\\platforms\\android-34\\android.jar";
+        StringBuilder cmd = new StringBuilder("javac -encoding UTF-8 -nowarn -cp ")
+                .append(androidJar).append(" -d ").append(tmp);
+        for (String f : NEED) cmd.append(" ").append(tmp.resolve(f));
+        Process c = Runtime.getRuntime().exec(cmd.toString());
+        if (c.waitFor() != 0) {
+            System.out.println(new String(c.getErrorStream().readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8));
             System.exit(2);
         }
 
-        String androidJar = System.getProperty("hp.android.jar",
-                System.getenv("ANDROID_JAR"));
-        if (androidJar == null || androidJar.isEmpty()) {
-            androidJar = "/workspace/work/android-sdk/platforms/android-34/android.jar";
-        }
         URLClassLoader cl = new URLClassLoader(
-                new URL[]{Paths.get(appCls).toUri().toURL(),
-                          Paths.get(androidJar).toUri().toURL()});
+                new URL[]{tmp.toUri().toURL(), Paths.get(androidJar).toUri().toURL()});
         Class<?> k = cl.loadClass("com.github.hyperpickup.PickupExtractor");
         k.getMethod("init", cl.loadClass("android.content.Context")).invoke(null, new Object[]{null});
         Method extract = k.getMethod("extract", String.class);

@@ -20,35 +20,24 @@ public class ChannelParity {
     };
 
     public static void main(String[] args) throws Exception {
-        // 0.9.4：不再写死 Windows 路径。优先系统属性 -Dhp.repo，其次环境变量 HP_REPO，
-        // 最后回退到 user.dir（测试一般就在仓库根目录启动）。
-        String repo = System.getProperty("hp.repo", System.getenv("HP_REPO"));
-        if (repo == null || repo.isEmpty()) repo = System.getProperty("user.dir");
-        Path srcDir = Paths.get(repo, "app", "src", "com", "github", "hyperpickup");
+        String repo = "D:\\project\\Xiaomi-HyperOs-pickup-code-grabber";
+        Path srcDir = Paths.get(repo, "app", "src", "io", "github", "okaidev", "pickupcode");
         Path tmp = Files.createTempDirectory("par");
         for (String f : NEED) Files.copy(srcDir.resolve(f), tmp.resolve(f));
 
-        // 0.9.4：与 FullReg 同样的改法——不再运行时重编译选中的源文件，
-        // 直接用 assembleDebug 编译好的 app classes（装机同一份字节码）。
-        // 运行时重编天然脆弱：被测类多一个依赖（ProcessSync/RuntimePaths/GeneratedRules）
-        // 就崩，测试变成维护源码清单。
-        String appCls = System.getProperty("hp.classes",
-                Paths.get(repo, "app", "build", "intermediates", "javac", "debug", "classes").toString());
-        if (!Files.isDirectory(Paths.get(appCls))) {
-            System.out.println("缺少已编译的 app classes: " + appCls);
-            System.out.println("先运行 tools/build_apk.sh");
+        String androidJar = "D:\\develop\\android-sdk\\platforms\\android-34\\android.jar";
+        StringBuilder cmd = new StringBuilder("javac -encoding UTF-8 -nowarn -cp ")
+                .append(androidJar).append(" -d ").append(tmp);
+        for (String f : NEED) cmd.append(" ").append(tmp.resolve(f));
+        Process c = Runtime.getRuntime().exec(cmd.toString());
+        if (c.waitFor() != 0) {
+            System.out.println(new String(c.getErrorStream().readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8));
             System.exit(2);
         }
 
-        String androidJar = System.getProperty("hp.android.jar",
-                System.getenv("ANDROID_JAR"));
-        if (androidJar == null || androidJar.isEmpty()) {
-            androidJar = "/workspace/work/android-sdk/platforms/android-34/android.jar";
-        }
-
         URLClassLoader cl = new URLClassLoader(
-                new URL[]{Paths.get(appCls).toUri().toURL(),
-                          Paths.get(androidJar).toUri().toURL()});
+                new URL[]{tmp.toUri().toURL(), Paths.get(androidJar).toUri().toURL()});
         Class<?> k = cl.loadClass("com.github.hyperpickup.PickupExtractor");
         k.getMethod("init", cl.loadClass("android.content.Context")).invoke(null, new Object[]{null});
 
