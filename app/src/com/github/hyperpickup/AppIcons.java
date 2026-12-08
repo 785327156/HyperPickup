@@ -55,9 +55,38 @@ public final class AppIcons {
         FALLBACK.put(pkg, fallback);
     }
 
+    /**
+     * 取 App 的显示名。
+     *
+     * <p>0.9.7：原来只查内置表，查不到就直接返回**整串包名**
+     * （如 {@code com.ss.android.ugc.aweme.yyds}），列表里全是这种字符串，
+     * 用户完全认不出是哪个 App。现在统一交给 {@link AppLabels#displayName}：
+     * 内置表 → 系统 applicationLabel → 包名末段，逐级回退。
+     *
+     * <p>这里刻意不带 Context：调用点很多，逐个传参噪音大。
+     * 系统标签查询用 App 全局 Context，取不到就自然回退。
+     */
     public static String nameOf(String pkg) {
-        String n = NAME.get(pkg);
-        return n != null ? n : pkg;
+        return AppLabels.displayName(appContext(), pkg);
+    }
+
+    /**
+     * 取本进程的 Application Context。
+     *
+     * <p>为什么反射而不用参数：{@code nameOf()} 有十几个调用点（列表、弹窗、Toast），
+     * 逐个改签名噪音大且容易漏。这里拿到的是 App 自己的进程上下文，
+     * 取不到就返回 null，{@link AppLabels#displayName} 会自然回退到包名末段。
+     *
+     * <p>不用 {@code ActivityThread.systemMain()}——那会新建实例，在 system_server 里危险，
+     * 而且本方法只在 App 进程被调用。
+     */
+    private static android.content.Context appContext() {
+        try {
+            Class<?> at = Class.forName("android.app.ActivityThread");
+            Object app = at.getMethod("currentApplication").invoke(null);
+            if (app instanceof android.content.Context) return (android.content.Context) app;
+        } catch (Throwable ignored) { }
+        return null;
     }
 
     /** 把图标装进 ImageView：官方 PNG 优先，失败回退自绘矢量 */
