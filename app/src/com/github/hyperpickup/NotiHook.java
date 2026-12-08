@@ -73,14 +73,25 @@ public class NotiHook {
     private static final java.util.LinkedHashSet<String> PKG_WHITELIST =
             new java.util.LinkedHashSet<>(java.util.Arrays.asList(BUILTIN_PKGS));
 
-    private static volatile ModernHookRuntime modernRuntime;
-    /** 0.9.4：已安装 hook 的目标类，用于防重复安装。 */
+    /**
+     * 0.9.4：跨热重载存活的状态统一收进 {@link HookState}。
+     *
+     * <p>原来这里是 4 个散落的静态字段（modernRuntime / installedFor /
+     * configStamp / nextRefresh / flagOn / lastUnreadableLogAt），
+     * 热重载后「哪个该重置、哪个该重绑」全靠人记。
+     * 结果就是 bindRuntimeAfterReload 写好了却从没被调用。
+     * 现在只有一个入口 {@code HookState.rebind(...)}，结构上没有第二条路。
+     */
+    private static HookState state() {
+        return HookState.get();
+    }
+
+    /** 0.9.4：已安装 hook 的目标类保护锁（纯同步原语，不需要持久状态）。 */
     private static final Object INSTALLED_LOCK = new Object();
-    private static volatile Class<?> installedFor;
 
     /** Modern API 102：在 system_server 注册通知管线钩子。 */
     public static void installModern(final ModernHookRuntime runtime, ClassLoader sysCl) {
-        modernRuntime = runtime;
+        HookState.rebind(runtime);
         try {
             try {
                 ProcessSync.State st = ProcessSync.load();
@@ -112,7 +123,7 @@ public class NotiHook {
             // 同一条通知被处理多次（历史上出现过重复写待办）。
             int count;
             synchronized (INSTALLED_LOCK) {
-                if (installedFor == nms) {
+                if (state().installedFor == nms) {
                     // 0.9.4：不能直接跳过。热重载补装也走这条路，而它恰恰需要在
                     // 「hook 已存在」时把 hooker 换成新类里的实现——直接 return 会让
                     // 补装变成空转（历史现象：重载成功、行为没变）。
@@ -127,7 +138,7 @@ public class NotiHook {
                 } else {
                     count = runtime.hookAllMethods(nms, "enqueueNotificationInternal",
                             enqueueHooker(runtime)).size();
-                    installedFor = nms;
+                    state().installedFor = nms;
                 }
             }
             logModern(android.util.Log.INFO, count < 0
@@ -170,7 +181,7 @@ public class NotiHook {
     }
 
     private static void logModern(int priority, String message, Throwable error) {
-        ModernHookRuntime rt = modernRuntime;
+        ModernHookRuntime rt = state().runtime();
         if (rt != null) rt.log(priority, TAG, message, error);
         else android.util.Log.println(priority, TAG, message);
     }
@@ -183,11 +194,12 @@ public class NotiHook {
      * {@code runtime.api()} 可能指向已失效的旧对象，所有日志就<b>整体静默</b>——
      * 表现为「hook 明明进去了，日志里却一条诊断都没有」，上一轮 6 个 GD 探针
      * 全部失灵就是这个原因。诊断代码不能依赖被诊断的东西。
+     *
+     * @deprecated 0.9.4 起统一用 {@link HookLog}（同样的裸写实现，多了分级与开关）。
      */
+    @Deprecated
     private static void rawLog(String message) {
-        try {
-            android.util.Log.println(android.util.Log.INFO, TAG, "[RAW] " + message);
-        } catch (Throwable ignored) { }
+        HookLog.info(message);
     }
 
     /**
@@ -201,11 +213,11 @@ public class NotiHook {
     static void invalidateConfigCache() {
         // 只重置「多久后重读」的节流与快照戳；不动 modernRuntime 和 PKG_WHITELIST，
         // 否则热重载瞬间通知通道会短暂空窗（present hook 还在，白名单却空了）。
-        configStamp = Long.MIN_VALUE;
-        nextRefresh = 0L;
+        state().configStamp = Long.MIN_VALUE;
+        state().nextRefreshAt = 0L;
         // 0.9.4：总开关缓存也必须一起清。flagOn 是 isFlagOn() 的第一优先级，
         // 不清就会一直沿用热重载前读到的旧布尔值——App 改了开关也「没反应」。
-        flagOn = null;
+        state().enabled = null;
         android.util.Log.i(TAG, "config cache invalidated (hot reload)");
     }
 
@@ -213,7 +225,7 @@ public class NotiHook {
      * 0.9.3 定稿：绑上热重载后的新 runtime。
      */
     static void bindRuntimeAfterReload(ModernHookRuntime rt) {
-        modernRuntime = rt;
+        HookState.rebind(rt);
     }
 
     /** 单条通知处理：白名单 → 文本拼合 → 引擎提取 → 指纹去重 → 转发写入 */
@@ -293,7 +305,7 @@ public class NotiHook {
         } catch (Throwable t) {
             // 以前这里是 catch (Throwable ignored){}：
             // system_server 里出错完全不留痕，排查时只能靠猜。现在记一行。
-            rawLog("handle err: " + t);
+            HookLog.error("handle err", t);
             logModern(android.util.Log.ERROR, "NotiHook handle err: " + t, t);
         }
     }
@@ -306,12 +318,7 @@ public class NotiHook {
 
     // ==================== 配置热重载（v4.0.2，来自 PR #14） ====================
 
-    private static long nextRefresh;
-    private static long configStamp = Long.MIN_VALUE;
-    /** 开关文件读到的值（null = 还没成功读过） */
-    private static volatile Boolean flagOn = null;
-    /** 配置读不到时不要每隔 30 秒刷一行日志 */
-    private static long lastUnreadableLogAt;
+    // 0.9.4：节流戳、快照戳、总开关缓存全部迁到 HookState（见 state()）。
 
     /**
      * 每 30 秒按文件 mtime 决定要不要重载「官方规则 / 用户规则 / 通知白名单」，
@@ -328,14 +335,14 @@ public class NotiHook {
      */
     private static synchronized void refreshConfig() {
         long now = android.os.SystemClock.elapsedRealtime();
-        if (now < nextRefresh) return;
-        nextRefresh = now + 30_000L;
+        if (now < state().nextRefreshAt) return;
+        state().nextRefreshAt = now + 30_000L;
 
         // ① 开关文件：每 30 秒读一次并缓存。
         //    原来每条通知都开一次文件（system_server 的通知入队线程上），
         //    量大了纯属浪费；而且文件读不到时没有留痕。
         Boolean flag = readFlagAnywhere();
-        if (flag != null) flagOn = flag;
+        if (flag != null) state().enabled = flag;
 
         // 0.9.3 定稿：通知来源开关每轮都要拉，且必须排在快照 mtime 判断之前。
         // 原来放在 stamp<=0 的 return 之后，等于「快照文件不存在时开关永远不生效」。
@@ -350,7 +357,7 @@ public class NotiHook {
                 logUnreadable("mtime=0（文件不存在或不可 stat）");
                 return;
             }
-            if (stamp == configStamp) {
+            if (stamp == state().configStamp) {
                 // 整份快照没变：只按已拉到的开关重建白名单后返回
                 rebuildWhitelistFromSources();
                 // 0.9.3 定稿：这里必须留一行可验证的规模日志。
@@ -390,7 +397,7 @@ public class NotiHook {
                 }
                 pkgCount = PKG_WHITELIST.size();
             }
-            configStamp = stamp;
+            state().configStamp = stamp;
             logModern(android.util.Log.INFO, "config reloaded (mtime=" + stamp
                     + ", rules=" + rulesLen + "B, pkgs=" + pkgCount + ")", null);
         } catch (Throwable t) {
@@ -423,13 +430,13 @@ public class NotiHook {
 
     /** 远端通道这一轮是否可用（用来决定要不要走已失效的兜底）。 */
     private static boolean remoteOk() {
-        ModernHookRuntime rt = modernRuntime;
+        ModernHookRuntime rt = state().runtime();
         return rt != null && rt.api() != null;
     }
 
     /** 0.9.3：从 RemotePreferences 读（Hook 侧用 XposedInterface）。 */
     private static boolean pullNotiFromRemote() {
-        ModernHookRuntime rt = modernRuntime;
+        ModernHookRuntime rt = state().runtime();
         if (rt == null) return false;
         boolean changed = false;
         try {
@@ -534,8 +541,8 @@ public class NotiHook {
     /** 读不到配置时节流记一行——要有痕迹，但不能刷屏 */
     private static void logUnreadable(String why) {
         long now = android.os.SystemClock.elapsedRealtime();
-        if (now - lastUnreadableLogAt < 5 * 60_000L) return;
-        lastUnreadableLogAt = now;
+        if (now - state().lastUnreadableLogAt < 5 * 60_000L) return;
+        state().lastUnreadableLogAt = now;
         logModern(android.util.Log.WARN, "config NOT readable -> " + why, null);
     }
 
@@ -564,13 +571,13 @@ public class NotiHook {
      * <p>RemotePreferences 走框架 Binder，与 SELinux/路径无关，已实测可读。
      */
     private static Boolean readFlagAnywhere() {
-        ModernHookRuntime rt = modernRuntime;
+        ModernHookRuntime rt = state().runtime();
         if (rt != null) {
             try {
                 String v = NotiSources.readEnabledRemote(rt.api());
                 if (v != null) return "1".equals(v.trim());
             } catch (Throwable t) {
-                rawLog("readEnabledRemote threw: " + t);
+                HookLog.warn("readEnabledRemote threw: " + t);
             }
         }
         return readFlagFile();
@@ -583,10 +590,10 @@ public class NotiHook {
      * 还没读到过（开机后第一条通知）才直读一次。
      */
     private static boolean isFlagOn() {
-        Boolean cached = flagOn;
+        Boolean cached = state().enabled;
         if (cached != null) return cached;
         Boolean v = readFlagAnywhere();
-        if (v != null) flagOn = v;
+        if (v != null) state().enabled = v;
         return v != null && v;
     }
 
