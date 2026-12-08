@@ -19,18 +19,12 @@ public class ProbeLook {
     public static void main(String[] args) throws Exception {
         String body = args.length > 0 ? args[0]
                 : "包裹待签收【取件码-6-4-3009】，手机号已加密，享号码保护服务，点击查看详情>>";
-        // 0.9.4：不再写死 Windows 路径。优先系统属性 -Dhp.repo，其次环境变量 HP_REPO，
-        // 最后回退到 user.dir（测试一般就在仓库根目录启动）。
-        String repo = System.getProperty("hp.repo", System.getenv("HP_REPO"));
-        if (repo == null || repo.isEmpty()) repo = System.getProperty("user.dir");
+        String repo = TestPaths.repo().toString();
         Path srcDir = Paths.get(repo, "app", "src", "com", "github", "hyperpickup");
         Path tmp = Files.createTempDirectory("pl");
         for (String f : NEED) Files.copy(srcDir.resolve(f), tmp.resolve(f));
 
-        String androidJar = System.getProperty("hp.android.jar", System.getenv("ANDROID_JAR"));
-        if (androidJar == null || androidJar.isEmpty()) {
-            androidJar = "/workspace/work/android-sdk/platforms/android-34/android.jar";
-        }
+        String androidJar = TestPaths.androidJar();
         StringBuilder cmd = new StringBuilder("javac -encoding UTF-8 -nowarn -cp ")
                 .append(androidJar).append(" -d ").append(tmp);
         for (String f : NEED) cmd.append(" ").append(tmp.resolve(f));
