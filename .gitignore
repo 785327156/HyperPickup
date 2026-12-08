@@ -27,6 +27,7 @@ local.properties
 *.db-wal
 *.db-shm
 backup/
+.backup/
 
 # ---------- 构建产物 ----------
 *.apk

@@ -72,6 +72,10 @@ public class LauncherActivity extends Activity {
     // ==================== 界面骨架 ====================
     private UiKit.Palette P;
     private int currentTab = 0;
+    /** 0.11.0：「提取与规则」页内的分段，0=通知提取，1=规则。 */
+    private int extractSeg = 0;
+    /** 合并页两个分段的容器；切换只改可见性，绝不重建（否则字段引用会指向孤儿视图）。 */
+    private View extractSeg0Host, extractSeg1Host;
     private final View[] tabViews = new View[4];
     private LinearLayout contentHost;
     private FrameLayout contentArea;
@@ -237,7 +241,10 @@ public class LauncherActivity extends Activity {
         }
 
         currentMode = getSharedPreferences(PREFS, MODE_PRIVATE).getInt("todo_mode", TodoWriter.MODE_FULL);
-        if (savedInstanceState != null) currentTab = savedInstanceState.getInt("tab", 0);
+        if (savedInstanceState != null) {
+            currentTab = savedInstanceState.getInt("tab", 0);
+            extractSeg = savedInstanceState.getInt("extractSeg", 0);
+        }
 
         PickupExtractor.init(this);
         UpdateCenter.maybeCheck(this);
@@ -386,8 +393,8 @@ public class LauncherActivity extends Activity {
         // 简洁模式只建速览（含规则集/写入目标/写入格式/链路测试/反馈），不建捕获与引擎。
         tabViews[0] = buildHomeContent(simpleMode);
         if (!simpleMode) {
-            tabViews[1] = buildAppsTab();
-            tabViews[2] = buildRulesTab();
+            tabViews[1] = buildManualTab();
+            tabViews[2] = buildExtractRulesTab();
             tabViews[3] = buildSettingsTab();
         } else {
             // 简介模式仍提供一个固定「设置」入口；点击后直达设置 Tab，
@@ -583,6 +590,7 @@ public class LauncherActivity extends Activity {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putInt("tab", currentTab);
+        outState.putInt("extractSeg", extractSeg);
     }
 
     /** 窗口取得焦点时不自动弹更新说明；用户可点首页版本号手动查看版本轨迹。 */
@@ -596,13 +604,17 @@ public class LauncherActivity extends Activity {
 
     /** 切换 Tab：换内容 + 重建底栏选中态 + 更新头部标题 */
     private void showTab(int index) {
+        // 0.11.0：简洁模式只建 tabViews[0]，其余为 null。
+        // 任何入口误调（如首页的录入入口）都会在下面 addView(null) 处崩，
+        // 这里直接吞掉并保持当前页，比崩溃可接受得多。
+        if (index < 0 || index >= tabViews.length || tabViews[index] == null) return;
         currentTab = index;
         contentHost.removeAllViews();
         contentHost.addView(tabViews[index], new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         // 4.1：Tab 名「应用」→「来源」（页面内容是"哪些 App 的通知会被读取"，
         // 叫「应用」容易与「写入目标 App」混淆）
-        String[] titles = { "HyperPickup", "短信", "规则", "设置" };
+        String[] titles = { "HyperPickup", "录入", "提取与规则", "设置" };
         headerTitle.setText(simpleMode ? "HyperPickup" : titles[index]);
         headerSub.setText(headerSubtitle(simpleMode ? 0 : index));
 
@@ -615,7 +627,7 @@ public class LauncherActivity extends Activity {
         // 这一步要走 su（读 LSPosed 配置库），会触发 Magisk 的
         // 「已授予超级用户权限」提示——放在这里，既不打扰每次打开 App 的人，
         // 又能保证进这一页的人看到准确的「通知能不能用」判断。
-        if (index == 1) {
+        if (index == 2) {
             checkNotiHookScopeAsync(false);
         }
     }
@@ -635,9 +647,12 @@ public class LauncherActivity extends Activity {
             case 0:
                 return versionSubtitle();
             case 1:
-                return "从 App 通知里提取取件码 · 短信通道不受此限制";
+                return "短信没收到、线下拿到码时，在这里补一条";
             case 2:
-                return "自建规则 · 黑名单 · 漏识别补漏";
+                // 合并页：副标题跟着当前分段走，切段时由 buildExtractSegments() 刷新
+                return extractSeg == 0
+                        ? "从 App 通知里提取取件码 · 短信通道不受此限制"
+                        : "自建规则 · 黑名单 · 漏识别补漏";
             case 3:
                 return "外观 · 更新 · 关于";
             default:
@@ -891,7 +906,15 @@ public class LauncherActivity extends Activity {
         if (LocalRecord.isOn(this)) {
             buildPickupCard(box);
         }
-        buildManualEntryCard(box);
+        // 0.11.0：录入表单独立成页（Tab 1）。首页只留一个入口，
+        // 保证「打开就看有哪些码要取」不被一张长表单打断。
+        //
+        // 简洁模式不建 tabViews[1]（navHolder 都隐藏了），
+        // 这里必须跳过——否则点了会 showTab(1) → tabViews[1] 为 null → NPE。
+        // 简洁模式的补录入口在「设置 → 工具」那条路径上，不在这里。
+        if (!simple) {
+            buildManualEntryEntry(box);
+        }
 
         // 首页只展示包裹记录；配置、状态检查和诊断入口统一放在「设置」。
         return sv;
@@ -964,6 +987,141 @@ public class LauncherActivity extends Activity {
      *
      * @param parent 首页的外层容器
      */
+    /**
+     * 首页的「手动录入 ›」入口（0.11.0）。
+     *
+     * <h3>为什么从首页搬走</h3>
+     * 录入表单放在首页时，待取列表要跟一大张输入框抢空间；
+     * 而录入是低频动作、看待取是高频动作。拆成独立页之后，
+     * 首页只剩列表，一次能多看几条；录入页也有整页空间放表单和说明。
+     *
+     * <h3>为什么首页还要留入口</h3>
+     * 完全移除的话，用户遇到「短信没收到」时不知道去哪补录。
+     * 这里留一行可点的入口，位置在待取列表正下方——正是他发现问题的那一刻。
+     */
+    private void buildManualEntryEntry(LinearLayout parent) {
+        LinearLayout card = UiKit.card(this, P);
+        LinearLayout row = UiKit.row(this, P, R.drawable.ic_qr,
+                "手动录入取件码", "短信没收到 / 线下拿到码时，补一条", UiKit.chevron(this, P));
+        row.setOnClickListener(v -> showTab(1));
+        card.addView(row);
+        parent.addView(card, UiKit.cardLp(this, 12));
+    }
+
+    /**
+     * 录入页（0.11.0，Tab 1）。
+     *
+     * <p>内容主体复用 {@link #buildManualEntryCard(LinearLayout)}，不复制代码——
+     * 那张卡片的逻辑（剪贴板识别、时间选择、落库）已经稳定，复制一份迟早会漂移。
+     */
+    private View buildManualTab() {
+        ScrollView sv = scrollPage();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(box);
+
+        TextView note = UiKit.text(this,
+                "这里补的码和自动识别出来的记录同等对待：一样进待取列表、一样能标记取件。",
+                12.5f, UiKit.INK3);
+        note.setLineSpacing(dp(3), 1.15f);
+        note.setBackground(UiKit.bg(P.cardSoft, this, 14));
+        note.setPadding(dp(15), dp(13), dp(15), dp(13));
+        box.addView(note, UiKit.cardLp(this, 12));
+
+        buildManualEntryCard(box);
+
+        // C2：保存后给一条明确的下一步——单独成页之后，用户填完不会再自动看到列表，
+        // 没有这个按钮就得自己回想「东西存哪去了」。
+        box.addView(spacer(14));
+        TextView goHome = UiKit.button(this, P, "去首页看待取", "ghost");
+        goHome.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46)));
+        goHome.setOnClickListener(v -> showTab(0));
+        box.addView(goHome);
+
+        return sv;
+    }
+
+    /**
+     * 「提取与规则」合并页（0.11.0，Tab 2）。
+     *
+     * <h3>为什么合并</h3>
+     * 「短信」页和「规则」页各自都只有两三张卡片，单独占一个 Tab 太空；
+     * 而且这两件事本来就是一件事的两面——通知/短信怎么进来、认不出来时怎么改规则。
+     *
+     * <h3>为什么用分段而不是长滚动</h3>
+     * 长滚动会让「通知提取」的十几个 App 条目把规则区推到很远；
+     * 分段切换让两边都能从顶部开始看，且两边的状态各自保留。
+     *
+     * <h3>关键约束：两个分段只构建一次</h3>
+     * {@link #buildAppsTab()} 与 {@link #buildRulesTab()} 会把视图引用写进字段
+     * （notiSw / notiScopeHintView / urSubView / blEdit / blPreview ...），
+     * 这些字段在 onResume 里会被 renderNotiSwitchUi()、refreshNotiScopeHint()、
+     * refreshUserRuleCard() 回调。所以切换分段**只能改可见性**，
+     * 绝对不能重新调用这两个 build 方法，否则字段会指向已经不在视图树上的孤儿视图。
+     */
+    private View buildExtractRulesTab() {
+        ScrollView sv = scrollPage();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(box);
+
+        box.addView(buildExtractSegments(), UiKit.cardLp(this, 12));
+
+        extractSeg0Host = buildAppsTab();
+        extractSeg1Host = buildRulesTab();
+        box.addView(extractSeg0Host, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.addView(extractSeg1Host, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        applyExtractSeg();
+        return sv;
+    }
+
+    /** 分段按钮：与「视图模式」的两段开关同一套视觉（P.track 底 + 强调色选中块）。 */
+    private View buildExtractSegments() {
+        LinearLayout seg = new LinearLayout(this);
+        seg.setOrientation(LinearLayout.HORIZONTAL);
+        seg.setBackground(UiKit.bg(P.track, this, 13));
+        seg.setPadding(dp(3), dp(3), dp(3), dp(3));
+        String[] labels = { "通知提取", "规则" };
+        for (int i = 0; i < 2; i++) {
+            final int idx = i;
+            boolean sel = extractSeg == i;
+            TextView b = UiKit.text(this, labels[i], 12.5f, sel ? P.onAccent : UiKit.INK2);
+            b.setGravity(Gravity.CENTER);
+            b.setTypeface(null, sel ? Typeface.BOLD : Typeface.NORMAL);
+            b.setPadding(dp(13), dp(7), dp(13), dp(7));
+            b.setBackground(sel ? UiKit.bg(P.accent, this, 10) : UiKit.bg(0, this, 10));
+            b.setOnClickListener(v -> {
+                if (extractSeg == idx) return;
+                extractSeg = idx;
+                applyExtractSeg();
+                // 副标题跟着分段走；重建底栏以更新选中态
+                headerSub.setText(headerSubtitle(2));
+                navHolder.removeAllViews();
+                navHolder.addView(UiKit.tabbar(this, P, UiKit.navBlur(this), currentTab, this::showTab),
+                        UiKit.tabbarLp(this));
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) lp.setMargins(dp(3), 0, 0, 0);
+            seg.addView(b, lp);
+        }
+        return seg;
+    }
+
+    /** 应用当前分段：只切可见性，不碰视图结构。 */
+    private void applyExtractSeg() {
+        if (extractSeg0Host != null) {
+            extractSeg0Host.setVisibility(extractSeg == 0 ? View.VISIBLE : View.GONE);
+        }
+        if (extractSeg1Host != null) {
+            extractSeg1Host.setVisibility(extractSeg == 1 ? View.VISIBLE : View.GONE);
+        }
+    }
+
     private void buildManualEntryCard(LinearLayout parent) {
         LinearLayout card = UiKit.card(this, P);
         card.setPadding(dp(16), dp(14), dp(16), dp(14));
@@ -1094,7 +1252,11 @@ public class LauncherActivity extends Activity {
                             placeEdit.setText("");
                             pickedAt[0] = System.currentTimeMillis();
                             timeBtn.setText(fmtTime(pickedAt[0]));
-                            rebuildUi();
+                            // 0.11.0：不调 rebuildUi()（= recreate()）。
+                            // 录入独立成页后，recreate 会把用户弹回首页，
+                            // 填完就跳走很突兀；表单已清空，留在本页可以继续补下一条。
+                            // 去看结果交给下方的「去首页看待取」按钮。
+                            hideKeyboard(codeEdit);
                         }
                     });
         });
@@ -1102,13 +1264,27 @@ public class LauncherActivity extends Activity {
 
         // 按钮作用说明
         TextView foot = UiKit.text(this,
-                "保存后可在下方列表里点「取件」标记完成；与自动识别的记录同等对待。",
+                "保存后可在首页待取列表里点「取件」标记完成；与自动识别的记录同等对待。",
                 11.5f, UiKit.INK3);
         foot.setLineSpacing(dp(3), 1.1f);
         foot.setPadding(0, dp(8), 0, 0);
         card.addView(foot);
 
         parent.addView(card, UiKit.cardLp(this, 0f));
+    }
+
+    /** 收起输入法（保存成功后调用，让用户看清清空后的表单）。 */
+    private void hideKeyboard(View v) {
+        if (v == null) return;
+        try {
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager)
+                            getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
+            }
+            v.clearFocus();
+        } catch (Throwable ignored) { }
     }
 
     /** 竖直间距占位。 */
@@ -1706,13 +1882,20 @@ public class LauncherActivity extends Activity {
                 if (!firstRm) rmCard.addView(UiKit.divider(this, P));
                 firstRm = false;
                 final String rmLabel = AppLabels.displayName(this, pkg);
-                LinearLayout row = UiKit.row(this, P, 0,
-                        rmLabel, pkg, UiKit.chipButton(this, P, "恢复", "ghost"));
-                row.setOnClickListener(v -> {
+                // 0.11.0 修复：监听必须挂在按钮自身上。
+                // UiKit.chipButton() 内部 setClickable(true)，会自己消费点击事件、
+                // 不冒泡到外层 row——只给 row 设监听时，用户点「恢复」按钮完全没反应
+                // （这是 0.9.9 引入的真实缺陷，回归时才被发现）。整行也保留监听，
+                // 让「点文字」和「点按钮」都能恢复，两种习惯都照顾到。
+                TextView restoreBtn = UiKit.chipButton(this, P, "恢复", "ghost");
+                View.OnClickListener doRestore = v -> {
                     NotiSources.restore(this, pkg);
                     rebuildUi();
                     Toast.makeText(this, "已恢复 " + rmLabel, Toast.LENGTH_SHORT).show();
-                });
+                };
+                restoreBtn.setOnClickListener(doRestore);
+                LinearLayout row = UiKit.row(this, P, 0, rmLabel, pkg, restoreBtn);
+                row.setOnClickListener(doRestore);
                 // 与列表里一样补图标，避免同一批数据两种排版
                 ImageView riv = new ImageView(this);
                 AppIcons.bind(riv, this, pkg);
@@ -4164,7 +4347,7 @@ public class LauncherActivity extends Activity {
         // v4.0.1：不再在这里自动查 LSPosed 作用域——那一步要走 su，
         // 会触发 Magisk 的「已授予超级用户权限」提示，用户明确表示这提示没有意义。
         // 改为进入「捕获」页时才查一次（那时这个信息才有价值）。
-        if (currentTab == 1) {
+        if (currentTab == 2) {
             checkNotiHookScopeAsync(false);
         }
         UpdateCenter.maybeCheck(this);

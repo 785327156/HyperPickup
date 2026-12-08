@@ -1,5 +1,15 @@
 # 更新日志（Changelog）
 
+## 0.11.0 — 2026-12-08 — Tab 重构：录入独立成页、短信与规则合并
+- **录入独立成页**：原首页顶部的「手动录入取件码」整块搬到新的 Tab 1「录入」，首页只剩待取列表，打开就能看到有哪些码要取，不再被一张长表单打断。首页待取列表下方保留一行「手动录入取件码 ›」入口，跳转到录入页。
+- **短信与规则合并**：原 Tab「短信」「规则」合并为「提取与规则」（Tab 2），页内顶部用胶囊分段切换「通知提取 / 规则」，头部副标题跟着分段动态变化。两个分段只构建一次、切换只改可见性，保证 `notiSw` / `blEdit` / `urSubView` 等字段引用不被替换成孤儿视图（这些字段会被 `onResume` 的回调访问）。
+- **底栏**：`首页 / 录入 / 提取与规则 / 设置`，录入图标换成 `ic_qr`。
+- **录入保存不再跳回首页**：原先保存后 `rebuildUi()`（= `recreate()`）会把用户弹回首页；现在改为就地清空表单 + 收起输入法 + Toast，留在本页可以继续补下一条，去看结果交给新增的「去首页看待取」按钮。
+- **修复「恢复」按钮点不动**（0.9.9 起的缺陷）：`UiKit.chipButton()` 内部 `setClickable(true)` 会消费点击、不冒泡到外层 `row`，而「已移除」区的恢复监听原先只挂在 row 上，点按钮完全无反应。现改为监听挂在按钮自身，整行也保留同一监听。
+- **修复简洁模式崩溃风险**：简洁模式只构建 `tabViews[0]`，首页新增的录入入口若被点击会 `showTab(1)` → `addView(null)` 崩溃。现在简洁模式不渲染该入口，且 `showTab` 增加边界与空值兜底。
+- **分段状态持久化**：`extractSeg` 随 `onSaveInstanceState` 保存，切 Tab 回来不会复位。
+- 离线回归 7 组全绿（Extract 25 / 权威语料 213 / FullReg 20 / ChannelParity 7 / TierExclusion 32 / CallerPolicy 9 / NotiEventWindow 8）。
+
 ## 0.9.3 — 2026-12-07 — 通知来源开关走 Provider 通道（定稿）
 - **通道换向**：`/data/local/tmp/pickup_sqlite` 实测 App 进程写不进（`chmod 0771` 后仍 EACCES），「App 写轻量文件、system_server 读」这条路走不通。改为经已 exported 的 `TodoProvider` 双向传输：App 侧 `call("notiOffSet", csv)`，system_server 侧 `call("notiOff")` 取回 `Bundle["csv"]`。`notiOff` 只允许 `isTrustedSmsUid`（含 UID 1000/1001），`notiOffSet` 只允许本进程。
 - **定稿修复 5 处**：① `installModern` 初始化白名单时仍 `addAll(BUILTIN_PKGS)`，system_server 重启会把关掉的来源全塞回来——改为按开关过滤；② `pullNotiOffFromApp()` 只试 `ActivityThread.currentApplication()`（system_server 里通常为 null，通道静默失效）——补 `systemMain().getSystemContext()/getSystemUiContext()` 兜底；③ 拉取排在 `stamp<=0` 的 `return` 之后，快照文件缺失时开关永远不生效——提到判断之前；④ 拉到 CSV 但快照 mtime 未变时不重建白名单——返回值改为「集合是否变化」，变化即重建；⑤ 老用户升级时 `KEY_CSV` 为空会返回 `""` 把已关来源冲成全开——缺键时以 `KEY_OFF` 重建并回填。
