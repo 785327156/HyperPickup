@@ -15,11 +15,13 @@ public class CallerPolicyTest {
         int pass = 0;
         int fail = 0;
 
+        // 0.9.4：移除 com.oplus.mms / com.coloros.mms。
+        // 0.8.1 那次「移除小米（HyperOS/MIUI）以外的系统适配」把它们从
+        // CallerPolicy 里删掉了，但这条测试没跟着改，一直红着——
+        // 属于既有的测试漂移，不是提取逻辑的问题。以当前实现为准。
         String[] trusted = {
                 "com.android.mms",
                 "com.miui.mms",
-                "com.oplus.mms",
-                "com.coloros.mms",
                 "com.android.phone",
                 "com.android.providers.telephony"
         };
