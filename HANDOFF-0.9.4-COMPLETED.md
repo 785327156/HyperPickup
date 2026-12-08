@@ -118,15 +118,45 @@ sh /data/local/tmp/hp_test/e2e_noti.sh --expect skip          # 期望被拦截�
 3. [ ] 关闭总开关 → 立即停止提取；打开 → 恢复（热重载 1-2 秒生效）
 4. [ ] 全部通过后 tag `v0.9.4` + Release
 
-## 后续重构方向（已与 YG 讨论，未实施）
+## 后续重构方向（已与 YG 讨论）
 
-| 优先级 | 事项 | 收益 |
+| 优先级 | 事项 | 状态 |
 |---|---|---|
-| P0 ✅ | `e2e_noti.sh` / `build_apk.sh` | 已完成并实测 |
-| P1 | `HookState` 收拢散落的静态状态 | 根治「热重载后某处忘了重绑」 |
-| P1 | 提取逻辑离线回归测试 | 规则引擎彻底脱离真机 |
-| P2 | 配置「快照 + 信令」两段式 | 开关既正确又及时 |
+| P0 | `e2e_noti.sh` / `build_apk.sh` | ✅ 已完成并实测 |
+| P1 | `HookState` 收拢散落的静态状态 | ✅ 已完成（见下） |
+| P1 | 提取逻辑离线回归测试 | 待做 |
+| P2 | 配置「快照 + 信令」两段式 | 待做 |
 
-核心洞察：本轮四个根因本质都是**状态生命周期没有单一所有者**。热重载会 `new` 新实例，
-而静态字段/实例字段的归属全靠人工记忆（`bindRuntimeAfterReload` 写好了却从没被调用）。
-结构上让「只有一个地方能改状态」，比靠记得更可靠。
+### HookState 收拢（2026-12-08 完成）
+
+**核心洞察**：本轮四个根因本质都是**状态生命周期没有单一所有者**。热重载会 `new`
+新实例，而静态/实例字段的归属全靠人工记忆——`bindRuntimeAfterReload` 写好了
+却从没被调用，就是这么来的。结构上让「只有一个地方能改状态」，比靠记得更可靠。
+
+新增两个类：
+- **`HookState`** — 唯一所有者。`rebind(rt)` 是唯一更新 api 的入口，内部一并作废
+  所有派生缓存（`enabled` / `configStamp` / `nextRefreshAt`）。少清任何一个都会
+  重现「改了配置没反应」。
+- **`HookLog`** — 裸写 logcat 的日志层（`android.util.Log.println`），替代临时
+  `rawLog`。铁律：**诊断代码不能依赖被诊断对象的日志封装**。
+
+迁入的状态（9 处散落 → 1 处集中）：
+
+| 来源 | 字段 |
+|---|---|
+| `NotiHook` | `modernRuntime`、`installedFor`、`configStamp`、`nextRefresh`、`flagOn`、`lastUnreadableLogAt` |
+| `ModernHookRuntime` | `HANDLES` 句柄表 |
+| `NotiSources` | `hookOff` / `hookExtra` 快照 |
+| `HookTargets` | `stateOn` / `hookCustom` / `lastStamp` / `nextCheck` |
+
+刻意**不迁移**：`NotiSources.lastWriteOk`、`HookTargets.lastQuickOk`——
+纯 UI 提示标志，不参与 hook 侧判定，留在原地更清楚。
+
+**注意**：`HookState` 只放「需要跨热重载存活」的状态。一次性局部变量、纯计算结果
+不要进来，否则它会退化成杂物间，那时和散落的静态字段没区别。
+
+### 待做：离线提取回归
+
+规则引擎已有离线验证基础（`PickupExtractor.initForSystemProcess` + 反射调用），
+应固化成单元测试：5 条真实文案 + 20 条干扰文案（URL / 手机号 / 单号 / 量词 / 时间）。
+目标是**提取逻辑永远不需要上真机验证**。
