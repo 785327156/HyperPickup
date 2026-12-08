@@ -24,15 +24,15 @@ public class PkgInputTest {
     };
 
     public static void main(String[] args) throws Exception {
-        String repo = TestPaths.repo().toString();
-        Path srcDir = Paths.get(repo, "app", "src", "com", "github", "hyperpickup");
+        String repo = "D:\\project\\Xiaomi-HyperOs-pickup-code-grabber";
+        Path srcDir = Paths.get(repo, "app", "src", "io", "github", "okaidev", "pickupcode");
         Path tmp = Files.createTempDirectory("pkgtest");
         for (String f : NEED) {
             Path p = srcDir.resolve(f);
             if (Files.exists(p)) Files.copy(p, tmp.resolve(f));
         }
 
-        String androidJar = TestPaths.androidJar();
+        String androidJar = "D:\\develop\\android-sdk\\platforms\\android-34\\android.jar";
         StringBuilder cmd = new StringBuilder("javac -encoding UTF-8 -nowarn -cp ")
                 .append(androidJar).append(" -d ").append(tmp);
         for (String f : NEED) {

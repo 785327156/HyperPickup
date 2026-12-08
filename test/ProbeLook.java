@@ -19,12 +19,12 @@ public class ProbeLook {
     public static void main(String[] args) throws Exception {
         String body = args.length > 0 ? args[0]
                 : "包裹待签收【取件码-6-4-3009】，手机号已加密，享号码保护服务，点击查看详情>>";
-        String repo = TestPaths.repo().toString();
-        Path srcDir = Paths.get(repo, "app", "src", "com", "github", "hyperpickup");
+        String repo = "D:\\project\\Xiaomi-HyperOs-pickup-code-grabber";
+        Path srcDir = Paths.get(repo, "app", "src", "io", "github", "okaidev", "pickupcode");
         Path tmp = Files.createTempDirectory("pl");
         for (String f : NEED) Files.copy(srcDir.resolve(f), tmp.resolve(f));
 
-        String androidJar = TestPaths.androidJar();
+        String androidJar = "D:\\develop\\android-sdk\\platforms\\android-34\\android.jar";
         StringBuilder cmd = new StringBuilder("javac -encoding UTF-8 -nowarn -cp ")
                 .append(androidJar).append(" -d ").append(tmp);
         for (String f : NEED) cmd.append(" ").append(tmp.resolve(f));
