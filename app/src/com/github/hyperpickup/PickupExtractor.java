@@ -663,17 +663,7 @@ public class PickupExtractor {
             }
         }
         // 3) 后接量词/单位/时间（6折/132号/284号格口/3天/0.50元）
-        //
-        // 0.9.4 修复：原来直接 body.substring(end, end+4) 做 startsWith，
-        // 原文只要写成「284 号格口」「500 元」（数字与量词之间有空格）就整条失效——
-        // 实测「请到 3 号柜 284 号格口取件」误取 284、「取件码服务费 500 元」误取 500。
-        // 现在先跳过空白再匹配，与第 3.5 步短语匹配的处理保持一致。
-        int tailStart = end;
-        while (tailStart < body.length()
-                && (body.charAt(tailStart) == ' ' || body.charAt(tailStart) == '\u3000')) {
-            tailStart++;
-        }
-        String tail = body.substring(tailStart, Math.min(body.length(), tailStart + 4));
+        String tail = body.substring(end, Math.min(body.length(), end + 4));
         if (r != null && r.excludeTailWords != null) {
             for (String w : r.excludeTailWords) {
                 if (!w.isEmpty() && tail.startsWith(w)) return true;
@@ -701,59 +691,8 @@ public class PickupExtractor {
         if (end < body.length() && body.charAt(end) == ':') return true;
         // 6) 完整手机号
         if (P_PHONE.matcher(tok).matches() && tok.length() == 11) return true;
-        // 6.5) 带分隔符的电话号码
-        //
-        // 0.9.6：原来只认「连续 11 位手机号」，于是
-        //   「取件码问题请咨询 400-123-4567」  → 误取 400-123-4567
-        //   「请联系 138-1234-5678」          → 误取 138-1234-5678
-        // 都当成取件码写进待办了。驿站公告里出现客服电话非常常见，
-        // 而它的形状（3-3-4 / 3-4-4）恰好也符合横线码规则，必须按键值特征排除。
-        if (isPhoneLike(tok)) return true;
         // 7) 紧邻 * 号（顺丰*72778）
         if (start > 0 && body.charAt(start - 1) == '*') return true;
-        // 8) 紧贴在 _ . / 之后的片段
-        //
-        // 0.9.6：这些分隔符不在码形规则里，但引擎会「从分隔符处截一段」，
-        // 结果抓到残缺码：
-        //   「取件码 12.3456 到站」  → 误取 3456
-        //   「取件码 12/3456 到站」  → 误取 3456
-        // 残缺码比不抓更糟：用户会拿着错的码去取件。
-        // 同理，token 后面紧跟这些分隔符也说明它只是更长串的一部分。
-        if (start > 0 && "_.／/".indexOf(body.charAt(start - 1)) >= 0) return true;
-        if (end < body.length() && "_.／/".indexOf(body.charAt(end)) >= 0) return true;
-        return false;
-    }
-
-    /**
-     * 号码型 token 判定（含分隔符）。
-     *
-     * <p>只看「本身是不是电话」，不看上下文——上下文窗口在 TierD 阶段不可靠。
-     *
-     * <p>覆盖：
-     * <ul>
-     *   <li>400 / 800 开头的客服热线（400-123-4567、800-810-8888）</li>
-     *   <li>1[3-9] 开头的手机号带分隔（138-1234-5678、138 1234 5678）</li>
-     *   <li>带区号座机（010-12345678、0755-1234567）</li>
-     * </ul>
-     *
-     * <p><b>刻意不拦</b>：纯数字短码（如 552577），那是真实取件码；
-     * 只有「看起来像电话号码」的才拦，避免把真码误伤。
-     */
-    private static boolean isPhoneLike(String tok) {
-        if (tok == null) return false;
-        String digits = tok.replaceAll("\\D", "");
-        if (digits.length() < 7) return false;   // 太短，不像电话
-        // 必须是「纯数字 + 分隔符」构成，含字母的（M-2 / A1234）不在此列
-        if (!tok.matches("[0-9\\-\\s()+]+")) return false;
-
-        // 客服热线：400/800 + 7~8 位
-        if (digits.startsWith("400") || digits.startsWith("800")) {
-            return digits.length() >= 9 && digits.length() <= 11;
-        }
-        // 手机号（可能带分隔符）
-        if (digits.length() == 11 && digits.matches("1[3-9]\\d{9}")) return true;
-        // 带区号座机：0 开头，总长 10~12（010-12345678 / 0755-1234567）
-        if (digits.startsWith("0") && digits.length() >= 10 && digits.length() <= 12) return true;
         return false;
     }
 
