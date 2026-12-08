@@ -30,9 +30,9 @@ package com.github.hyperpickup;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 610;
+    static final int CURRENT_CODE = 611;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V0.10.0";
+    static final String CURRENT_VERSION = "V0.10.1";
 
     static final String REPO_URL = "https://github.com/785327156/HyperPickup";
 
