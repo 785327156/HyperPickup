@@ -1383,7 +1383,20 @@ public class LauncherActivity extends Activity {
                 pickupRows.addView(empty);
                 return;
             }
-            for (PickupRecord record : list) {
+            // 0.10.3：首页待取列表改用「货架序」——与「全部记录」页同一套规则。
+            //
+            // 原来是按时间倒排：同一驿站、同一货架、同一层的包裹会被新到的
+            // 其它地点的记录隔开，用户到了驿站要来回翻列表找齐。
+            // 现在：驿站分组聚拢 → 同站内按货架/层/号 → 完全同码才按时间。
+            // 直接复用 ShelfOrder.fullComparator()，避免两处排序规则漂移。
+            java.util.List<PickupRecord> sorted = new java.util.ArrayList<>(list);
+            try {
+                java.util.Collections.sort(sorted,
+                        new ShelfOrder.Helper(this).fullComparator());
+            } catch (Throwable ignored) {
+                // 排序失败时退回原顺序，不能让首页崩掉
+            }
+            for (PickupRecord record : sorted) {
                 pickupRows.addView(buildPickupRow(record));
             }
         });
