@@ -89,6 +89,12 @@ public class LauncherActivity extends Activity {
     private LinearLayout pickupCard;
     private LinearLayout pickupRows;
     private TextView pickupCount;
+    /** 0.10.4：待取列表是否展开全部（默认折叠，只显示 10 条）。 */
+    private boolean pickupExpanded = false;
+    /** 首页最多取多少条（比显示上限多留一截，用于判断是否还有更多）。 */
+    private static final int PICKUP_QUERY_LIMIT = 100;
+    /** 折叠时显示的条数。 */
+    private static final int PICKUP_FOLD_AT = 10;
     private LinearLayout heroCard;
     private ImageView heroIcon;
     private TextView heroTitle, heroSub;
@@ -879,13 +885,13 @@ public class LauncherActivity extends Activity {
         // v4.0.3 第二轮：这张卡是「软件内部记录」的表现形式——
         // 用户把它关掉，整块（标题 / 条数 / 查看全部 / 每条记录）一起消失，
         // 下面的规则集、写入目标、链路测试照常显示，不留空壳。
-        // 0.10.1：手动录入放在最上面——它是「入口」，待取列表是「结果」，
-        // 顺序上入口在结果之前更符合直觉；用户要补一条时不用先滚过整个列表。
-        buildManualEntryCard(box);
-
+        // 0.10.4：待取列表放最上面——用户打开首页第一件事是「看有哪些码要取」，
+        // 录入是低频操作。0.10.1 曾把录入放顶部，实际用下来每次打开都要
+        // 先滚过一大张录入表单才看到待取，本末倒置，按用户要求调回。
         if (LocalRecord.isOn(this)) {
             buildPickupCard(box);
         }
+        buildManualEntryCard(box);
 
         // 首页只展示包裹记录；配置、状态检查和诊断入口统一放在「设置」。
         return sv;
@@ -1371,11 +1377,11 @@ public class LauncherActivity extends Activity {
         if (pickupRows == null) return;
         // 0.3.0：首页刷新也做惰性超时标记，状态与列表页一致
         try { PickupRepository.get(this).autoMarkMissedSync(); } catch (Throwable ignored) { }
-        PickupRepository.get(this).pendingAsync(3, list -> {
+        PickupRepository.get(this).pendingAsync(PICKUP_QUERY_LIMIT, list -> {
             if (isFinishing() || isDestroyed() || pickupRows == null) return;
             pickupRows.removeAllViews();
             int count = list == null ? 0 : list.size();
-            pickupCount.setText(count >= 3 ? "3+ 个" : count + " 个");
+            pickupCount.setText(count >= PICKUP_QUERY_LIMIT ? PICKUP_QUERY_LIMIT + "+ 个" : count + " 个");
             if (count == 0) {
                 TextView empty = UiKit.text(this, "暂无待取包裹 · 新码自动入列",
                         12.5f, UiKit.INK3);
@@ -1385,9 +1391,7 @@ public class LauncherActivity extends Activity {
             }
             // 0.10.3：首页待取列表改用「货架序」——与「全部记录」页同一套规则。
             //
-            // 原来是按时间倒排：同一驿站、同一货架、同一层的包裹会被新到的
-            // 其它地点的记录隔开，用户到了驿站要来回翻列表找齐。
-            // 现在：驿站分组聚拢 → 同站内按货架/层/号 → 完全同码才按时间。
+            // 排序优先级：同一驿站聚拢 → 同快递站 → 同货架 → 同层 → 号 → 时间。
             // 直接复用 ShelfOrder.fullComparator()，避免两处排序规则漂移。
             java.util.List<PickupRecord> sorted = new java.util.ArrayList<>(list);
             try {
@@ -1396,8 +1400,29 @@ public class LauncherActivity extends Activity {
             } catch (Throwable ignored) {
                 // 排序失败时退回原顺序，不能让首页崩掉
             }
-            for (PickupRecord record : sorted) {
-                pickupRows.addView(buildPickupRow(record));
+
+            // 0.10.4：默认只显示前 10 条，其余折叠。
+            // 原来首页只查 3 条、写死「3+」，用户看不到具体有几件、
+            // 也不能在首页展开——想看全部只能跳到记录页。
+            int show = (pickupExpanded || count <= PICKUP_FOLD_AT)
+                    ? count : PICKUP_FOLD_AT;
+            for (int i = 0; i < show; i++) {
+                pickupRows.addView(buildPickupRow(sorted.get(i)));
+            }
+
+            if (count > PICKUP_FOLD_AT) {
+                final int hidden = count - PICKUP_FOLD_AT;
+                TextView toggle = UiKit.chipButton(this, P,
+                        pickupExpanded ? "收起" : "展开其余 " + hidden + " 条", "ghost");
+                LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+                tl.setMargins(0, dp(4), 0, 0);
+                toggle.setLayoutParams(tl);
+                toggle.setOnClickListener(v -> {
+                    pickupExpanded = !pickupExpanded;
+                    refreshPickupCard();
+                });
+                pickupRows.addView(toggle);
             }
         });
     }
