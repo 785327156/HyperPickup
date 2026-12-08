@@ -125,6 +125,15 @@ public class ExtractRegressionTest {
             System.out.println("       通知=" + viaNoti + "  短信=" + viaSms);
         }
 
+        System.out.println("---- 剪贴板粘贴场景（0.10.2）----");
+        // 粘贴进来的通常是整条短信：带【】品牌、前后寒暄、甚至掺着验证码，
+        // 要能从中稳定取出取件码。这组锁住「粘贴识别」与「自动识别」同源。
+        expectCode("整条菜鸟短信",
+                "【菜鸟驿站】您的包裹已到幸福小区南门菜鸟驿站，取件码 8-2-3456，请及时领取", "8-2-3456");
+        expectCode("带验证码干扰",
+                "【快递】取件码 5-1-2345，本条短信验证码 889900", "5-1-2345");
+        expectEmpty("粘贴纯广告", "【某店】双十一大促，全场五折，快来抢购");
+
         System.out.println("");
         System.out.println("ExtractRegressionTest: pass=" + pass + " fail=" + fail);
         if (fail > 0) {

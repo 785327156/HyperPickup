@@ -968,11 +968,26 @@ public class LauncherActivity extends Activity {
 
         // 卡片作用说明：写清「什么情况下该用它」，而不是复述标题
         TextView intro = UiKit.text(this,
-                "短信没收到、或线下拿到取件码时，在这里补一条。录入后会出现在下方待取列表。",
+                "短信没收到、或线下拿到取件码时，在这里补一条。\n"
+                        + "已经复制了短信？点「从剪贴板识别」，自动填好取件码和驿站。",
                 12f, UiKit.INK3);
         intro.setLineSpacing(dp(3), 1.1f);
         intro.setPadding(0, dp(6), 0, dp(12));
         card.addView(intro);
+
+        // ---- 一键从剪贴板识别（0.10.2）----
+        //
+        // 为什么做这个：用户拿到取件码的场景多是「看到一条短信」，
+        // 让他自己从一大段话里挑出 8-2-3456 再手动输，是最费劲的一步。
+        // 复制短信 → 点一下 → 自动填好码和驿站，省掉全部手工。
+        //
+        // 刻意不自动读剪贴板：Android 10+ 后台读剪贴板会被系统提示
+        // 「XX 读取了剪贴板」，用户会以为在偷窥。改成显式点按钮才读。
+        TextView pasteBtn = UiKit.chipButton(this, P, "从剪贴板识别", "ghost");
+        pasteBtn.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42)));
+        card.addView(pasteBtn);
+        card.addView(spacer(12));
 
         // ---- 取件码 ----
         card.addView(UiKit.fieldLabel(this, "取件码"));
@@ -1005,6 +1020,51 @@ public class LauncherActivity extends Activity {
         }));
         card.addView(timeBtn, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        pasteBtn.setOnClickListener(v -> {
+            CharSequence clip = null;
+            try {
+                android.content.ClipboardManager cm =
+                        (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null
+                        && cm.getPrimaryClip().getItemCount() > 0) {
+                    clip = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+                }
+            } catch (Throwable ignored) { }
+
+            String text = clip == null ? "" : clip.toString().trim();
+            if (text.isEmpty()) {
+                Toast.makeText(this, "剪贴板是空的，先复制那条短信", Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            // 走与短信通道完全相同的引擎，保证「粘贴识别」和「自动识别」
+            // 对同一段文本给出同样结果——两套逻辑迟早会漂移。
+            java.util.List<String> codes;
+            String place;
+            try {
+                codes = PickupExtractor.extract(null, text);
+                place = PickupExtractor.extractPlace(null, text);
+            } catch (Throwable t) {
+                Toast.makeText(this, "识别失败：" + t, Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            if (codes == null || codes.isEmpty()) {
+                Toast.makeText(this, "这段文字里没找到取件码", Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            // 多个码时填第一个，并告知有几个——用户可自行改
+            codeEdit.setText(codes.get(0));
+            if (place != null && !place.trim().isEmpty() && !"—".equals(place.trim())) {
+                placeEdit.setText(place.trim());
+            }
+            String msg = codes.size() == 1
+                    ? "已识别取件码 " + codes.get(0)
+                    : "这段里有 " + codes.size() + " 个码，已填第一个：" + codes.get(0);
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+        });
 
         // ---- 保存按钮 ----
         card.addView(spacer(12));
@@ -1051,6 +1111,37 @@ public class LauncherActivity extends Activity {
         v.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(dpVal)));
         return v;
+    }
+
+    /**
+     * 列表用的紧凑时间：今天 HH:mm / 昨天 HH:mm / M月d日。
+     *
+     * <p>与录入区的 {@link #fmtTime} 分开：那边要提示「点击修改」，这里只要时间本身。
+     * 混用会让列表里每行都拖着「（点击修改）」四个字。
+     */
+    private String shortTime(long ms) {
+        java.util.Calendar now = java.util.Calendar.getInstance();
+        java.util.Calendar t = java.util.Calendar.getInstance();
+        t.setTimeInMillis(ms);
+        String hm = String.format(java.util.Locale.CHINA, "%02d:%02d",
+                t.get(java.util.Calendar.HOUR_OF_DAY), t.get(java.util.Calendar.MINUTE));
+        if (now.get(java.util.Calendar.YEAR) == t.get(java.util.Calendar.YEAR)
+                && now.get(java.util.Calendar.DAY_OF_YEAR) == t.get(java.util.Calendar.DAY_OF_YEAR)) {
+            return "今天 " + hm;
+        }
+        now.add(java.util.Calendar.DAY_OF_YEAR, -1);
+        if (now.get(java.util.Calendar.YEAR) == t.get(java.util.Calendar.YEAR)
+                && now.get(java.util.Calendar.DAY_OF_YEAR) == t.get(java.util.Calendar.DAY_OF_YEAR)) {
+            return "昨天 " + hm;
+        }
+        if (now.get(java.util.Calendar.YEAR) == t.get(java.util.Calendar.YEAR)) {
+            return String.format(java.util.Locale.CHINA, "%d月%d日",
+                    t.get(java.util.Calendar.MONTH) + 1, t.get(java.util.Calendar.DAY_OF_MONTH));
+        }
+        return String.format(java.util.Locale.CHINA, "%d年%d月%d日",
+                t.get(java.util.Calendar.YEAR),
+                t.get(java.util.Calendar.MONTH) + 1,
+                t.get(java.util.Calendar.DAY_OF_MONTH));
     }
 
     /** 时间显示格式：今天/昨天用相对说法，其它给完整日期。 */
@@ -1317,6 +1408,24 @@ public class LauncherActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         placeLp.setMargins(dp(10), 0, dp(8), 0);
         row.addView(place, placeLp);
+
+        // 0.10.2：显示这条码是什么时候进来的。
+        //
+        // 为什么必须有：列表按时间排序、并按「N 天未取转超时」染色，
+        // 但界面上一直看不到时间——用户无法判断「这条是今天还是上周的」，
+        // 也就无法理解为什么某条被标成超时。
+        // 自动识别的用 receivedAt（短信/通知到达时间），
+        // 手动录入的 receivedAt 就是用户填的录入时间，语义一致。
+        long ts = record.receivedAt > 0 ? record.receivedAt
+                : (record.createdAt > 0 ? record.createdAt : 0L);
+        if (ts > 0) {
+            TextView time = UiKit.text(this, shortTime(ts), 11.5f, UiKit.INK3);
+            time.setMaxLines(1);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tlp.setMargins(0, 0, dp(8), 0);
+            row.addView(time, tlp);
+        }
 
         // v4.0.1：按钮文案从「完成」改成「✓ 取件」。
         // 「完成」在这里是个动作按钮（点了就标记为完成），
