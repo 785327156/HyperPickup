@@ -146,13 +146,18 @@ final class ModernHookRuntime {
      * {@code new} 一个全新的 ModernHookRuntime，新实例的 Map 是空的，于是
      * {@code replaceAllHooks()} 遍历 0 项、返回 0——日志恰好是
      * {@code 替换 Hook 实例数=0 / 框架侧旧 Hook 数=4}，新代码永远接管不了已装的 Hook。
-     * 改成 <b>进程级静态</b>：同一进程内所有 runtime 实例共享同一张表。
+     *
+     * <p>现在这张表归 {@link HookState} 所有（进程级唯一所有者）。
+     * 这里只是取它的引用，不再自己持有状态——避免出现第二份真相。
      */
-    private static final java.util.Map<String, XposedInterface.HookHandle> HANDLES =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private static java.util.Map<String, XposedInterface.HookHandle> handleTable() {
+        return HookState.get().hookHandles();
+    }
 
-    /** 兼容原字段名（实例视图就是上面那张静态表）。 */
-    private final java.util.Map<String, XposedInterface.HookHandle> handles = HANDLES;
+    /** 兼容原字段名。 */
+    private java.util.Map<String, XposedInterface.HookHandle> handles() {
+        return handleTable();
+    }
 
     void hook(Executable executable, XposedInterface.Hooker hooker) {
         XposedInterface.HookHandle h = api.hook(executable)
@@ -164,7 +169,7 @@ final class ModernHookRuntime {
                 .setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH)
                 .intercept(hooker);
         if (h != null) {
-            handles.put(executable.getDeclaringClass().getName() + "#"
+            handles().put(executable.getDeclaringClass().getName() + "#"
                     + executable.getName() + "/" + executable.getParameterCount(), h);
         }
     }
@@ -180,7 +185,7 @@ final class ModernHookRuntime {
     int replaceAllHooks(HookerFactory factory) {
         if (api == null || factory == null) return 0;
         int ok = 0, fail = 0;
-        for (java.util.Map.Entry<String, XposedInterface.HookHandle> e : handles.entrySet()) {
+        for (java.util.Map.Entry<String, XposedInterface.HookHandle> e : handles().entrySet()) {
             try {
                 XposedInterface.Hooker h = factory.create(e.getKey());
                 if (h == null) continue;
