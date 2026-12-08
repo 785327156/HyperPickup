@@ -30,9 +30,9 @@ package com.github.hyperpickup;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 605;
+    static final int CURRENT_CODE = 606;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V0.9.5";
+    static final String CURRENT_VERSION = "V0.9.6";
 
     static final String REPO_URL = "https://github.com/785327156/HyperPickup";
 
@@ -72,9 +72,10 @@ final class ReleaseNotes {
      * 「版本轨迹」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
-            { "少误抓一类数字", "「3 栋 502 户」「302 房」这类门牌号不会再被当成取件码" },
-            { "回归测试扩容", "语料集增加到 199 条，覆盖门牌号、格口号、金额、空格写法等易混场景" },
-            { "内部清理", "移除废弃的日志辅助方法，统一走分级日志；测试不再往仓库根目录丢临时文件" },
+            { "不再把电话当取件码", "「取件码问题请咨询 400-123-4567」这类客服热线不会再被误存" },
+            { "残缺码不再入列", "「取件码 12.3456」以前会被截成 3456 存进待办，现在直接跳过——不抓比抓错好" },
+            { "门牌号不再误抓", "「3 栋 502 户」「302 房」这类号码已排除" },
+            { "语料扩到 213 条", "覆盖客服电话、分隔符、门牌号、空格写法等易混场景" },
     };
 
     private ReleaseNotes() { }
