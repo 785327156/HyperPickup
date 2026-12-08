@@ -64,6 +64,7 @@ CP="$OUT/classes:$APPCLS:$SDK_JAR"
 # 看起来像「测试失败」，其实只是运行器配错。
 TESTS=(
     "com.github.hyperpickup.ExtractRegressionTest"
+    "RulesRegression"
     "FullReg"
     "ChannelParity"
     "com.github.hyperpickup.TierExclusionTest"
