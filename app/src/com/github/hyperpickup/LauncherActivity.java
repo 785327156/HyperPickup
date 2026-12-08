@@ -1280,13 +1280,10 @@ public class LauncherActivity extends Activity {
                         : "已手动添加 " + extras.size() + " 个",
                 UiKit.chevron(this, P));
         toolsCard.addView(addBox);
-        toolsCard.addView(UiKit.divider(this, P));
-        toolsCard.addView(toolRow(R.drawable.ic_refresh, "恢复全部内置来源",
-                "把所有 App 的通知提取重新打开，并清空已移除列表", v -> {
-                    NotiSources.resetAll(this);
-                    rebuildUi();
-                    Toast.makeText(this, "已恢复：所有内置来源都开启", Toast.LENGTH_SHORT).show();
-                }));
+        // 0.9.9：去掉了「恢复全部内置来源」。
+        // 它本来是为了兜住「误删了内置项不知怎么找回」，
+        // 现在每条删掉的来源都会出现在下方「已移除」里、点一下就能恢复，
+        // 一个全局重置按钮反而成了多余的大按钮（还可能一键清掉用户的手动配置）。
         box.addView(toolsCard, UiKit.cardLp(this, 0f));
         addBox.setOnClickListener(v -> showCustomSourceDialog());
 
@@ -1325,23 +1322,15 @@ public class LauncherActivity extends Activity {
 
             String label = AppLabels.displayName(this, pkg);
 
-            // 右侧配件：只有自定义项带红叉（可删）。
+            // 右侧配件：开关 + 「删除」文字按钮。
             //
-            // 0.9.8：去掉了「内置」「手动添加」两个徽标——用户明确说不用区分。
-            // 列表本来就是「同一个 App 列表」，给每行贴身份标签反而增加噪声；
-            // 红叉保留是因为它是**操作**（删除），不是身份标记。
+            // 0.9.9：删除入口统一到这里。
+            // 之前是「自定义项点红叉 / 内置项长按整行」两套手势，都不可发现——
+            // 红叉太小、长按没有任何视觉提示，用户根本不知道能删。
+            // 现在两种来源都是同一个带文字的按钮，位置固定在开关后面。
             LinearLayout acc = new LinearLayout(this);
             acc.setOrientation(LinearLayout.HORIZONTAL);
             acc.setGravity(Gravity.CENTER_VERTICAL);
-
-            if (isExtra) {
-                ImageView del = UiKit.icon(this, R.drawable.ic_x, 18, UiKit.DANGER);
-                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(18), dp(18));
-                dlp.setMargins(dp(10), 0, dp(4), 0);
-                del.setLayoutParams(dlp);
-                acc.addView(del);
-                del.setOnClickListener(v -> confirmRemoveExtra(pkg));
-            }
 
             final UiKit.Switch sw = new UiKit.Switch(this, P, NotiSources.isEnabled(this, pkg));
             sw.setOnToggle(on -> {
@@ -1353,29 +1342,16 @@ public class LauncherActivity extends Activity {
             });
             acc.addView(sw);
 
+            // 删除按钮放在开关后面，带文字（不是图标）：
+            // 文字比红叉更容易被发现，也不用猜长按能做什么。
+            TextView delBtn = UiKit.text(this, "删除", 12.5f, UiKit.DANGER);
+            delBtn.setPadding(dp(12), dp(6), dp(4), dp(6));
+            delBtn.setOnClickListener(v -> confirmRemoveSource(pkg, isExtra));
+            acc.addView(delBtn);
+
+            // 整行不再有点击/长按行为：点击行什么都删不掉，
+            // 删除只认那个写着「删除」的按钮，避免误触。
             LinearLayout row = UiKit.row(this, P, 0, label, pkg, acc);
-            row.setOnClickListener(v -> {
-                if (isExtra) confirmRemoveExtra(pkg);
-            });
-            if (!isExtra) {
-                // 内置项：长按可移除（可恢复）；手动项：点击即移除
-                row.setOnLongClickListener(v -> {
-                    UiKit.dialog(this, P, R.drawable.ic_alert, "移除 " + label,
-                            "移除后它不再出现在这个列表里，也不会读取它的通知。\n"
-                                    + "可以随时在下方「已移除」里恢复。", null,
-                            UiKit.primary("移除", () -> {
-                                NotiSources.remove(this, pkg);
-                                rebuildUi();
-                                Toast.makeText(this, "已移除 " + label, Toast.LENGTH_SHORT).show();
-                            }),
-                            UiKit.ghost("只关闭", () -> {
-                                NotiSources.setEnabled(this, pkg, false);
-                                rebuildUi();
-                            }),
-                            UiKit.ghost("取消", null));
-                    return true;
-                });
-            }
 
             ImageView iv = new ImageView(this);
             AppIcons.bind(iv, this, pkg);
@@ -1387,6 +1363,39 @@ public class LauncherActivity extends Activity {
             appCard.addView(row);
         }
         box.addView(appCard);
+
+        // 0.9.9：恢复「已移除（点一下恢复）」区域。
+        //
+        // 它在中途合并列表时被一起替换掉了——这是个严重遗漏：
+        // 删掉的来源没有任何地方能找回来，用户只能卸载重装。
+        // 既然所有删除都走同一个入口，恢复也必须有一个统一出口。
+        final java.util.List<String> removedList = NotiSources.removed(this);
+        if (!removedList.isEmpty()) {
+            box.addView(UiKit.groupLabel(this, P, "已移除（点一下恢复）"));
+            LinearLayout rmCard = UiKit.card(this, P);
+            boolean firstRm = true;
+            for (final String pkg : removedList) {
+                if (!firstRm) rmCard.addView(UiKit.divider(this, P));
+                firstRm = false;
+                final String rmLabel = AppLabels.displayName(this, pkg);
+                LinearLayout row = UiKit.row(this, P, 0,
+                        rmLabel, pkg, UiKit.value(this, P, "恢复"));
+                row.setOnClickListener(v -> {
+                    NotiSources.restore(this, pkg);
+                    rebuildUi();
+                    Toast.makeText(this, "已恢复 " + rmLabel, Toast.LENGTH_SHORT).show();
+                });
+                // 与列表里一样补图标，避免同一批数据两种排版
+                ImageView riv = new ImageView(this);
+                AppIcons.bind(riv, this, pkg);
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(38), dp(38));
+                rlp.setMargins(0, 0, dp(13), 0);
+                riv.setLayoutParams(rlp);
+                row.addView(riv, 0);
+                rmCard.addView(row);
+            }
+            box.addView(rmCard, UiKit.cardLp(this, 0f));
+        }
 
         // v4.5：自定义来源改用弹窗承载（设置监听在顶部工具行处完成）。
 
@@ -1406,25 +1415,61 @@ public class LauncherActivity extends Activity {
     /**
      * v4.6：从列表里直接移除某个手动添加的来源（二次确认）。
      */
-    private void confirmRemoveExtra(final String pkg) {
-        UiKit.dialog(this, P, R.drawable.ic_ban, "移除这个来源？",
-                pkg + "\n\n移除后它的通知不再被读取，约 30 秒生效。",
+    /**
+     * 统一的「删除来源」入口（0.9.9）。
+     *
+     * <p>以前删除有三条互不相同的路：
+     * <ul>
+     *   <li>自定义来源：点行 / 点红叉 → confirmRemoveExtra（只删旧键）</li>
+     *   <li>内置来源：长按行 → 弹窗（删到「已移除」列表）</li>
+     *   <li>恢复全部内置来源：顶部工具行</li>
+     * </ul>
+     * 三条路的数据落点、可恢复性、二次确认文案都不一样，用户很难预期，
+     * 代码里也要维护三套。现在统一成：每行开关后面一个「删除」按钮，
+     * 内置和自定义走同一个确认弹窗，内部再按类型分派到正确的存储。
+     *
+     * <p>可恢复性刻意保持一致：两者都能在「已移除」里点一下恢复。
+     */
+    private void confirmRemoveSource(final String pkg, final boolean isExtra) {
+        final String label = AppLabels.displayName(this, pkg);
+        UiKit.dialog(this, P, R.drawable.ic_ban, "删除「" + label + "」？",
+                "删除后不再读取它的通知，短信通道不受影响。\n"
+                        + "可以在下方「已移除」里点一下恢复。",
                 null,
-                UiKit.primary("移除", () -> {
-                    java.util.List<String> keep = new java.util.ArrayList<>();
-                    for (String p : ProcessSync.getExtraNotiPkgs(this).split("[\\n,，\\s]+")) {
-                        String t = p.trim();
-                        if (!t.isEmpty() && !t.equals(pkg)) keep.add(t);
+                UiKit.primary("删除", () -> {
+                    if (isExtra) {
+                        // 自定义来源：从「手动添加」列表里摘掉
+                        java.util.List<String> keep = new java.util.ArrayList<>();
+                        for (String p : ProcessSync.getExtraNotiPkgs(this).split("[\\n,，\\s]+")) {
+                            String t = p.trim();
+                            if (!t.isEmpty() && !t.equals(pkg)) keep.add(t);
+                        }
+                        StringBuilder sb = new StringBuilder();
+                        for (String p : keep) {
+                            if (sb.length() > 0) sb.append(',');
+                            sb.append(p);
+                        }
+                        ProcessSync.setExtraNotiPkgs(this, sb.toString());
+                        // 新键也一并清，否则 NotiSources 那边还留着
+                        try {
+                            java.util.List<String> keep2 = new java.util.ArrayList<>();
+                            for (String p : NotiSources.getExtraLocal(this).split("[\\n,，\\s]+")) {
+                                String t = p.trim();
+                                if (!t.isEmpty() && !t.equals(pkg)) keep2.add(t);
+                            }
+                            StringBuilder sb2 = new StringBuilder();
+                            for (String p : keep2) {
+                                if (sb2.length() > 0) sb2.append(',');
+                                sb2.append(p);
+                            }
+                            NotiSources.setExtraLocal(this, sb2.toString());
+                        } catch (Throwable ignored) { }
+                    } else {
+                        // 内置来源：进「已移除」，可恢复
+                        NotiSources.remove(this, pkg);
                     }
-                    StringBuilder sb = new StringBuilder();
-                    for (String p : keep) {
-                        if (sb.length() > 0) sb.append(',');
-                        sb.append(p);
-                    }
-                    ProcessSync.setExtraNotiPkgs(this, sb.toString());
-                    Toast.makeText(this, "已移除 " + pkg + "（约 30 秒生效）",
-                            Toast.LENGTH_SHORT).show();
                     rebuildUi();
+                    Toast.makeText(this, "已删除 " + label, Toast.LENGTH_SHORT).show();
                 }),
                 UiKit.ghost("取消", null)).show();
     }
