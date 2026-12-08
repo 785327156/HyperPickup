@@ -139,9 +139,20 @@ final class ModernHookRuntime {
         XposedInterface.Hooker create(String key);
     }
 
-    /** 已装 Hook 句柄：热重载后靠 replaceHook 让新代码接管，而不是重新 hook。 */
-    private final java.util.Map<String, XposedInterface.HookHandle> handles =
+    /**
+     * 已装 Hook 句柄：热重载后靠 replaceHook 让新代码接管，而不是重新 hook。
+     *
+     * <p><b>0.9.4 修复</b>：原来是实例字段（{@code private final Map}）。热重载会
+     * {@code new} 一个全新的 ModernHookRuntime，新实例的 Map 是空的，于是
+     * {@code replaceAllHooks()} 遍历 0 项、返回 0——日志恰好是
+     * {@code 替换 Hook 实例数=0 / 框架侧旧 Hook 数=4}，新代码永远接管不了已装的 Hook。
+     * 改成 <b>进程级静态</b>：同一进程内所有 runtime 实例共享同一张表。
+     */
+    private static final java.util.Map<String, XposedInterface.HookHandle> HANDLES =
             new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 兼容原字段名（实例视图就是上面那张静态表）。 */
+    private final java.util.Map<String, XposedInterface.HookHandle> handles = HANDLES;
 
     void hook(Executable executable, XposedInterface.Hooker hooker) {
         XposedInterface.HookHandle h = api.hook(executable)
