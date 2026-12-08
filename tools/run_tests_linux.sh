@@ -19,7 +19,33 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT" || exit 2
 
-SDK_JAR="${ANDROID_JAR:-/workspace/work/android-sdk/platforms/android-34/android.jar}"
+# android.jar 位置：不写死机器路径。
+# 优先级：环境变量 ANDROID_JAR > local.properties 的 sdk.dir > ANDROID_HOME/ANDROID_SDK_ROOT。
+# local.properties 由 Gradle / Android Studio 维护，已在 .gitignore 里，换机自动适配。
+resolve_android_jar() {
+    if [ -n "${ANDROID_JAR:-}" ] && [ -f "$ANDROID_JAR" ]; then
+        printf '%s' "$ANDROID_JAR"; return 0
+    fi
+    local sdk=""
+    if [ -f "$ROOT/local.properties" ]; then
+        sdk="$(sed -n 's/^sdk\.dir=//p' "$ROOT/local.properties" | head -1 | tr -d '\r')"
+        # Windows 版会写成 C\:\\Users\\...，反转义一下
+        sdk="$(printf '%s' "$sdk" | sed 's/\\\\/\\/g; s/\\:/:/g')"
+    fi
+    [ -z "$sdk" ] && sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+    if [ -n "$sdk" ] && [ -f "$sdk/platforms/android-34/android.jar" ]; then
+        printf '%s' "$sdk/platforms/android-34/android.jar"; return 0
+    fi
+    return 1
+}
+
+SDK_JAR="$(resolve_android_jar)"
+if [ -z "$SDK_JAR" ]; then
+    echo "FAIL: 找不到 android.jar"
+    echo "  请在 local.properties 里配置 sdk.dir=/path/to/android-sdk"
+    echo "  或设置环境变量 ANDROID_JAR=/path/to/android.jar"
+    exit 2
+fi
 APPCLS="app/build/intermediates/javac/debug/classes"
 OUT="test/out-linux"
 ONLY=""

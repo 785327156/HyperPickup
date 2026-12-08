@@ -185,9 +185,7 @@ public class RulesRegression {
         // javac -sourcepath 自动推导依赖链。任何一环出问题都表现为「测试跑不了」，
         // 而且路径写死 Windows（D:\project\...）。
         // 现在直接用 assembleDebug 编译好的 app classes —— 装机同一份字节码。
-        String repo = (args.length > 0) ? args[0]
-                : (System.getenv("PICKUP_REPO") != null ? System.getenv("PICKUP_REPO")
-                : System.getProperty("user.dir"));
+        String repo = TestPaths.repo().toString();
 
         String appCls = System.getProperty("hp.classes",
                 Paths.get(repo, "app", "build", "intermediates", "javac", "debug", "classes").toString());
@@ -197,9 +195,7 @@ public class RulesRegression {
             System.exit(2);
         }
 
-        String androidJar = (args.length > 1) ? args[1]
-                : System.getenv().getOrDefault("ANDROID_JAR",
-                "/workspace/work/android-sdk/platforms/android-34/android.jar");
+        String androidJar = TestPaths.androidJar();
 
         URLClassLoader cl = new URLClassLoader(new URL[]{Paths.get(appCls).toUri().toURL(), Paths.get(androidJar).toUri().toURL()});
         Class<?> k = cl.loadClass("com.github.hyperpickup.PickupExtractor");
