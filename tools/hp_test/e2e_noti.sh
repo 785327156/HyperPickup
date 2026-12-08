@@ -118,6 +118,7 @@ ok "通知已进入 NMS tag=$TAG"
 elapsed=0
 HIT=""
 SKIP_REASON=""
+DEDUP_REASON=""
 DONE=0
 while [ "$elapsed" -lt "$TIMEOUT" ]; do
     NEW_LSPD="$(tail -n +$((BASE_LSPD + 1)) "$LSPD_LOG" 2>/dev/null | grep "PICKUPDEBUG")"
@@ -129,12 +130,20 @@ while [ "$elapsed" -lt "$TIMEOUT" ]; do
     if echo "$NEW_LSPD" | grep -q "codes=\[$CODE\]"; then
         HIT="extract"
     fi
-    if echo "$NEW_LOGCAT" | grep -q "已写入待办 \[$CODE\]"; then
+    # 写入回执的两种口径（0.11.1 起区分「只存本机」与「写系统待办」）：
+    #   PROVIDER-CALL: 已写入待办 [code]        —— 真写进了小米笔记
+    #   PROVIDER-CALL: 仅记入内部记录 [code]    —— 用户只留本机，属正常成功
+    # 旧文案「已写入待办 [code]」不带前缀，一并保留兼容。
+    if echo "$NEW_LOGCAT" | grep -qE "PROVIDER-CALL: (已写入待办|仅记入内部记录) \[$CODE\]"; then
         HIT="written"
         DONE=1
         break
     fi
-    SKIP_REASON="$(echo "$NEW_LSPD" | grep -oE "noti skip: [^,]*($PKG)?" | head -1)"
+
+    # 去重跳过不算拦截：同名通知被系统重载时必然出现，
+    # 真正判成败的是上面那条写入回执。单独记下来只用于排错展示。
+    DEDUP_REASON="$(echo "$NEW_LSPD" | grep -oE "noti skip: 30s 内重复[^]]*codes=\[$CODE\]" | head -1)"
+    SKIP_REASON="$(echo "$NEW_LSPD" | grep "noti skip:" | grep -v "30s 内重复" | grep -oE "noti skip: [^,]*($PKG)?" | head -1)"
     [ -z "$SKIP_REASON" ] && SKIP_REASON="$(echo "$NEW_LOGCAT" | grep -oE "(总开关关闭|无 Notification 参数|正文为空) pkg=$PKG" | head -1)"
     [ -z "$SKIP_REASON" ] && SKIP_REASON="$(echo "$NEW_LSPD" | grep -oE "codes=\[\]" | head -1 | sed 's/.*/提取为空（codes=[]）/')"
     [ -n "$SKIP_REASON" ] && { DONE=1; break; }
@@ -157,10 +166,11 @@ if [ "$EXPECT" = "hit" ]; then
         fail "没有等到写入回执（HIT=$HIT）"
     fi
     ok "提取成功 codes=[$CODE]"
-    ok "已写入待办"
+    ok "写入回执已确认"
+    [ -n "$DEDUP_REASON" ] && echo "  info 同名通知重载触发去重（正常）：$DEDUP_REASON"
 
     # 顺带报一下去重结果，dedup=1 是正常现象（同名通知重载两次）
-    echo "$NEW_LOGCAT" | grep -oE "status=written codes=[0-9]+ written=[0-9]+ dedup=[0-9]+ failed=[0-9]+" | tail -1 | sed 's/^/  stat /'
+    echo "$NEW_LOGCAT" | grep -oE "PROVIDER-CALL: status=[a-z_]+ codes=[0-9]+ written=[0-9]+ dedup=[0-9]+ failed=[0-9]+" | tail -1 | sed 's/^/  stat /'
 else
     # 期望跳过：只要没写进待办就算通过，并说明它停在哪一步
     if [ "$HIT" = "written" ]; then
