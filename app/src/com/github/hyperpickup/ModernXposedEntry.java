@@ -58,6 +58,49 @@ public final class ModernXposedEntry extends XposedModule {
         } catch (Throwable t) {
             Log.w("PICKUPDEBUG", "onHotReloaded 刷新失败: " + t);
         }
+        // 0.9.4 关键：热重载不会替换已装好的 inline Hook，必须显式把 hooker
+        // 换成新类里的实现，否则新代码永远不生效（表现为「重载成功但行为没变」）。
+        int replaced = -1;
+        try {
+            replaced = NotiHook.replaceHooksForHotReload(runtime);
+            Log.i("PICKUPDEBUG", "onHotReloaded 替换 Hook 实例数=" + replaced);
+        } catch (Throwable t) {
+            Log.w("PICKUPDEBUG", "onHotReloaded 替换 Hook 失败: " + t);
+        }
+        // 0.9.4 关键二号：替换数为 0 说明「这个进程从来没装过 Hook」——
+        // 典型场景就是 system_server 被杀后重生（新 PID），框架把它纳入作用域
+        // 却没走 onSystemServerStarting，于是 hook 表是空的、通知全漏。
+        // 这时必须在这里补装一遍，否则热重载永远是空转。
+        java.util.List<io.github.libxposed.api.XposedInterface.HookHandle> olds = null;
+        try { olds = param.getOldHookHandles(); } catch (Throwable ignored) { }
+        int oldCount = olds == null ? -1 : olds.size();
+        Log.i("PICKUPDEBUG", "onHotReloaded 框架侧旧 Hook 数=" + oldCount
+                + " 进程=" + param.getProcessName() + " 是系统=" + param.isSystemServer());
+        if (replaced == 0 && (oldCount <= 0)) {
+            try {
+                Log.i("PICKUPDEBUG", "onHotReloaded: 本进程从未装过 Hook → 补装");
+                // 用目标类自己的 ClassLoader：system_server 里 NMS 属于 boot classpath，
+                // 只有它能看见 com.android.server.notification.NotificationManagerService。
+                ClassLoader loader = null;
+                try {
+                    loader = Class.forName("com.android.server.notification.NotificationManagerService",
+                            false, ClassLoader.getSystemClassLoader()).getClassLoader();
+                } catch (Throwable ignored) { }
+                if (loader == null) loader = ClassLoader.getSystemClassLoader();
+                installHooksForProcess(runtime, "system", loader, true);
+            } catch (Throwable t) {
+                Log.w("PICKUPDEBUG", "onHotReloaded 补装失败: " + t);
+            }
+        }
+    }
+
+    /** 按进程名安装对应 Hook（热重载补装与正常启动共用）。 */
+    private static void installHooksForProcess(ModernHookRuntime runtime, String pkg,
+                                               ClassLoader loader, boolean firstPackage) {
+        try { XposedEntry.hookTelephonyModern(runtime, loader, "android", firstPackage); }
+        catch (Throwable t) { runtime.log(Log.ERROR, "PICKUPDEBUG", "telephony hook setup failed", t); }
+        try { NotiHook.installModern(runtime, loader); }
+        catch (Throwable t) { runtime.log(Log.ERROR, "PICKUPDEBUG", "notification hook setup failed", t); }
     }
 
     @Override public void onSystemServerStarting(XposedModuleInterface.SystemServerStartingParam param) {
@@ -71,10 +114,7 @@ public final class ModernXposedEntry extends XposedModule {
             runtime.log(Log.INFO, "PICKUPDEBUG", "system_server hook skipped: 用户已关闭「系统框架」");
             return;
         }
-        try { XposedEntry.hookTelephonyModern(runtime, loader, "android", true); }
-        catch (Throwable t) { runtime.log(Log.ERROR, "PICKUPDEBUG", "telephony hook setup failed", t); }
-        try { NotiHook.installModern(runtime, loader); }
-        catch (Throwable t) { runtime.log(Log.ERROR, "PICKUPDEBUG", "notification hook setup failed", t); }
+        installHooksForProcess(runtime, "system", loader, true);
     }
 
     private static void dispatchPackage(ModernHookRuntime runtime, String pkg, ClassLoader loader,

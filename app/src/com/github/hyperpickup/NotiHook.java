@@ -74,6 +74,9 @@ public class NotiHook {
             new java.util.LinkedHashSet<>(java.util.Arrays.asList(BUILTIN_PKGS));
 
     private static volatile ModernHookRuntime modernRuntime;
+    /** 0.9.4：已安装 hook 的目标类，用于防重复安装。 */
+    private static final Object INSTALLED_LOCK = new Object();
+    private static volatile Class<?> installedFor;
 
     /** Modern API 102：在 system_server 注册通知管线钩子。 */
     public static void installModern(final ModernHookRuntime runtime, ClassLoader sysCl) {
@@ -105,17 +108,55 @@ public class NotiHook {
             }
             Class<?> nms = ModernHookRuntime.findClass(
                     "com.android.server.notification.NotificationManagerService", sysCl);
-            int count = runtime.hookAllMethods(nms, "enqueueNotificationInternal", chain -> {
-                Object[] args = chain.getArgs().toArray();
-                Object result = chain.proceed();
-                try { handleEnqueueModern(runtime, chain.getThisObject(), args); }
-                catch (Throwable t) { logModern(android.util.Log.ERROR, "NotiHook err: " + t, t); }
-                return result;
-            }).size();
-            logModern(android.util.Log.INFO, "NotiHook installed on NotificationManagerService hooks=" + count, null);
+            // 0.9.4：补装/重复调用保护。同一个进程里重复 hook 同一方法会叠加拦截链，
+            // 同一条通知被处理多次（历史上出现过重复写待办）。
+            int count;
+            synchronized (INSTALLED_LOCK) {
+                if (installedFor == nms) {
+                    count = -1;   // 已装过，跳过
+                } else {
+                    count = runtime.hookAllMethods(nms, "enqueueNotificationInternal",
+                            enqueueHooker(runtime)).size();
+                    installedFor = nms;
+                }
+            }
+            logModern(android.util.Log.INFO, count < 0
+                    ? "NotiHook already installed, skip duplicate"
+                    : "NotiHook installed on NotificationManagerService hooks=" + count, null);
         } catch (Throwable t) {
             logModern(android.util.Log.ERROR, "NotiHook install FAILED: " + t, t);
         }
+    }
+
+    /**
+     * 0.9.4：钩子实现抽成工厂，热重载后可重新生成同一逻辑的新实例。
+     *
+     * <p>为什么需要工厂：{@code hotReloadModule} 只重跑模块入口，已装 Hook 里
+     * 仍然握着<b>上一版类</b>生成的 lambda。把创建逻辑收在这里，
+     * 热重载时就能用新类重新造一份交给 {@code HookHandle.replaceHook()}。
+     */
+    static io.github.libxposed.api.XposedInterface.Hooker enqueueHooker(
+            final ModernHookRuntime runtime) {
+        return chain -> {
+            Object[] args = chain.getArgs().toArray();
+            // 0.9.4 诊断（proceed 之前）：proceed 抛异常时下面整段都不会执行，
+            // 只有这里能证明「hook 到底进没进来」。
+            try {
+                logModern(android.util.Log.INFO, "noti hook entered pkg="
+                        + (args.length > 0 ? String.valueOf(args[0]) : "?"), null);
+            } catch (Throwable ignored) { }
+            Object result = chain.proceed();
+            try { handleEnqueueModern(runtime, chain.getThisObject(), args); }
+            catch (Throwable t) {
+                logModern(android.util.Log.ERROR, "NotiHook err: " + t, t);
+            }
+            return result;
+        };
+    }
+
+    /** 0.9.4：热重载后把已装的 Hook 换成新实现，返回成功替换的数量。 */
+    static int replaceHooksForHotReload(ModernHookRuntime runtime) {
+        return runtime.replaceAllHooks(key -> enqueueHooker(runtime));
     }
 
     private static void logModern(int priority, String message, Throwable error) {
@@ -150,6 +191,11 @@ public class NotiHook {
     /** 单条通知处理：白名单 → 文本拼合 → 引擎提取 → 指纹去重 → 转发写入 */
     private static void handleEnqueueModern(ModernHookRuntime runtime, Object service, Object[] args) {
         try {
+            // 0.9.4 诊断：进入 handleEnqueueModern 即打印，定位「hook 进了但处理没跑」
+            try {
+                logModern(android.util.Log.INFO, "noti handle begin n="
+                        + (args == null ? -1 : args.length), null);
+            } catch (Throwable ignored) { }
             // 参数形态：enqueueNotificationInternal(String pkg, String opPkg, int uid, ...)
             //
             // v4.0.2 第八轮（来自 PR #14）：原来要求 args.length >= 10。
@@ -157,22 +203,37 @@ public class NotiHook {
             // 通知通道<b>静默失效</b>——日志里一个字都没有，表现为「通知取件突然全收不到」。
             // 改成只校验首参是包名字符串；真正的类型判断交给 findNotification，
             // 找不到 Notification 就直接返回，不会误处理别的调用。
-            if (args == null || args.length == 0 || !(args[0] instanceof String)) return;
+            if (args == null || args.length == 0 || !(args[0] instanceof String)) {
+                logModern(android.util.Log.INFO, "GD arg0 非字符串", null);
+                return;
+            }
             refreshConfig();
             String pkg = (String) args[0];
-            if (pkg == null || !isWhitelisted(pkg)) return;
+            if (pkg == null || !isWhitelisted(pkg)) {
+                logModern(android.util.Log.INFO, "GD 不在白名单 pkg=" + pkg, null);
+                return;
+            }
             // 0.9.0：内置来源被单独关掉时，即便白名单还没刷新也立即跳过
-            if (!NotiSources.isEnabledInHook(pkg)) return;
-            if (!isFlagOn()) return;
+            if (!NotiSources.isEnabledInHook(pkg)) {
+                logModern(android.util.Log.INFO, "GD 来源被关闭 pkg=" + pkg, null);
+                return;
+            }
+            if (!isFlagOn()) {
+                logModern(android.util.Log.INFO, "GD 总开关关 pkg=" + pkg, null);
+                return;
+            }
             // 0.8.8：通知链路挂在 system 项上，关掉后已注入的 hook 要短路。
-            if (!HookTargets.anyEnabled("system")) return;
+            if (!HookTargets.anyEnabled("system")) {
+                logModern(android.util.Log.INFO, "GD system项关闭 pkg=" + pkg, null);
+                return;
+            }
 
             // 取 Notification 对象（倒数第 2/3 个参数位置因版本而异，稳妥做法：全参数扫）
             Notification n = findNotification(args);
-            if (n == null) return;
+            if (n == null) { logModern(android.util.Log.INFO, "noti skip: 无 Notification 参数 pkg=" + pkg, null); return; }
 
             String text = buildText(n);
-            if (text == null || text.isEmpty()) return;
+            if (text == null || text.isEmpty()) { logModern(android.util.Log.INFO, "noti skip: 正文为空 pkg=" + pkg, null); return; }
             // v3.0.0：通知通道没有真实发送号码，用「通知:包名」作为匹配依据，
             // 用户若对通知来源做了号码规则，可用包含匹配（如包名片段）覆盖
             // ⚠️ 本方法运行在 system_server 多线程环境，sender 必须显式传参，不可存全局
@@ -191,6 +252,8 @@ public class NotiHook {
             // 安全性不受影响——extract() 内部仍有 Tier0 特征门禁 + 四层判定 +
             // 语义排除（URL/手机号/单号/量词/时间），空结果不会写入任何待办。
             List<String> codes = PickupExtractor.extract(notiSender, text);
+            // 0.9.4：保留一行命中/未命中诊断——排查「通知来了没提取」时这是唯一入口
+            logModern(android.util.Log.INFO, "noti extract pkg=" + pkg + " codes=" + codes, null);
             if (codes.isEmpty()) {
                 // 提取为空：仅在「含特征词」时才记错题本，避免把纯广告通知也记进去
                 if (PickupExtractor.hasFeatureWords(notiSender, text)) {

@@ -134,9 +134,53 @@ final class ModernHookRuntime {
         return hooked;
     }
 
+    /** 由一个稳定标识（类#方法/参数数）生成新的 hooker。 */
+    interface HookerFactory {
+        XposedInterface.Hooker create(String key);
+    }
+
+    /** 已装 Hook 句柄：热重载后靠 replaceHook 让新代码接管，而不是重新 hook。 */
+    private final java.util.Map<String, XposedInterface.HookHandle> handles =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     void hook(Executable executable, XposedInterface.Hooker hooker) {
-        api.hook(executable).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+        XposedInterface.HookHandle h = api.hook(executable)
+                // 0.9.4 修复：原来用 PROTECTIVE。它会在目标方法抛异常时
+                // 「静默跳过」整个 hook 体的后半段，我们拦截链里 proceed() 之后的
+                // 提取逻辑就再也不会执行——表现为「通知来了但毫无反应」，
+                // 日志里也只有一条无关的系统栈。必须用 PASSTHROUGH，让异常
+                // 原样抛回调用方，同时保证我们自己的 try/catch 能兜住。
+                .setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH)
                 .intercept(hooker);
+        if (h != null) {
+            handles.put(executable.getDeclaringClass().getName() + "#"
+                    + executable.getName() + "/" + executable.getParameterCount(), h);
+        }
+    }
+
+    /**
+     * 把已装的全部 Hook 换成新的 hooker 实例，返回成功替换的数量。
+     *
+     * <p><b>0.9.4 关键修复</b>：{@code hotReloadModule} 只是把模块入口重跑一遍，
+     * <b>不会</b>替换进程里已经装好的 inline Hook——旧 hooker 仍然持有旧类的状态与代码路径，
+     * 于是「日志显示热重载成功、行为却完全没变」。libxposed 为这个场景提供了
+     * {@link XposedInterface.HookHandle#replaceHook}，必须显式调用。
+     * */
+    int replaceAllHooks(HookerFactory factory) {
+        if (api == null || factory == null) return 0;
+        int ok = 0, fail = 0;
+        for (java.util.Map.Entry<String, XposedInterface.HookHandle> e : handles.entrySet()) {
+            try {
+                XposedInterface.Hooker h = factory.create(e.getKey());
+                if (h == null) continue;
+                e.getValue().replaceHook(h);
+                ok++;
+            } catch (Throwable t) {
+                fail++;
+            }
+        }
+        log(Log.INFO, "ModernHookRuntime", "replaceAllHooks ok=" + ok + " fail=" + fail);
+        return ok;
     }
 
     /** Hook replacement mode: skip original and return an explicit value. */
