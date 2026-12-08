@@ -28,7 +28,7 @@ public class ProbeTierD {
         Path tmp = Files.createTempDirectory("ptd");
         for (String f : NEED) Files.copy(srcDir.resolve(f), tmp.resolve(f));
 
-        String androidJar = "D:\\develop\\android-sdk\\platforms\\android-34\\android.jar";
+        String androidJar = TestPaths.androidJar();
         StringBuilder cmd = new StringBuilder("javac -encoding UTF-8 -nowarn -cp ")
                 .append(androidJar).append(" -d ").append(tmp);
         for (String f : NEED) cmd.append(" ").append(tmp.resolve(f));
