@@ -21,6 +21,7 @@
 CODE="8-2-3456"
 EXPECT="hit"
 TIMEOUT=12
+BODY=""
 TAG="e2e_$(date +%H%M%S)"
 PKG="com.xiaomi.mi_connect_service"
 
@@ -36,10 +37,18 @@ while [ $# -gt 0 ]; do
         --code)    CODE="$2"; shift 2 ;;
         --expect)  EXPECT="$2"; shift 2 ;;
         --timeout) TIMEOUT="$2"; shift 2 ;;
+        # --body 直接指定通知正文，用于「格口号/金额」这类反例文案。
+        # 不加它时用取件码模板拼一条正常文案。
+        --body)    BODY="$2"; shift 2 ;;
         -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
         *) echo "未知参数: $1"; exit 2 ;;
     esac
 done
+
+# 未指定正文时用模板；指定了就以用户给的为准（此时 CODE 只用于断言）
+if [ -z "$BODY" ]; then
+    BODY="您的包裹已到幸福路驿站，取件码 $CODE，请及时领取"
+fi
 
 fail() { echo "FAIL: $*"; exit 1; }
 ok()   { echo "  ok   $*"; }
@@ -73,7 +82,7 @@ logcat -c 2>/dev/null || true
 echo "  基线: lspd=$BASE_LSPD"
 
 # ---- 2. 发通知 ------------------------------------------------------------
-su 1000 -c "CLASSPATH=/data/local/tmp/hp_test/post2.dex app_process /data/local/tmp/hp_test Post2 '快递通知' '您的包裹已到幸福路驿站，取件码 $CODE，请及时领取' '$TAG'" \
+su 1000 -c "CLASSPATH=/data/local/tmp/hp_test/post2.dex app_process /data/local/tmp/hp_test Post2 '快递通知' '$BODY' '$TAG'" \
     >/dev/null 2>&1 || fail "post2 执行失败"
 
 # 确认通知真的进了 NMS（不是 AppOps 拒掉）
