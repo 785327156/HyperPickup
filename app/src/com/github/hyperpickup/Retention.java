@@ -25,13 +25,27 @@ public final class Retention {
     public static final int KEEP_30D = 30;
     /** 保留 90 天（默认） */
     public static final int KEEP_90D = 90;
+    /** 保留 3 天（0.12.0 起的默认值） */
+    public static final int KEEP_3D = 3;
+    /** 保留 7 天 */
+    public static final int KEEP_7D = 7;
     /** 保留 180 天 */
     public static final int KEEP_180D = 180;
     /** 保留 365 天 */
     public static final int KEEP_365D = 365;
 
-    /** 默认保留期 */
-    public static final int DEFAULT_DAYS = KEEP_90D;
+    /**
+     * 默认保留期（0.12.0：90 天 → 3 天）。
+     *
+     * <p>取件后不再立刻删除记录，而是保留一段时间再自动清。
+     * 3 天足够用户回看「这条是不是我取的」，又不至于把库撑大。
+     */
+    public static final int DEFAULT_DAYS = KEEP_3D;
+
+    /** 自定义下限（0.12.0 A2：1～365 天，不提供永久保留）。 */
+    public static final int MIN_DAYS = 1;
+    /** 自定义上限。 */
+    public static final int MAX_DAYS = 365;
 
     /**
      * 收到后超过这个时长（24 小时）就算「滞留」。
@@ -51,17 +65,36 @@ public final class Retention {
     private Retention() {
     }
 
-    /** 可选的保留期（天），供设置页做选择器 */
+    /**
+     * 快捷选项（天）。0.12.0：加了 3 / 7 天，去掉「永久保留」——
+     * 用户要的默认就是 3 天，常用值一点就到；不常用的走「自定义…」。
+     */
     public static int[] options() {
-        return new int[]{KEEP_FOREVER, KEEP_30D, KEEP_90D, KEEP_180D, KEEP_365D};
+        return new int[]{KEEP_3D, KEEP_7D, KEEP_30D, KEEP_90D, KEEP_180D, KEEP_365D};
     }
 
-    /** 把任意输入夹到合法值上 */
+    /**
+     * 把任意输入夹到合法区间 [1, 365]。
+     *
+     * <p>0.12.0：原来是「白名单」语义——不在 {0,30,90,180,365} 里的一律掰回默认值，
+     * 于是自定义天数根本存不进去（输入 5 存下来变 90）。
+     * 现在改成夹取，任意天数都能用。
+     *
+     * <p>旧值 0（「永久保留」）会被夹成 {@link #MIN_DAYS}：
+     * 用户选了 A2「不提供永久」，语义上不再有「永不删除」这一档。
+     */
     public static int sanitize(int days) {
+        if (days < MIN_DAYS) return MIN_DAYS;
+        if (days > MAX_DAYS) return MAX_DAYS;
+        return days;
+    }
+
+    /** 是否是快捷选项之一（决定选择器里要不要高亮「自定义」）。 */
+    public static boolean isPreset(int days) {
         for (int o : options()) {
-            if (o == days) return days;
+            if (o == days) return true;
         }
-        return DEFAULT_DAYS;
+        return false;
     }
 
     /**
@@ -71,13 +104,9 @@ public final class Retention {
      * 这个保留期管的是哪一类记录（待取件永远不删）。
      */
     public static String label(int days) {
-        switch (sanitize(days)) {
-            case KEEP_FOREVER: return "永久保留";
-            case KEEP_30D: return "30 天";
-            case KEEP_180D: return "180 天";
-            case KEEP_365D: return "1 年";
-            default: return "90 天";
-        }
+        int d = sanitize(days);
+        if (d == KEEP_365D) return "1 年";
+        return d + " 天";
     }
 
     /**
@@ -88,8 +117,7 @@ public final class Retention {
      */
     public static String labelWithHint(int days) {
         int d = sanitize(days);
-        if (d <= 0) return "永久保留 · 已取件记录也不会自动删除";
-        return d + " 天 · 已取件记录保留 " + d + " 天后自动清理";
+        return label(d) + " · 已取件记录保留 " + d + " 天后自动清理";
     }
 
     /**
@@ -101,7 +129,6 @@ public final class Retention {
      */
     public static long cutoffBefore(int days, long now) {
         int d = sanitize(days);
-        if (d <= 0) return 0L;
         return now - d * DAY_MS;
     }
 

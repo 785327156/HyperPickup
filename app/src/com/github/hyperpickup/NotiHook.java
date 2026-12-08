@@ -162,9 +162,12 @@ public class NotiHook {
             Object[] args = chain.getArgs().toArray();
             // 0.9.4 诊断（proceed 之前）：proceed 抛异常时下面整段都不会执行，
             // 只有这里能证明「hook 到底进没进来」。
+            //
+            // 0.12.0 降噪：本机实测这条占日志 69%（10938/15918 行），
+            // 把 extract/skip 这些真正有用的挤没了。改成「首次 + 每 100 次汇总一行」，
+            // 既能证明 hook 活着，又不刷屏。
             try {
-                logModern(android.util.Log.INFO, "noti hook entered pkg="
-                        + (args.length > 0 ? String.valueOf(args[0]) : "?"), null);
+                noteHookEntered(args.length > 0 ? String.valueOf(args[0]) : "?");
             } catch (Throwable ignored) { }
             Object result = chain.proceed();
             try { handleEnqueueModern(runtime, chain.getThisObject(), args); }
@@ -230,11 +233,19 @@ public class NotiHook {
             // 热重载后 api 可能短暂失效，逐条打会把日志刷满又读不到有效信息。
             refreshConfig();
             String pkg = (String) args[0];
+            // 0.12.0：白名单未命中原来是完全静默的——这是「通知提取没反应」
+            // 最常见的原因，却一个字日志都没有。现在记一行（带白名单规模，便于判断
+            // 是「没加进来」还是「加错了包名」）。
             if (pkg == null || !isWhitelisted(pkg)) {
+                if (pkg != null && noteNotWhitelisted(pkg)) {
+                    logModern(android.util.Log.INFO, "noti skip: 不在白名单 pkg=" + pkg
+                            + " whitelist=" + whitelistSize(), null);
+                }
                 return;
             }
             // 0.9.0：内置来源被单独关掉时，即便白名单还没刷新也立即跳过
             if (!NotiSources.isEnabledInHook(pkg)) {
+                logModern(android.util.Log.INFO, "noti skip: 该来源已关闭 pkg=" + pkg, null);
                 return;
             }
             if (!isFlagOn()) {
@@ -243,6 +254,7 @@ public class NotiHook {
             }
             // 0.8.8：通知链路挂在 system 项上，关掉后已注入的 hook 要短路。
             if (!HookTargets.anyEnabled("system")) {
+                logModern(android.util.Log.INFO, "noti skip: system 项已关闭 pkg=" + pkg, null);
                 return;
             }
 
@@ -282,6 +294,8 @@ public class NotiHook {
             // v4.0.2 第八轮（来自 PR #14）：同一条通知会被同名重载处理两遍，
             // 30 秒内同 (包名, 文本) 只处理一次。持久化去重仍在 TodoWriter 里。
             if (!NotiEventWindow.accept(pkg, text, android.os.SystemClock.elapsedRealtime())) {
+                logModern(android.util.Log.INFO,
+                        "noti skip: 30s 内重复（同名通知重载）pkg=" + pkg + " codes=" + codes, null);
                 return;
             }
             // 提取成功：转发模块 App（与短信通道共用 TodoWriter.handle 的去重与写入）
@@ -291,6 +305,62 @@ public class NotiHook {
             // system_server 里出错完全不留痕，排查时只能靠猜。现在记一行。
             HookLog.error("handle err", t);
             logModern(android.util.Log.ERROR, "NotiHook handle err: " + t, t);
+        }
+    }
+
+    // ================================================================
+    //  0.12.0 日志降噪：hook 进入计数 + 白名单未命中限流
+    // ================================================================
+
+    /** 每个包名进入 hook 的累计次数（只用于降噪，不参与业务）。 */
+    private static final java.util.Map<String, int[]> ENTER_COUNT =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    /** 每个包名「不在白名单」的累计次数，用来限流这条日志。 */
+    private static final java.util.Map<String, int[]> NOT_WHITELIST_COUNT =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    /** 汇总间隔：每 N 次打一行。 */
+    private static final int LOG_EVERY = 100;
+
+    /** 记录一次 hook 进入；首次与每 100 次各打一行。 */
+    private static void noteHookEntered(String pkg) {
+        int[] slot = ENTER_COUNT.get(pkg);
+        if (slot == null) {
+            slot = new int[]{ 0 };
+            ENTER_COUNT.put(pkg, slot);
+        }
+        int n;
+        synchronized (slot) {
+            n = ++slot[0];
+        }
+        if (n == 1 || n % LOG_EVERY == 0) {
+            logModern(android.util.Log.INFO,
+                    "noti hook entered pkg=" + pkg + " n=" + n, null);
+        }
+    }
+
+    /**
+     * 记录一次「不在白名单」，返回这次是否该打日志。
+     *
+     * <p>限流规则：首次必打，之后每 50 次打一行。高频道 App 不会刷屏，
+     * 但第一次出现时一定能看到——那正是排查需要的。
+     */
+    private static boolean noteNotWhitelisted(String pkg) {
+        int[] slot = NOT_WHITELIST_COUNT.get(pkg);
+        if (slot == null) {
+            slot = new int[]{ 0 };
+            NOT_WHITELIST_COUNT.put(pkg, slot);
+        }
+        int n;
+        synchronized (slot) {
+            n = ++slot[0];
+        }
+        return n == 1 || n % 50 == 0;
+    }
+
+    /** 当前白名单规模（日志用）。 */
+    private static int whitelistSize() {
+        synchronized (PKG_WHITELIST) {
+            return PKG_WHITELIST.size();
         }
     }
 

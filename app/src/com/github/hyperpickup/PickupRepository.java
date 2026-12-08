@@ -261,12 +261,33 @@ public final class PickupRepository {
         }
     }
 
-    /** Mark the selected local item complete, then remove it from this app's pickup list.
-     * Returns -1 when marking failed, 0 when marked but local deletion failed, 1 when removed. */
+    /**
+     * 标记已取件。
+     *
+     * <p><b>0.12.0 行为变更：不再立刻删除记录。</b>
+     * 原来这里紧接着调 {@code deleteRecordSync(id)}，取件即删——结果是
+     * 「已取件」列表恒为空，而 {@link Retention} 的保留期对它完全没生效
+     * （库里根本没有已取件记录可清）。现在只标记，由保留期到点自动清理。
+     *
+     * <p>返回值语义保持不变（{@code 1 = 成功}），4 个调用方无需改动：
+     * {@link PickupActions}、{@code PickupListActivity}、
+     * {@code NotificationActionActivity}、{@code PickupWidgetProvider}。
+     *
+     * <p>方法名里的 Remove 已名不副实，保留旧名是为了不动那 4 个调用点。
+     */
     public int markDoneAndRemoveSync(long id) {
         int marked = markDoneSync(id);
         if (marked <= 0) return -1;
-        return deleteRecordSync(id) > 0 ? 1 : 0;
+        // 标记成功后立刻按当前保留期清一次：否则用户把保留期改小之后，
+        // 要等到下次启动才生效，中间这段「明明设了 1 天却还留着 10 天前的」很难解释。
+        try {
+            int days = retentionDays(appContext);
+            int purged = purgeExpiredSync(days);
+            if (purged > 0) Log.i(TAG, "LOCAL DB: purge after markDone, removed " + purged);
+        } catch (Throwable t) {
+            Log.w(TAG, "purge after markDone failed: " + t);
+        }
+        return 1;
     }
 
     // ================================================================

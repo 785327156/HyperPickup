@@ -66,6 +66,21 @@ final class NegativeScreenLogPack {
                 .append("\n");
         sb.append("智能助手是否安装：").append(paName != null ? "是" : "否").append("\n");
 
+        // 0.12.0：自检结论放在最前面——它直接回答「卡在哪一环」，
+        // 比后面几千行日志更快定位。用户导出后开发者先看这一段即可。
+        sb.append("---- 负一屏适配自检（先看这里）----\n");
+        try {
+            java.util.List<NegativeScreenSelfCheck.Item> items =
+                    NegativeScreenSelfCheck.run(ctx);
+            for (NegativeScreenSelfCheck.Item it : items) {
+                sb.append(it.line()).append("\n");
+            }
+            sb.append("\n【结论】").append(NegativeScreenSelfCheck.conclusion(items)).append("\n");
+        } catch (Throwable t) {
+            sb.append("(自检执行失败：").append(t).append(")\n");
+        }
+        sb.append("\n");
+
         sb.append("---- 系统信息 ----\n");
         String market = sysProp("ro.product.marketname");
         sb.append("机型：").append(market == null || market.trim().isEmpty()

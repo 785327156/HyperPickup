@@ -172,7 +172,8 @@ public class RecordManager {
     public void showRetentionPicker(LinearLayout row) {
         refreshPalette();
         int[] opts = Retention.options();
-        CharSequence[] items = new CharSequence[opts.length];
+        // 0.12.0：多一项「自定义…」
+        CharSequence[] items = new CharSequence[opts.length + 1];
         int checked = 0;
         int cur = PickupRepository.retentionDays(act);
         for (int i = 0; i < opts.length; i++) {
@@ -180,7 +181,16 @@ public class RecordManager {
             items[i] = Retention.labelWithHint(opts[i]);
             if (opts[i] == cur) checked = i;
         }
+        items[opts.length] = "自定义…（" + Retention.MIN_DAYS + "～" + Retention.MAX_DAYS
+                + " 天）" + (Retention.isPreset(cur) ? "" : " · 当前 " + cur + " 天");
+        // 当前值不在快捷选项里时，高亮「自定义」那一项
+        if (!Retention.isPreset(cur)) checked = opts.length;
         UiKit.chooser(act, p, R.drawable.ic_notebook, "记录保留期", items, checked, w -> {
+            // 0.12.0：最后一项是「自定义…」，不走 setRetentionDays，直接弹输入框
+            if (w == opts.length) {
+                showCustomRetention(row);
+                return;
+            }
             PickupRepository.setRetentionDays(act, opts[w]);
             Toast.makeText(act, "保留期已设为 " + Retention.label(opts[w]), Toast.LENGTH_SHORT).show();
             // v4.0.1：就地刷新外层文案。
@@ -191,6 +201,63 @@ public class RecordManager {
             }
             notifyChanged();
         });
+    }
+
+    /**
+     * 0.12.0：自定义保留期输入框（1～365 天）。
+     *
+     * <p>为什么用输入框而不是再塞一堆选项：天数是个连续区间，
+     * 选项永远覆盖不全（用户可能就想要 5 天）。输入框 + 范围校验最直接。
+     *
+     * <p>非法输入不静默纠正——静默改成默认值会让用户以为「设置成功了」，
+     * 实际却是别的天数。这里明确提示并保持原值。
+     */
+    private void showCustomRetention(LinearLayout row) {
+        refreshPalette();
+        final int current = PickupRepository.retentionDays(act);
+
+        android.widget.EditText input = new android.widget.EditText(act);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        input.setSingleLine(true);
+        input.setText(String.valueOf(current));
+        input.setSelection(input.getText().length());
+        input.setTextSize(14f);
+        input.setTextColor(UiKit.INK);
+
+        LinearLayout box = new LinearLayout(act);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(UiKit.dp(act, 24), UiKit.dp(act, 8), UiKit.dp(act, 24), 0);
+        TextView tip = UiKit.text(act,
+                "已取件记录保留多少天后自动清理？填 1～" + Retention.MAX_DAYS + " 的整数。\n"
+                        + "待取件永远不自动删除；首页「待取」与小组件不受影响。",
+                12f, UiKit.INK3);
+        tip.setPadding(0, 0, 0, UiKit.dp(act, 10));
+        box.addView(tip);
+        box.addView(input);
+
+        UiKit.dialog(act, p, R.drawable.ic_notebook, "自定义保留期", null, box, 0,
+                UiKit.primary("保存", () -> {
+                    String raw = input.getText().toString().trim();
+                    int days;
+                    try {
+                        days = Integer.parseInt(raw);
+                    } catch (Throwable t) {
+                        Toast.makeText(act, "请输入数字", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (days < Retention.MIN_DAYS || days > Retention.MAX_DAYS) {
+                        Toast.makeText(act,
+                                "请填 " + Retention.MIN_DAYS + "～" + Retention.MAX_DAYS + " 之间的天数",
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    PickupRepository.setRetentionDays(act, days);
+                    Toast.makeText(act, "保留期已设为 " + Retention.label(days),
+                            Toast.LENGTH_SHORT).show();
+                    if (row != null) UiKit.setRowSub(row, retentionSub());
+                    notifyChanged();
+                }),
+                UiKit.ghost("取消", null));
     }
 
     /** 兼容旧调用点：不刷新外层文案。 */

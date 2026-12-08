@@ -47,19 +47,33 @@ public class DataTest {
         long now = 1_700_000_000_000L;
         long day = 24L * 60 * 60 * 1000;
 
-        check("默认保留 90 天", Retention.sanitize(999) == Retention.KEEP_90D, "");
+        // 0.12.0：保留期从「白名单」改成「夹取 [1,365]」，默认 3 天。
+        check("默认保留 3 天", Retention.DEFAULT_DAYS == Retention.KEEP_3D,
+                String.valueOf(Retention.DEFAULT_DAYS));
+        check("超上限夹到 365", Retention.sanitize(999) == Retention.MAX_DAYS,
+                String.valueOf(Retention.sanitize(999)));
         check("合法值原样保留", Retention.sanitize(30) == 30, "");
-        check("负数回落默认", Retention.sanitize(-5) == Retention.KEEP_90D, "");
-        check("永久保留保留 0", Retention.sanitize(0) == 0, "");
+        check("自定义 5 天原样保留", Retention.sanitize(5) == 5, "");
+        check("下限 1 天原样保留", Retention.sanitize(1) == 1, "");
+        check("负数夹到下限", Retention.sanitize(-5) == Retention.MIN_DAYS,
+                String.valueOf(Retention.sanitize(-5)));
+        check("旧值 0（永久）夹到下限", Retention.sanitize(0) == Retention.MIN_DAYS, "");
+        check("366 夹到 365", Retention.sanitize(366) == Retention.MAX_DAYS, "");
 
-        check("永久保留 → 不清理", Retention.cutoffBefore(0, now) == 0L, "");
+        check("3 天 → 阈值正确",
+                Retention.cutoffBefore(3, now) == now - 3 * day, "");
         check("30 天 → 阈值正确",
                 Retention.cutoffBefore(30, now) == now - 30 * day, "");
-        check("选项集合正确", Retention.options().length == 5, "");
+        check("选项集合 6 项", Retention.options().length == 6,
+                String.valueOf(Retention.options().length));
+        check("选项含 3 天", Retention.options()[0] == Retention.KEEP_3D, "");
+        check("3 天是快捷选项", Retention.isPreset(3), "");
+        check("5 天不是快捷选项", !Retention.isPreset(5), "");
 
-        check("文案：永久保留", Retention.label(0).equals("永久保留"), Retention.label(0));
+        check("文案：3 天", Retention.label(3).equals("3 天"), Retention.label(3));
         check("文案：90 天", Retention.label(90).equals("90 天"), Retention.label(90));
-        check("文案：1 年", Retention.label(365).equals("1 年"), Retention.label(365));
+        check("文案：365 天写作 1 年", Retention.label(365).equals("1 年"), Retention.label(365));
+        check("文案：自定义 5 天", Retention.label(5).equals("5 天"), Retention.label(5));
 
         // v4.0.2：带说明的文案（选择器里每一项都要说清楚管哪类记录、何时清理）
         check("说明文案：90 天提到保留天数",
@@ -68,10 +82,8 @@ public class DataTest {
                 Retention.labelWithHint(90).contains("自动清理"), Retention.labelWithHint(90));
         check("说明文案：提到只管已取件",
                 Retention.labelWithHint(90).contains("已取件"), Retention.labelWithHint(90));
-        check("说明文案：永久保留也不删",
-                Retention.labelWithHint(0).contains("永久保留")
-                        && Retention.labelWithHint(0).contains("不会自动删除"),
-                Retention.labelWithHint(0));
+        check("说明文案：0 被夹成 1 天",
+                Retention.labelWithHint(0).contains("1 天"), Retention.labelWithHint(0));
         check("说明文案：每个选项都有说明",
                 Retention.labelWithHint(30).length() > Retention.label(30).length(), "");
 

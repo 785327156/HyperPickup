@@ -122,7 +122,53 @@ final class ModernNegativeScreenHook {
         catch (Throwable t) { runtime.log(Log.ERROR, TAG, "modern add-flow setup failed", t); }
         try { installPreviewScaleHookModern(runtime, cl); }
         catch (Throwable t) { runtime.log(Log.ERROR, TAG, "preview scale setup failed", t); }
+        try { dumpClassProbe(cl); }
+        catch (Throwable t) { runtime.log(Log.WARN, TAG, "class probe failed", t); }
         runtime.log(Log.INFO, TAG, "install done");
+    }
+
+    /**
+     * 0.12.0：类探测表——把「哪些期望类在这个 PA 版本里不存在」一次列清。
+     *
+     * <h3>为什么需要</h3>
+     * 原来每个 install 点各自 log 成败，散在几十行里。换 ROM 版本时，
+     * 要人工从日志里挑出哪几个类 MISS——而 MISS 的类名正是「该补哪个候选」的唯一线索。
+     * 这里集中输出一张表，一眼可见。
+     *
+     * <h3>输出形态</h3>
+     * <pre>
+     * ---- 类探测（PA 25.41.91.00）----
+     * [ OK ] picker.business.list.PickerListViewModel
+     * [MISS] picker.business.detail.PickerDetailRepository
+     * 汇总：8/10 命中，MISS 项需按新版本补候选
+     * </pre>
+     */
+    private static void dumpClassProbe(ClassLoader cl) {
+        String[] expected = {
+                PA + ".picker.business.list.PickerListViewModel",
+                PA + ".picker.business.list.bean.PickerListAppData",
+                PA + ".picker.business.detail.PickerDetailRepository",
+                PA + ".picker.business.detail.PickerDetailViewModel",
+                PA + ".picker.business.detail.PickerDetailFragment",
+                PA + ".picker.business.home.pages.PickerHomeActivity",
+                PA + ".widget.entity.ItemInfo",
+                PA + ".utils.e1",
+                PA + ".picker.business.detail.widget.PickerItemContainer",
+                PA + ".picker.business.detail.bean.PickerDetailResponseMaml",
+        };
+        StringBuilder sb = new StringBuilder();
+        sb.append("---- 类探测 ----\n");
+        int ok = 0;
+        for (String name : expected) {
+            boolean found = findClass(cl, name) != null;
+            if (found) ok++;
+            sb.append(found ? "[ OK ] " : "[MISS] ")
+                    .append(name.substring(PA.length() + 1)).append('\n');
+        }
+        sb.append("汇总：").append(ok).append('/').append(expected.length).append(" 命中");
+        if (ok < expected.length) sb.append("，MISS 项需按新版本补候选");
+        // 用 rawLog 逐行写：一条 log 里带换行会被日志打包截断
+        for (String line : sb.toString().split("\n")) log(line);
     }
 
     /** 由 XposedEntry 在命中负一屏进程时调用。 */
