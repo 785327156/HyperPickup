@@ -879,6 +879,10 @@ public class LauncherActivity extends Activity {
         // v4.0.3 第二轮：这张卡是「软件内部记录」的表现形式——
         // 用户把它关掉，整块（标题 / 条数 / 查看全部 / 每条记录）一起消失，
         // 下面的规则集、写入目标、链路测试照常显示，不留空壳。
+        // 0.10.1：手动录入放在最上面——它是「入口」，待取列表是「结果」，
+        // 顺序上入口在结果之前更符合直觉；用户要补一条时不用先滚过整个列表。
+        buildManualEntryCard(box);
+
         if (LocalRecord.isOn(this)) {
             buildPickupCard(box);
         }
@@ -935,6 +939,158 @@ public class LauncherActivity extends Activity {
     // ================================================================
     //  应用
     // ================================================================
+
+    /**
+     * 首页顶部的「手动录入取件码」区域（0.10.1）。
+     *
+     * <h3>为什么需要它</h3>
+     * 原来包裹只能靠短信 / 通知自动进来。但有两种常见情况接不住：
+     * <ul>
+     *   <li>短信被拦截或删除，App 没收到；</li>
+     *   <li>用户线下拿到码（驿站口头告知、纸质小票、别人代收）。</li>
+     * </ul>
+     * 这两种情况下用户只能干看着待办列表，没有任何补录入口。
+     *
+     * <h3>为什么带「录入时间」</h3>
+     * 待办按时间排序、并按「3 天未取转超时」计算状态。
+     * 补录昨天的码如果按当前时间记，就会少算一天，超时判断直接失真。
+     * 所以这里让用户自己填时间，默认当前。
+     *
+     * @param parent 首页的外层容器
+     */
+    private void buildManualEntryCard(LinearLayout parent) {
+        LinearLayout card = UiKit.card(this, P);
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+
+        TextView head = UiKit.text(this, "手动录入取件码", 15f, UiKit.INK);
+        head.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        card.addView(head);
+
+        // 卡片作用说明：写清「什么情况下该用它」，而不是复述标题
+        TextView intro = UiKit.text(this,
+                "短信没收到、或线下拿到取件码时，在这里补一条。录入后会出现在下方待取列表。",
+                12f, UiKit.INK3);
+        intro.setLineSpacing(dp(3), 1.1f);
+        intro.setPadding(0, dp(6), 0, dp(12));
+        card.addView(intro);
+
+        // ---- 取件码 ----
+        card.addView(UiKit.fieldLabel(this, "取件码"));
+        final EditText codeEdit = UiKit.input(this, P, "例如 8-2-3456",
+                InputType.TYPE_CLASS_TEXT);
+        card.addView(codeEdit, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // ---- 地址 / 驿站 ----
+        card.addView(spacer(10));
+        card.addView(UiKit.fieldLabel(this, "地址 / 驿站（可不填）"));
+        final EditText placeEdit = UiKit.input(this, P, "例如 幸福路菜鸟驿站",
+                InputType.TYPE_CLASS_TEXT);
+        card.addView(placeEdit, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // ---- 录入时间 ----
+        card.addView(spacer(10));
+        card.addView(UiKit.fieldLabel(this, "录入时间"));
+        // 默认「现在」；点一下可改。用 long 数组承接，内部类里才能写回
+        final long[] pickedAt = { System.currentTimeMillis() };
+        final TextView timeBtn = UiKit.chipButton(this, P, fmtTime(pickedAt[0]), "ghost");
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.setMargins(0, 0, 0, 0);
+        timeBtn.setLayoutParams(tlp);
+        timeBtn.setOnClickListener(v -> showDateTimePicker(pickedAt[0], picked -> {
+            pickedAt[0] = picked;
+            timeBtn.setText(fmtTime(picked));
+        }));
+        card.addView(timeBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // ---- 保存按钮 ----
+        card.addView(spacer(12));
+        TextView save = UiKit.button(this, P, "保存到待取列表", "");
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        save.setLayoutParams(slp);
+        save.setOnClickListener(v -> {
+            String code = codeEdit.getText().toString().trim();
+            String place = placeEdit.getText().toString().trim();
+            if (code.isEmpty()) {
+                Toast.makeText(this, "请先填取件码", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            PickupRepository.get(LauncherActivity.this).insertManual(code,
+                    place.isEmpty() ? null : place, pickedAt[0],
+                    (ok, msg) -> {
+                        Toast.makeText(this, ok ? "已加入待取列表" : msg, Toast.LENGTH_SHORT).show();
+                        if (ok) {
+                            codeEdit.setText("");
+                            placeEdit.setText("");
+                            pickedAt[0] = System.currentTimeMillis();
+                            timeBtn.setText(fmtTime(pickedAt[0]));
+                            rebuildUi();
+                        }
+                    });
+        });
+        card.addView(save);
+
+        // 按钮作用说明
+        TextView foot = UiKit.text(this,
+                "保存后可在下方列表里点「取件」标记完成；与自动识别的记录同等对待。",
+                11.5f, UiKit.INK3);
+        foot.setLineSpacing(dp(3), 1.1f);
+        foot.setPadding(0, dp(8), 0, 0);
+        card.addView(foot);
+
+        parent.addView(card, UiKit.cardLp(this, 0f));
+    }
+
+    /** 竖直间距占位。 */
+    private View spacer(int dpVal) {
+        View v = new View(this);
+        v.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(dpVal)));
+        return v;
+    }
+
+    /** 时间显示格式：今天/昨天用相对说法，其它给完整日期。 */
+    private String fmtTime(long ms) {
+        java.util.Calendar now = java.util.Calendar.getInstance();
+        java.util.Calendar t = java.util.Calendar.getInstance();
+        t.setTimeInMillis(ms);
+        String hm = String.format(java.util.Locale.CHINA, "%02d:%02d",
+                t.get(java.util.Calendar.HOUR_OF_DAY), t.get(java.util.Calendar.MINUTE));
+        if (now.get(java.util.Calendar.YEAR) == t.get(java.util.Calendar.YEAR)
+                && now.get(java.util.Calendar.DAY_OF_YEAR) == t.get(java.util.Calendar.DAY_OF_YEAR)) {
+            return "今天 " + hm + "（点击修改）";
+        }
+        now.add(java.util.Calendar.DAY_OF_YEAR, -1);
+        if (now.get(java.util.Calendar.YEAR) == t.get(java.util.Calendar.YEAR)
+                && now.get(java.util.Calendar.DAY_OF_YEAR) == t.get(java.util.Calendar.DAY_OF_YEAR)) {
+            return "昨天 " + hm + "（点击修改）";
+        }
+        return String.format(java.util.Locale.CHINA, "%d月%d日 %s（点击修改）",
+                t.get(java.util.Calendar.MONTH) + 1, t.get(java.util.Calendar.DAY_OF_MONTH), hm);
+    }
+
+    /** 日期 + 时间选择器。 */
+    private void showDateTimePicker(long initial, final java.util.function.LongConsumer onPicked) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(initial);
+        new android.app.DatePickerDialog(this, (view, y, m, d) -> {
+            final java.util.Calendar picked = java.util.Calendar.getInstance();
+            picked.setTimeInMillis(initial);
+            picked.set(y, m, d);
+            new android.app.TimePickerDialog(this, (tv, hh, mm) -> {
+                picked.set(java.util.Calendar.HOUR_OF_DAY, hh);
+                picked.set(java.util.Calendar.MINUTE, mm);
+                picked.set(java.util.Calendar.SECOND, 0);
+                onPicked.accept(picked.getTimeInMillis());
+            }, picked.get(java.util.Calendar.HOUR_OF_DAY),
+                    picked.get(java.util.Calendar.MINUTE), true).show();
+        }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH),
+                c.get(java.util.Calendar.DAY_OF_MONTH)).show();
+    }
 
     private void buildPickupCard(LinearLayout parent) {
         pickupCard = UiKit.card(this, P);
@@ -1166,8 +1322,11 @@ public class LauncherActivity extends Activity {
         // 「完成」在这里是个动作按钮（点了就标记为完成），
         // 但字面意思更像状态标签——用户看截图会以为这条已经取过了。
         // 改成动词短语后，一眼能看出「点它会把它取掉」。
-        TextView done = UiKit.text(this, "✓ 取件", 12f, P.accent);
-        done.setPadding(dp(8), dp(4), 0, dp(4));
+        // 0.10.1：从纯文字改成胶囊按钮，与设置页的「删除」同一套视觉语言。
+        // 纯色文字在列表里与普通说明文字混在一起，用户不确定能不能点。
+        TextView done = UiKit.chipButton(this, P, "✓ 取件", "ghost");
+        done.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         done.setOnClickListener(v -> PickupActions.markDone(this, record, (localChanged, backendRc) -> {
             String msg;
             if (localChanged <= 0) {

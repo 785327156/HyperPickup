@@ -30,6 +30,7 @@ import android.view.Window;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.EditText;
 import android.widget.TextView;
 
 /**
@@ -869,6 +870,34 @@ public final class UiKit {
         b.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, h)));
         return b;
+    }
+
+    /**
+     * 统一样式的单行输入框（0.10.1）。
+     *
+     * <p>项目里原先每个弹窗都各自 {@code new EditText} + 手写背景/内边距/字号，
+     * 五六处细节还不一致。表单场景需要外观统一，抽成一处。
+     *
+     * @param hint 占位提示，写「填什么」而不是「名字」
+     */
+    public static EditText input(Context ctx, Palette p, String hint, int inputType) {
+        EditText e = new EditText(ctx);
+        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        e.setTextColor(INK2);
+        e.setHintTextColor(INK3);
+        e.setHint(hint);
+        e.setInputType(inputType);
+        e.setBackground(bg(p.cardSoft, ctx, 12, p.line, 1f));
+        e.setPadding(dp(ctx, 13), dp(ctx, 11), dp(ctx, 13), dp(ctx, 11));
+        e.setSingleLine(true);
+        return e;
+    }
+
+    /** 表单字段标签：小字，放在输入框上方。 */
+    public static TextView fieldLabel(Context ctx, String s) {
+        TextView t = text(ctx, s, 12.5f, INK3);
+        t.setPadding(dp(ctx, 2), 0, 0, dp(ctx, 5));
+        return t;
     }
 
     /**
