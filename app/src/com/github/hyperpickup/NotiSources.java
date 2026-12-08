@@ -305,47 +305,6 @@ public final class NotiSources {
     static final String RK_OFF = "off_csv";
     static final String RK_EXTRA = "extra_csv";
 
-    /**
-     * 0.9.4：总开关也走 RemotePreferences。
-     *
-     * <p><b>为什么必须搬</b>：总开关原来只读 {@code /data/local/tmp/pickup_sqlite/enable_noti_hook}，
-     * 而该文件标签是 {@code shell_data_file}。实测 system_server 读它被拒：
-     * <pre>avc: denied { open } path="/data/local/tmp/pickup_sqlite/enable_noti_hook"
-     *   scontext=u:r:system_server:s0 tcontext=u:object_r:shell_data_file:s0 tclass=file</pre>
-     * 后果是 {@code readFlagFile()} 抛异常返回 null → {@code isFlagOn()} 恒为 false →
-     * 每条通知都停在「GD 总开关关」，功能看起来完全失效，而用户界面上开关明明是打开的。
-     *
-     * <p>值与 {@code off_csv} 同一个 group、同一个 Binder 通道，已验证可读。
-     */
-    static final String RK_ENABLED = "noti_enabled";
-
-    /** App 侧：把总开关写进远端偏好。 */
-    static boolean pushEnabledRemote(boolean enabled) {
-        try {
-            android.content.SharedPreferences rp = remotePrefs();
-            if (rp == null) return false;
-            rp.edit().putString(RK_ENABLED, enabled ? "1" : "0").commit();
-            Log.d(TAG, "noti_enabled pushed via remote prefs: " + enabled);
-            return true;
-        } catch (Throwable t) {
-            Log.w(TAG, "pushEnabledRemote failed: " + t);
-            return false;
-        }
-    }
-
-    /** Hook 侧：从 RemotePreferences 读总开关；null = 读不到（区别于读到 "0"）。 */
-    static String readEnabledRemote(io.github.libxposed.api.XposedInterface xi) {
-        try {
-            if (xi == null) return null;
-            android.content.SharedPreferences rp = xi.getRemotePreferences(REMOTE_GROUP);
-            if (rp == null) return null;
-            return rp.getString(RK_ENABLED, null);
-        } catch (Throwable t) {
-            android.util.Log.w(TAG, "readEnabledRemote failed: " + t);
-            return null;
-        }
-    }
-
     /** App 侧：把「关闭的内置来源」写进远端偏好（Binder，无需 root）。 */
     static boolean pushOffRemote(String csv) {
         try {
@@ -439,14 +398,11 @@ public final class NotiSources {
 
     // ==================== Hook 进程侧（从快照灌入） ====================
 
-    /** 0.9.4：关闭来源快照归 HookState 所有（唯一的跨热重载状态所有者）。 */
-    private static List<String> hookOff() {
-        return new ArrayList<>(HookState.get().offSources);
-    }
+    private static volatile List<String> hookOff = new ArrayList<>();
 
     /** 0.9.3 定稿：Hook 进程侧当前「被关掉的内置来源」CSV（用于变化检测）。 */
     static String hookOffCsv() {
-        return join(hookOff());
+        return join(hookOff);
     }
 
     /**
@@ -515,10 +471,12 @@ public final class NotiSources {
                 if (!t.isEmpty() && !cur.contains(t)) cur.add(t);
             }
         }
-        HookState.get().replaceOffSources(new java.util.LinkedHashSet<>(cur));
+        hookOff = cur;
     }
 
     /** Hook 进程侧：追加来源（来自快照 notiPkgs 里不在内置清单的部分）。 */
+    private static volatile List<String> hookExtra = new ArrayList<>();
+
     static void applyExtraFromSnapshot(String notiPkgs) {
         List<String> cur = new ArrayList<>();
         if (notiPkgs != null && !notiPkgs.trim().isEmpty()) {
@@ -530,21 +488,21 @@ public final class NotiSources {
                 if (!builtin && !cur.contains(t)) cur.add(t);
             }
         }
-        HookState.get().replaceExtraSources(new java.util.LinkedHashSet<>(cur));
+        hookExtra = cur;
     }
 
     static List<String> hookExtra() {
-        return new ArrayList<>(HookState.get().extraSources);
+        return new ArrayList<>(hookExtra);
     }
 
     /** 0.9.3 定稿：Hook 进程侧当前手动来源 CSV（用于变化检测）。 */
     static String hookExtraCsv() {
-        return join(hookExtra());
+        return join(hookExtra);
     }
 
     /** system_server 侧：这个包名是否被用户关掉了。 */
     public static boolean isEnabledInHook(String pkg) {
-        return pkg != null && !HookState.get().offSources.contains(pkg);
+        return pkg != null && !hookOff.contains(pkg);
     }
 
     /** App 侧：给快照用的 CSV。 */
