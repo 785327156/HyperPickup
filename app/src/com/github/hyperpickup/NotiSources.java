@@ -305,6 +305,47 @@ public final class NotiSources {
     static final String RK_OFF = "off_csv";
     static final String RK_EXTRA = "extra_csv";
 
+    /**
+     * 0.9.4：总开关也走 RemotePreferences。
+     *
+     * <p><b>为什么必须搬</b>：总开关原来只读 {@code /data/local/tmp/pickup_sqlite/enable_noti_hook}，
+     * 而该文件标签是 {@code shell_data_file}。实测 system_server 读它被拒：
+     * <pre>avc: denied { open } path="/data/local/tmp/pickup_sqlite/enable_noti_hook"
+     *   scontext=u:r:system_server:s0 tcontext=u:object_r:shell_data_file:s0 tclass=file</pre>
+     * 后果是 {@code readFlagFile()} 抛异常返回 null → {@code isFlagOn()} 恒为 false →
+     * 每条通知都停在「GD 总开关关」，功能看起来完全失效，而用户界面上开关明明是打开的。
+     *
+     * <p>值与 {@code off_csv} 同一个 group、同一个 Binder 通道，已验证可读。
+     */
+    static final String RK_ENABLED = "noti_enabled";
+
+    /** App 侧：把总开关写进远端偏好。 */
+    static boolean pushEnabledRemote(boolean enabled) {
+        try {
+            android.content.SharedPreferences rp = remotePrefs();
+            if (rp == null) return false;
+            rp.edit().putString(RK_ENABLED, enabled ? "1" : "0").commit();
+            Log.d(TAG, "noti_enabled pushed via remote prefs: " + enabled);
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "pushEnabledRemote failed: " + t);
+            return false;
+        }
+    }
+
+    /** Hook 侧：从 RemotePreferences 读总开关；null = 读不到（区别于读到 "0"）。 */
+    static String readEnabledRemote(io.github.libxposed.api.XposedInterface xi) {
+        try {
+            if (xi == null) return null;
+            android.content.SharedPreferences rp = xi.getRemotePreferences(REMOTE_GROUP);
+            if (rp == null) return null;
+            return rp.getString(RK_ENABLED, null);
+        } catch (Throwable t) {
+            android.util.Log.w(TAG, "readEnabledRemote failed: " + t);
+            return null;
+        }
+    }
+
     /** App 侧：把「关闭的内置来源」写进远端偏好（Binder，无需 root）。 */
     static boolean pushOffRemote(String csv) {
         try {
