@@ -110,7 +110,14 @@ final class HookStatus {
             it.injected = injected != null && hitInjected(injected, t);
             long at = HookHit.lastAt(ctx, t.pkg);
             it.lastHitAt = at;
-            it.hitDetail = at > 0 ? "" : "还没记录到这条链路的实际命中";
+            if (at > 0) {
+                it.hitDetail = "";
+            } else if (HookHit.lastReportError() != null && !HookHit.lastReportError().isEmpty()) {
+                // 0.15.0：上报通道真出过错时如实说明，别让用户以为「没生效」。
+                it.hitDetail = "命中记录上报失败：" + HookHit.lastReportError();
+            } else {
+                it.hitDetail = "还没记录到这条链路的实际命中";
+            }
             out.add(it);
         }
         return out;

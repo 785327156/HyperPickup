@@ -51,6 +51,17 @@ public class TodoProvider extends ContentProvider {
      */
     private static final String METHOD_NOTI_EXTRA_GET = "notiExtra";
     private static final String METHOD_NOTI_EXTRA_SET = "notiExtraSet";
+    /**
+     * 0.15.0：命中记录上报通道。
+     *
+     * <p>为什么需要：{@link HookHit} 要在被注入的别的进程里记「这条链路真的跑过」，
+     * 而那个进程写不进本 App 的私有目录（实测 ENOENT，被 Unix 权限 + SELinux 挡）。
+     * 这里让写入方把命中事件通过 Binder 交回来，由本 App 自己落盘。
+     * <ul>
+     *   <li>{@code hookHit}：extras["hits"] = { pkg -> {at,n,d} } JSON 串。</li>
+     * </ul>
+     */
+    private static final String METHOD_HOOK_HIT = HookHit.METHOD_HOOK_HIT;
 
     private static final int MAX_BODY_CHARS = 4000;
     private static final int MAX_SENDER_CHARS = 128;
@@ -137,6 +148,33 @@ public class TodoProvider extends ContentProvider {
             rb.putString("csv", csv);
             Log.i(TAG, "NOTI_OFF_SET: len=" + csv.length());
             return rb;
+        }
+
+        if (METHOD_HOOK_HIT.equals(method)) {
+            // 0.15.0：命中记录上报。
+            // 调用方是被注入的别的进程（负一屏 uid 10143、电话/短信存储 uid 1001）
+            // 以及 system_server（uid 1000），本 App 自己也会走这里做自检。
+            // 权限沿用短信白名单：这些正是会写命中记录的那几个进程，
+            // 不会因为多开一个入口就扩大攻击面（内容只有时间戳与计数）。
+            if (!CallerPolicy.isTrustedHitReporter(ctx, callingUid)) {
+                return denied(ctx, callingUid, method);
+            }
+            if (ctx == null) return error("no_context");
+            String hits = extras == null ? null : extras.getString("hits");
+            if (hits == null || hits.trim().isEmpty()) return error("empty_hits");
+            // 只接受小载荷：命中记录是几个包名 × 几十字节，
+            // 超过 8KB 说明调用方异常，直接拒绝而不是写盘。
+            if (hits.length() > 8192) {
+                Log.w(TAG, "HOOK_HIT: payload too large len=" + hits.length());
+                return error("hits_too_large");
+            }
+            int n = HookHit.applyReported(ctx, hits);
+            Bundle hb = new Bundle();
+            hb.putInt("rc", n > 0 ? 0 : -1);
+            hb.putInt("applied", n);
+            if (n <= 0) hb.putString("error", "no_valid_entry");
+            Log.i(TAG, "HOOK_HIT: applied=" + n + " from " + CallerPolicy.describe(ctx, callingUid));
+            return hb;
         }
 
         if (METHOD_NOTI_OFF_GET.equals(method)) {
