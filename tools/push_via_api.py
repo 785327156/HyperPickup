@@ -64,23 +64,35 @@ def git_bytes(*a):
 
 
 def ls_tree(commit):
-    """返回 {path: (mode, sha)}，即该提交的完整文件清单。"""
+    """返回 {path: (mode, sha)}，即该提交的完整文件清单。
+
+    <b>必须带 -z</b>：中文/特殊字符路径在不带 -z 时会被 git 转义成
+    `"docs/COOLAPK-\\345\\217\\221..."` 这种带引号的八进制串，
+    直接当路径用会把远端文件名整体写坏（实测把 9 个中文文件名推成了畸形串）。
+    -z 输出 NUL 分隔的原始字节，不做任何转义。
+    """
+    r = subprocess.run(["git", "ls-tree", "-r", "-z", commit], cwd=ROOT,
+                       capture_output=True)
     out = {}
-    for line in git("ls-tree", "-r", commit).split("\n"):
-        if not line:
+    for rec in r.stdout.split(b"\x00"):
+        if not rec:
             continue
-        meta, path = line.split("\t", 1)
-        mode, typ, sha = meta.split()
+        meta, path = rec.split(b"\t", 1)
+        mode, typ, sha = meta.decode().split()
         if typ == "blob":
-            out[path] = (mode, sha)
+            out[path.decode("utf-8")] = (mode, sha)
     return out
 
 
 head = git("rev-parse", "HEAD")
-base = git("rev-parse", "origin/" + BRANCH)
+# 基线优先用 BASE_REF 环境变量：远端可能被旧版（有转义 bug 的）脚本写坏，
+# 那种历史不能当基线，否则畸形路径会被"继承"进新提交。
+BASE_REF = os.environ.get("BASE_REF", "origin/" + BRANCH)
+base = git("rev-parse", BASE_REF)
 commits = git("rev-list", "--reverse", base + ".." + head).split()
+print("基线引用  :", BASE_REF)
 print("本地 HEAD :", head[:10])
-print("远端 base :", base[:10])
+print("基线提交  :", base[:10])
 print("待推提交  :", len(commits))
 
 if not commits:
@@ -126,8 +138,10 @@ for c in commits:
           % (parent[:10], uploaded, len(removed), msg.split("\n")[0][:50]))
 
 if parent != base:
+    # force：远端可能被旧的（有 bug 的）推送脚本写坏过，历史无法 fast-forward。
+    # 本地历史才是干净的，用 force 覆盖。
     api("PATCH", "/repos/%s/git/refs/heads/%s" % (REPO, BRANCH),
-        {"sha": parent, "force": False})
+        {"sha": parent, "force": True})
     git("update-ref", "refs/remotes/origin/" + BRANCH, parent)
     print("已推送 ->", parent[:10])
     print("注意：这是 API 重建的提交，SHA 与本地不同，但内容一致。")
