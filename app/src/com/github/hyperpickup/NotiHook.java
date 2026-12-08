@@ -219,11 +219,6 @@ public class NotiHook {
     /** 单条通知处理：白名单 → 文本拼合 → 引擎提取 → 指纹去重 → 转发写入 */
     private static void handleEnqueueModern(ModernHookRuntime runtime, Object service, Object[] args) {
         try {
-            // 0.9.4 诊断：进入 handleEnqueueModern 即打印，定位「hook 进了但处理没跑」
-            try {
-                logModern(android.util.Log.INFO, "noti handle begin n="
-                        + (args == null ? -1 : args.length), null);
-            } catch (Throwable ignored) { }
             // 参数形态：enqueueNotificationInternal(String pkg, String opPkg, int uid, ...)
             //
             // v4.0.2 第八轮（来自 PR #14）：原来要求 args.length >= 10。
@@ -232,38 +227,32 @@ public class NotiHook {
             // 改成只校验首参是包名字符串；真正的类型判断交给 findNotification，
             // 找不到 Notification 就直接返回，不会误处理别的调用。
             if (args == null || args.length == 0 || !(args[0] instanceof String)) {
-                logModern(android.util.Log.INFO, "GD arg0 非字符串", null);
                 return;
             }
-            // 0.9.4 诊断：裸 Log 直写，绕开 logModern/rt.log 的静默 catch。
-            // 上一轮 6 个 GD 探针一个都没出现，原因就是 logModern 里 rt.log() 抛异常被吞。
-            rawLog("RA pre-refresh arg0=" + args[0]);
+            // 诊断：rawLog 用裸 Log.println 直写，因为 logModern → rt.log() 是
+            // try/catch(Throwable ignored)，热重载后 api 失效时会把诊断整体静默。
+            // 0.9.4 已修复重绑问题，这里只保留门槛级别的必要诊断，不再逐条打。
             refreshConfig();
-            rawLog("RA post-refresh arg0=" + args[0] + " wl=" + PKG_WHITELIST.size());
             String pkg = (String) args[0];
             if (pkg == null || !isWhitelisted(pkg)) {
-                rawLog("RA not-whitelisted pkg=" + pkg + " wl=" + PKG_WHITELIST);
                 return;
             }
             // 0.9.0：内置来源被单独关掉时，即便白名单还没刷新也立即跳过
             if (!NotiSources.isEnabledInHook(pkg)) {
-                logModern(android.util.Log.INFO, "GD 来源被关闭 pkg=" + pkg, null);
                 return;
             }
             if (!isFlagOn()) {
-                rawLog("RA 总开关关 pkg=" + pkg + " cached=" + flagOn);
+                logModern(android.util.Log.INFO, "noti skip: 总开关关闭 pkg=" + pkg, null);
                 return;
             }
             // 0.8.8：通知链路挂在 system 项上，关掉后已注入的 hook 要短路。
             if (!HookTargets.anyEnabled("system")) {
-                rawLog("RA system项关闭 pkg=" + pkg);
                 return;
             }
-            rawLog("RA passed gates pkg=" + pkg);
 
             // 取 Notification 对象（倒数第 2/3 个参数位置因版本而异，稳妥做法：全参数扫）
             Notification n = findNotification(args);
-            if (n == null) { rawLog("RA 无 Notification 参数 pkg=" + pkg + " n=" + args.length); return; }
+            if (n == null) { logModern(android.util.Log.INFO, "noti skip: 无 Notification 参数 pkg=" + pkg, null); return; }
 
             String text = buildText(n);
             if (text == null || text.isEmpty()) { logModern(android.util.Log.INFO, "noti skip: 正文为空 pkg=" + pkg, null); return; }
@@ -304,7 +293,6 @@ public class NotiHook {
         } catch (Throwable t) {
             // 以前这里是 catch (Throwable ignored){}：
             // system_server 里出错完全不留痕，排查时只能靠猜。现在记一行。
-            // 0.9.4：两条都走——rawLog 保证一定落盘，logModern 保留堆栈。
             rawLog("handle err: " + t);
             logModern(android.util.Log.ERROR, "NotiHook handle err: " + t, t);
         }
@@ -352,14 +340,7 @@ public class NotiHook {
         // 0.9.3 定稿：通知来源开关每轮都要拉，且必须排在快照 mtime 判断之前。
         // 原来放在 stamp<=0 的 return 之后，等于「快照文件不存在时开关永远不生效」。
         // 拉到了且开关集合有变化，就地重建白名单——不依赖 /data/local/tmp 的文件。
-        // 0.9.4 诊断：单独包一层，确认抛的时候是哪一步。
-        boolean sourcesChanged = false;
-        try {
-            sourcesChanged = pullNotiOffFromApp();
-        } catch (Throwable t) {
-            rawLog("refreshConfig pull threw: " + t);
-            throw t;
-        }
+        boolean sourcesChanged = pullNotiOffFromApp();
 
         try {
             java.io.File f = new java.io.File(ProcessSync.SYNC_FILE);
@@ -587,17 +568,12 @@ public class NotiHook {
         if (rt != null) {
             try {
                 String v = NotiSources.readEnabledRemote(rt.api());
-                rawLog("readEnabledRemote -> " + v);
                 if (v != null) return "1".equals(v.trim());
             } catch (Throwable t) {
                 rawLog("readEnabledRemote threw: " + t);
             }
-        } else {
-            rawLog("readFlagAnywhere: runtime null");
         }
-        Boolean f = readFlagFile();
-        rawLog("readFlagFile fallback -> " + f);
-        return f;
+        return readFlagFile();
     }
 
     /**
