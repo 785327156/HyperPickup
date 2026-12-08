@@ -30,9 +30,9 @@ package com.github.hyperpickup;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 604;
+    static final int CURRENT_CODE = 605;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V0.9.4";
+    static final String CURRENT_VERSION = "V0.9.5";
 
     static final String REPO_URL = "https://github.com/785327156/HyperPickup";
 
@@ -72,11 +72,9 @@ final class ReleaseNotes {
      * 「版本轨迹」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
-            { "通知取件真正生效了", "修复了系统侧读不到开关的问题：以前界面开着、实际一直不提取，现在开关与提取都正常" },
-            { "不再误取无关数字", "「3 号柜 284 号格口」「服务费 500 元」这类数字不会再被当成取件码" },
-            { "开关改完即生效", "总开关与来源开关调整后 1-2 秒内生效，不用重启手机" },
-            { "配置不再回弹", "重启后关掉的来源不会自己变回开启" },
-            { "稳定性修复", "修复热重载后模块代码不更新的问题；提取逻辑补齐离线回归测试" },
+            { "少误抓一类数字", "「3 栋 502 户」「302 房」这类门牌号不会再被当成取件码" },
+            { "回归测试扩容", "语料集增加到 199 条，覆盖门牌号、格口号、金额、空格写法等易混场景" },
+            { "内部清理", "移除废弃的日志辅助方法，统一走分级日志；测试不再往仓库根目录丢临时文件" },
     };
 
     private ReleaseNotes() { }
