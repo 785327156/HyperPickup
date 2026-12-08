@@ -30,9 +30,9 @@ package com.github.hyperpickup;
 final class ReleaseNotes {
 
     /** 与 version.properties 的 VERSION_CODE 一致 */
-    static final int CURRENT_CODE = 603;
+    static final int CURRENT_CODE = 604;
     /** 与 version.properties 的 VERSION_NAME 一致（界面统一带 V 前缀） */
-    static final String CURRENT_VERSION = "V0.9.3";
+    static final String CURRENT_VERSION = "V0.9.4";
 
     static final String REPO_URL = "https://github.com/785327156/HyperPickup";
 
@@ -48,7 +48,7 @@ final class ReleaseNotes {
      * 4.4.0 只改小组件渲染、外观偏好与本地包裹档案，未动 system_server / 短信 Provider，
      * 故为 false（点掉叉叉后不再重复提醒）。以后发版只改这一个字段，不用动提醒逻辑。
      */
-    static final boolean NEEDS_REBOOT = false;
+    static final boolean NEEDS_REBOOT = true;
 
     /**
      * 每条 = { 关键标题, 说明 }。标题单独放大加粗，说明保持正文。
@@ -72,12 +72,11 @@ final class ReleaseNotes {
      * 「版本轨迹」「反馈入口」不列为更新要点（反馈按钮是弹窗常驻入口，另算）。
      */
     static final String[][] HIGHLIGHTS = {
-            { "通知来源可逐项开关", "短信页每个内置 App 都能单独关掉：只影响读它的通知，短信通道不受影响" },
-            { "来源可自行增删", "内置之外的 App 也能加进来（手输或从已安装挑），红叉随时删掉，改完不用重启" },
-            { "开关真生效了", "开关改走模块自己的配置通道，不再依赖写不进的临时目录；关掉后重启也不回弹" },
-            { "界面修复", "弹窗不再透出底层文字；每条 Hook 目标都说明「为什么没生效、下一步做什么」" },
-            { "短信不再卡丢", "写库与通知挪到后台线程，root 慢一点也不会 Binder 超时丢短信" },
-            { "入口整理", "作者主页合并 GitHub + 酷安；源码仓库留在关于；反馈含 QQ 群 1025304834" },
+            { "通知取件真正生效了", "修复了系统侧读不到开关的问题：以前界面开着、实际一直不提取，现在开关与提取都正常" },
+            { "不再误取无关数字", "「3 号柜 284 号格口」「服务费 500 元」这类数字不会再被当成取件码" },
+            { "开关改完即生效", "总开关与来源开关调整后 1-2 秒内生效，不用重启手机" },
+            { "配置不再回弹", "重启后关掉的来源不会自己变回开启" },
+            { "稳定性修复", "修复热重载后模块代码不更新的问题；提取逻辑补齐离线回归测试" },
     };
 
     private ReleaseNotes() { }
