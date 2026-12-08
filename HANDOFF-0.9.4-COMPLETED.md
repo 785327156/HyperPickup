@@ -76,9 +76,57 @@ api 失效时整条日志链静默，表现为「hook 进了但一条诊断都�
   `noti skip: 总开关关闭 / 无 Notification 参数 / 正文为空`。
 - 清理版 APK：`HyperPickup_0.9.3_1208-0008_api28.apk`（待装机+重启复验）。
 
+## 工具（0.9.4 新增，后续所有验证都走它们）
+
+### `tools/hp_test/e2e_noti.sh` — 真机端到端断言
+
+一条命令替代「装机 → 重启 → 手点开关 → 发通知 → 分别 grep 两处日志」。
+
+```bash
+sh /data/local/tmp/hp_test/e2e_noti.sh --code 8-2-3456        # 期望提取并写入
+sh /data/local/tmp/hp_test/e2e_noti.sh --expect skip          # 期望被拦截（验关开关）
+```
+
+要点：
+- **基线用日志行号而非时间戳**，只读新增行，避免把上一次通知当本次结果（踩过）
+- **同时读 LSPosed modules 日志和 logcat**——`PICKUPDEBUG` 有两个源头，只看一边会得出「什么都没发生」
+- `--expect skip` 会报出具体停在哪一步；若实际写入了则判失败（说明开关没生效）
+- 断言失败非零退出，并打印本次新增日志
+
+实测：`hit` 分支 PASS（`codes=[5-5-1234]` + `已写入待办` + `status=written`）。
+
+### `tools/build_apk.sh` — 构建 + 产物自检
+
+```bash
+./tools/build_apk.sh            # 构建、校验、导出
+./tools/build_apk.sh --symbol foo   # 额外校验符号
+```
+
+要点：
+- 强制 `--no-build-cache --rerun-tasks`：构建缓存**曾两次返回过期 dex**，
+  装进手机后新代码没生效，白重启两轮
+- 构建后解包 dex 校验关键符号（`readEnabledRemote` / `readFlagAnywhere` /
+  `bindRuntimeAfterReload` / `replaceAllHooks`），缺一个就失败
+- 坑：`strings` 输出近 1MB，塞进 shell 变量会被截断导致**误判符号缺失**，
+  必须落临时文件再用 `grep -F`
+- 不用中文字符串做标记：dex 里是 MUTF-8，`strings` 抓不到
+
 ## 待办
 
 1. [ ] 装清理版 + 重启，复验链路仍然通
 2. [ ] 关闭某来源 → 30 秒内不再提取该 App；重新打开 → 恢复
 3. [ ] 关闭总开关 → 立即停止提取；打开 → 恢复（热重载 1-2 秒生效）
 4. [ ] 全部通过后 tag `v0.9.4` + Release
+
+## 后续重构方向（已与 YG 讨论，未实施）
+
+| 优先级 | 事项 | 收益 |
+|---|---|---|
+| P0 ✅ | `e2e_noti.sh` / `build_apk.sh` | 已完成并实测 |
+| P1 | `HookState` 收拢散落的静态状态 | 根治「热重载后某处忘了重绑」 |
+| P1 | 提取逻辑离线回归测试 | 规则引擎彻底脱离真机 |
+| P2 | 配置「快照 + 信令」两段式 | 开关既正确又及时 |
+
+核心洞察：本轮四个根因本质都是**状态生命周期没有单一所有者**。热重载会 `new` 新实例，
+而静态字段/实例字段的归属全靠人工记忆（`bindRuntimeAfterReload` 写好了却从没被调用）。
+结构上让「只有一个地方能改状态」，比靠记得更可靠。
