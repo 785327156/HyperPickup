@@ -1,6 +1,55 @@
 # HyperPickup 0.9.4 进度存档（2026-12-07 23:20 更新）
 
-## 一句话状态
+## 一句话状态：卡点已定位到「总开关」，根因是 SELinux 拦截
+
+**链路已确认全程打通的环节**（2026-12-07 23:19 真机日志）：
+
+```
+noti hook entered pkg=com.xiaomi.mi_connect_service   ×15
+noti handle begin n=12 / n=11 / n=10                  ← handleEnqueueModern 确实执行
+GD 总开关关 pkg=com.xiaomi.mi_connect_service          ← 卡在这里
+```
+
+即：hook 进了、`proceed()` 过了、白名单过了、来源开关过了、**只有总开关读成 false**。
+
+### 根因（dmesg 实证，非推测）
+
+```
+avc: denied { open } for comm="binder:3826_1E"
+  path="/data/local/tmp/pickup_sqlite/enable_noti_hook"
+  scontext=u:r:system_server:s0 tcontext=u:object_r:shell_data_file:s0 tclass=file
+```
+
+文件内容确实是 `1`（2 字节："1\n"），但 system_server **打不开**它：
+`readFlagFile()` 抛异常返回 `null`（读不到 ≠ 读到 0）→ `isFlagOn()` 恒为 false。
+界面开关显示打开、Hook 侧恒判关闭——**这就是「通知取件突然全收不到」的真身**。
+
+### 修法（已构建、已装机、待重启验证）
+
+总开关搬进已验证可用的 RemotePreferences Binder 通道（与 `off_csv` 同 group）：
+
+| 位置 | 改动 |
+|---|---|
+| `NotiSources.java` | 新增 `RK_ENABLED="noti_enabled"`、`pushEnabledRemote(bool)`、`readEnabledRemote(xi)` |
+| `NotiHook.java` | 新增 `readFlagAnywhere()`：**先** RemotePreferences，**再**回退文件（顺序不能反，反了等于开关永远失效） |
+| `LauncherActivity.toggleNotiHookFlag` | 写偏好后立即 `pushEnabledRemote` + `ModuleReloader.reloadSystem()` |
+
+## 待办（下次从这里接）
+
+1. **重启**（新 APK 已装：`HyperPickup_0.9.3_1207-2325_api28.apk`，lastUpdate 23:25:22）
+2. 重启后**先在 App 里把「通知取件提取」开关关一次再打开**
+   —— 这样新代码才把 `noti_enabled` 写进 RemotePreferences。
+   老版本只写了文件，远端还没这个键，Hook 读到的仍是 `null`（会回退文件，仍失败）。
+3. 发测试通知，期望日志：
+   ```
+   [RAW] readEnabledRemote -> 1
+   [RAW] RA passed gates pkg=com.xiaomi.mi_connect_service
+   noti extract pkg=com.xiaomi.mi_connect_service codes=[8-2-3456]
+   ```
+4. 若 `readEnabledRemote -> null`：说明 App 侧推送没成功，查 logcat `noti_enabled pushed via remote prefs`
+5. **收尾删干净**：`rawLog` 全部调用点、`RA ...`、`readEnabledRemote ->`、`readFlagFile fallback ->`、
+   `refreshConfig pull threw`、`NotiHook handle begin`。保留 `noti extract`。
+
 
 **上一轮判断「卡在某道前置门槛」是错的。** 真实原因是**日志通道自己坏了**：
 `handleEnqueueModern` 确实执行到了（`noti handle begin n=12` 每次都打），
