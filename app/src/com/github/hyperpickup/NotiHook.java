@@ -203,6 +203,9 @@ public class NotiHook {
         // 否则热重载瞬间通知通道会短暂空窗（present hook 还在，白名单却空了）。
         configStamp = Long.MIN_VALUE;
         nextRefresh = 0L;
+        // 0.9.4：总开关缓存也必须一起清。flagOn 是 isFlagOn() 的第一优先级，
+        // 不清就会一直沿用热重载前读到的旧布尔值——App 改了开关也「没反应」。
+        flagOn = null;
         android.util.Log.i(TAG, "config cache invalidated (hot reload)");
     }
 
