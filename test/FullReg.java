@@ -25,8 +25,7 @@ public class FullReg {
         // 0.9.4：原来把仓库路径和 android.jar 写死成 Windows 路径（D:\project\...），
         // 换机/换平台就跑不了。改成优先取系统属性，其次环境变量，最后回退到
         // 「当前工作目录」——测试通常就在仓库根目录下启动。
-        String repo = System.getProperty("hp.repo", System.getenv("HP_REPO"));
-        if (repo == null || repo.isEmpty()) repo = System.getProperty("user.dir");
+        String repo = TestPaths.repo().toString();
         Path srcDir = Paths.get(repo, "app", "src", "com", "github", "hyperpickup");
         if (!Files.isDirectory(srcDir)) {
             // 老布局兜底（0.8.1 之前的包名）
@@ -64,11 +63,7 @@ public class FullReg {
             System.exit(2);
         }
 
-        String androidJar = System.getProperty("hp.android.jar",
-                System.getenv("ANDROID_JAR"));
-        if (androidJar == null || androidJar.isEmpty()) {
-            androidJar = "/workspace/work/android-sdk/platforms/android-34/android.jar";
-        }
+        String androidJar = TestPaths.androidJar();
         URLClassLoader cl = new URLClassLoader(
                 new URL[]{Paths.get(appCls).toUri().toURL(),
                           Paths.get(androidJar).toUri().toURL()});
