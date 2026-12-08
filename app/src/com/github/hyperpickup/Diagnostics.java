@@ -101,66 +101,40 @@ public class Diagnostics {
     // ==================== 体检 ====================
 
     /**
-     * 配置快照的可读性（v4.0.2 第十轮新增）。
+     * 配置通道是否可用（0.12.1 重做）。
      *
-     * <p>查的是 {@value RuntimePaths#SYNC_DIR} 里那三个文件的 SELinux 标签。
-     * 为什么要单独一项：{@code system_server} 里的通知通道靠读它们拿规则与开关，
-     * 而 App 用 root 写文件时标签默认是 {@code shell_data_file}。
-     * 标签不对时功能「看起来正常、实际用内置规则」，日志里也看不出来——
-     * 只有把标签显示出来，出问题的人才知道该修什么。
+     * <h3>为什么改判据</h3>
+     * 原来查的是 {@code /data/local/tmp/pickup_sqlite} 那三个文件的 SELinux 标签，
+     * 要求全是 {@code system_data_file}。但这条判据已经过时且必然失败：
+     * <ol>
+     *   <li>{@code ProcessSync} 每次写配置都 chcon 成 {@code shell_data_file}
+     *       （0.8.8 实测：短信进程 priv_app 域读不了 system_data_file）；</li>
+     *   <li>体检却又要求 {@code system_data_file}，两个模块互相抵消，
+     *       用户每台机器都恒定看到「0/3 失败」；</li>
+     *   <li>更关键的是<b>这条通道本身已经废弃</b>——实测 system_server 读它被 SELinux 拒，
+     *       配置实际走的是 RemotePreferences（Binder）。</li>
+     * </ol>
+     * 拿一个废弃通道的健康度去判定整体，只会误导。
      *
-     * <p>判据：
-     * <ul>
-     *   <li>三个文件都是 {@code system_data_file} → 通过；</li>
-     *   <li>是别的标签 → 不通过，但说明「多数 ROM 也能读，HyperOS 实测可读」，
-     *       并给出修复动作（体检后会顺手修）。</li>
-     * </ul>
+     * <h3>现在查什么</h3>
+     * RemotePreferences 通道能不能读到内容——这才是真正决定「改设置生不生效」的那条路。
      */
-    private static Check checkConfigLabels() {
-        StringBuilder sb = new StringBuilder("ls -Z ");
-        for (String f : RuntimePaths.CONFIG_FILES) {
-            sb.append(f).append(" ");
+    private static Check checkConfigChannel(Context ctx) {
+        int keys = NotiSources.remoteChannelProbe();
+        if (keys > 0) {
+            return new Check("配置通道", true,
+                    "Binder 通道可用（读到 " + keys + " 项配置）✓ 改设置即时生效");
         }
-        sb.append("2>&1; echo ").append(PROBE_MARK);
-        String[] r = suExecPublic(sb.toString(), 12);
-        if (!hasMark(r)) {
-            return new Check("配置快照", false, "root 命令没跑起来：" + tail(suErr(r), 120));
+        if (keys == 0) {
+            // 通道连上了但一个键都没有：新装还没写过配置，属正常
+            return new Check("配置通道", true,
+                    "Binder 通道可用（暂无已写入的配置，将使用内置默认值）");
         }
-        String all = stdoutOf(r);
-        if (all.contains("No such file")) {
-            // 新装/还没触发过同步时文件本来就不存在——此时系统进程用编译内置规则，
-            // 属于【正常状态】，不能报红。报红会让刚装好的用户以为哪里坏了
-            // （而「体检全绿」是这个模块最要紧的心理预期）。
-            return new Check("配置快照", true,
-                    "还没有生成（首次写入待办或改动设置后自动创建，当前用内置规则）");
-        }
-        int good = 0;
-        int total = RuntimePaths.CONFIG_FILES.length;
-        for (String line : all.split("\n")) {
-            if (line.contains("system_data_file")) good++;
-        }
-        if (good >= total) {
-            return new Check("配置快照", true,
-                    total + " 个文件标签正常（system_data_file）✓ 系统进程可读");
-        }
-        return new Check("配置快照", false,
-                good + "/" + total + " 个文件是 system_data_file，其余为 "
-                        + guessLabel(all) + "——部分 ROM 上系统进程读不到，"
-                        + "表现为改了设置不生效。修复：再点一次「点击体检」会自动修正");
+        return new Check("配置通道", false,
+                "连不上 LSPosed 框架服务——请在 LSPosed 里确认模块已启用、"
+                        + "作用域勾选「Android 系统」，然后重启手机");
     }
 
-
-    /** 从 ls -Z 的输出里取第一个标签，供提示用 */
-    private static String guessLabel(String lsOut) {
-        for (String line : lsOut.split("\n")) {
-            int i = line.indexOf("u:object_r:");
-            if (i >= 0) {
-                int end = line.indexOf(' ', i);
-                return end > i ? line.substring(i, end) : line.substring(i).trim();
-            }
-        }
-        return "未知标签";
-    }
 
     /** 六项体检（含 su 执行，调用方需放到线程里）；v2.2.0 加入作用域与通知检测 */
     public static List<Check> healthCheck(Context ctx) {
@@ -173,18 +147,18 @@ public class Diagnostics {
         if (su.ok) {
             out.add(checkSqlite3());
             out.add(checkNotesDb(ctx));
-            // 老版本写下的配置文件从来没被 chcon 过，升级后不会自动变。
-            // 这里借已建立的常驻通道补一次（只做一次，失败下次重试），
-            // 放在检测之前，免得用户看到「刚体检失败、其实已经修好了」。
-            try { Repair.fixConfigLabelsOnce(ctx); } catch (Throwable ignored) { }
+            // 0.12.1：不再调 Repair.fixConfigLabelsOnce()。
+            // 那次 chcon 会把文件改回 system_data_file，而短信进程读不了它
+            // （0.8.8 实测），等于把「关掉短信 App」的开关改坏——这条修复本身有害。
             // 「卸载前清理」会把开关文件删掉，而界面状态以偏好为准——
             // 不对账的话会出现「显示开着、实际关闭」的静默失效。
             try { Repair.ensureNotiFlagFile(ctx); } catch (Throwable ignored) { }
-            out.add(checkConfigLabels());                   // v4.0.2 第十轮：SELinux 标签
+            out.add(checkConfigChannel(ctx));               // 0.12.1：改查 Binder 通道
         } else {
             out.add(new Check("sqlite3 部署", false, "需要先有 root 才能检测（见上一项）"));
             out.add(new Check("待办库访问", false, "需要先有 root 才能检测（见上一项）"));
-            out.add(new Check("配置快照", false, "需要先有 root 才能检测（见上一项）"));
+            // 0.12.1：通道检查本身不需要 root（走 Binder），所以这里照常查
+            out.add(checkConfigChannel(ctx));
         }
         return out;
     }

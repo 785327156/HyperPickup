@@ -281,49 +281,14 @@ public class Repair {
      * @return true 表示命令执行且三个文件标签都已是 system_data_file
      */
     public static boolean fixConfigLabels(Context ctx) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("chmod 755 ").append(RuntimePaths.SYNC_DIR).append(" 2>/dev/null; ");
-        for (String f : RuntimePaths.CONFIG_FILES) {
-            sb.append("chmod 644 ").append(f).append(" 2>/dev/null; ");
-        }
-        sb.append("chcon u:object_r:system_data_file:s0 ")
-                .append(RuntimePaths.SYNC_DIR).append(" ");
-        for (String f : RuntimePaths.CONFIG_FILES) {
-            sb.append(f).append(" ");
-        }
-        sb.append("2>/dev/null || true; ");
-        sb.append("ls -Z ");
-        for (String f : RuntimePaths.CONFIG_FILES) {
-            sb.append(f).append(" ");
-        }
-        sb.append("2>/dev/null; echo LABEL_DONE");
-
-        String[] r = Diagnostics.suExecPublic(sb.toString(), 15);
-        String out = r == null ? "" : (r[0] == null ? "" : r[0]);
-        if (!out.contains("LABEL_DONE")) {
-            Log.w("PICKUPDEBUG", "fixConfigLabels failed: " + clip(out, 160));
-            return false;
-        }
-        // 按「实际存在的文件」核对：不存在的文件 ls -Z 不会输出行，
-        // 若按固定 3 个去比，全新安装（还没写过配置）会永远判定失败、
-        // 每次体检都白跑一次 chcon。
-        int present = 0;
-        int good = 0;
-        for (String line : out.split("\n")) {
-            if (!line.contains("u:object_r:")) continue;
-            present++;
-            if (line.contains("system_data_file")) good++;
-        }
-        boolean ok = present == 0 || good == present;
-        Log.i("PICKUPDEBUG", "fixConfigLabels ok=" + ok + " (" + good + "/"
-                + present + " 存在)\n" + clip(out, 300));
-        if (ok && ctx != null) {
-            try {
-                ctx.getSharedPreferences("dedup", Context.MODE_PRIVATE).edit()
-                        .putBoolean(KEY_LABEL_FIXED, true).apply();
-            } catch (Throwable ignored) { }
-        }
-        return ok;
+        // 0.12.1 停用：本方法原来把配置文件 chcon 成 system_data_file，
+        // 而 0.8.8 真机实测短信进程（priv_app 域）读不了那个标签——
+        // 等于把「关掉某个短信 App」的开关改坏。
+        // 且配置早已改走 RemotePreferences（Binder），文件通道整体废弃，
+        // 再改标签没有任何收益，只剩副作用。
+        // 保留方法签名是为了不打断现有调用点；行为改为直接返回。
+        Log.i("PICKUPDEBUG", "fixConfigLabels: skipped (0.12.1 已停用，文件通道废弃)");
+        return true;
     }
 
     /**

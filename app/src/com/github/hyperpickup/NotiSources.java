@@ -374,6 +374,35 @@ public final class NotiSources {
         }
     }
 
+    /**
+     * 0.12.1：体检用——远端配置通道现在是否可用。
+     *
+     * <p>为什么体检要查这个：App 侧写配置有两条路——已废弃的文件通道
+     * （{@code /data/local/tmp/pickup_sqlite/*}）和 RemotePreferences（Binder）。
+     *
+     * <p>文件通道在本机实测双向被 SELinux 拦死：
+     * <pre>avc: denied { open } path=".../app_state.json"
+     *   scontext=u:r:system_server:s0 tcontext=u:object_r:shell_data_file:s0</pre>
+     * 而功能实际走 Binder 通道，是通的。原来的体检只看文件标签，
+     * 于是每台机器都恒定报「配置快照 0/3 失败」——真的事实、过时的判据，
+     * 让用户以为坏了。
+     *
+     * <p>返回：读到的键数量（&gt;=0 表示通道可用，-1 表示连不上框架服务）。
+     */
+    static int remoteChannelProbe() {
+        try {
+            io.github.libxposed.service.XposedService svc = ScopeRequester.service();
+            if (svc == null) return -1;
+            android.content.SharedPreferences rp = svc.getRemotePreferences(REMOTE_GROUP);
+            if (rp == null) return -1;
+            java.util.Map<String, ?> all = rp.getAll();
+            return all == null ? 0 : all.size();
+        } catch (Throwable t) {
+            android.util.Log.w(TAG, "remoteChannelProbe failed: " + t);
+            return -1;
+        }
+    }
+
     /** App 侧取远端偏好；通道未连接返回 null（此时调用方应回退到文件/Provider）。 */
     private static android.content.SharedPreferences remotePrefs() {
         try {
