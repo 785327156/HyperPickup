@@ -248,7 +248,7 @@ public class NotiHook {
                 return;
             }
             if (!isFlagOn()) {
-                logModern(android.util.Log.INFO, "GD 总开关关 pkg=" + pkg, null);
+                rawLog("RA 总开关关 pkg=" + pkg + " cached=" + flagOn);
                 return;
             }
             // 0.8.8：通知链路挂在 system 项上，关掉后已注入的 hook 要短路。
@@ -343,7 +343,7 @@ public class NotiHook {
         // ① 开关文件：每 30 秒读一次并缓存。
         //    原来每条通知都开一次文件（system_server 的通知入队线程上），
         //    量大了纯属浪费；而且文件读不到时没有留痕。
-        Boolean flag = readFlagFile();
+        Boolean flag = readFlagAnywhere();
         if (flag != null) flagOn = flag;
 
         // 0.9.3 定稿：通知来源开关每轮都要拉，且必须排在快照 mtime 判断之前。
@@ -570,6 +570,34 @@ public class NotiHook {
     }
 
     /**
+     * 0.9.4：总开关读取——<b>先走 RemotePreferences，再回退文件</b>。
+     *
+     * <p>顺序是实测定的，不是偏好：本机对该文件有确定的 SELinux 拒绝
+     * <pre>avc: denied { open } path=".../enable_noti_hook"
+     *   scontext=u:r:system_server:s0 tcontext=u:object_r:shell_data_file:s0</pre>
+     * system_server 永远打不开它，文件顺序颠倒等于开关永远失效。
+     *
+     * <p>RemotePreferences 走框架 Binder，与 SELinux/路径无关，已实测可读。
+     */
+    private static Boolean readFlagAnywhere() {
+        ModernHookRuntime rt = modernRuntime;
+        if (rt != null) {
+            try {
+                String v = NotiSources.readEnabledRemote(rt.api());
+                rawLog("readEnabledRemote -> " + v);
+                if (v != null) return "1".equals(v.trim());
+            } catch (Throwable t) {
+                rawLog("readEnabledRemote threw: " + t);
+            }
+        } else {
+            rawLog("readFlagAnywhere: runtime null");
+        }
+        Boolean f = readFlagFile();
+        rawLog("readFlagFile fallback -> " + f);
+        return f;
+    }
+
+    /**
      * 标志文件开关（默认关；设置页经 su 写入 1/0 同步）。
      *
      * <p>优先用 {@link #refreshConfig()} 每 30 秒刷新的缓存值；
@@ -578,7 +606,7 @@ public class NotiHook {
     private static boolean isFlagOn() {
         Boolean cached = flagOn;
         if (cached != null) return cached;
-        Boolean v = readFlagFile();
+        Boolean v = readFlagAnywhere();
         if (v != null) flagOn = v;
         return v != null && v;
     }
