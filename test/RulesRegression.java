@@ -179,83 +179,29 @@ public class RulesRegression {
 
     public static void main(String[] args) throws Exception {
         // 允许用环境变量/参数覆盖仓库路径，便于其他贡献者在自己的机器上跑
+        // 0.9.4：不再运行时重编译整个引擎。
+        //
+        // 原来这条路要：拷源码 → 写 NotiHook 替身 → 准备 GeneratedRules →
+        // javac -sourcepath 自动推导依赖链。任何一环出问题都表现为「测试跑不了」，
+        // 而且路径写死 Windows（D:\project\...）。
+        // 现在直接用 assembleDebug 编译好的 app classes —— 装机同一份字节码。
         String repo = (args.length > 0) ? args[0]
                 : (System.getenv("PICKUP_REPO") != null ? System.getenv("PICKUP_REPO")
-                : "D:\\project\\Xiaomi-HyperOs-pickup-code-grabber");
-        Path srcDir = Paths.get(repo, "app", "src", "io", "github", "okaidev", "pickupcode");
-        Path tmp = Files.createTempDirectory("v300reg");
+                : System.getProperty("user.dir"));
 
-        for (String f : NEED) {
-            Files.copy(srcDir.resolve(f), tmp.resolve(f));
-        }
-
-        // 测试替身：真实 NotiHook 依赖 Xposed API（compileOnly，离线没有 jar）。
-        // ProcessSync 引用了 NotiHook.BUILTIN_PKGS，-sourcepath 自动推导会把它
-        // 拖进依赖链，于是整条链编译失败。这里显式编译一个只保留常量的替身，
-        // 命令行里给的文件优先于 sourcepath 里的同名类。
-        Files.write(tmp.resolve("NotiHook.java"), (
-                "package com.github.hyperpickup;\n"
-                + "public final class NotiHook {\n"
-                + "    public static final String[] BUILTIN_PKGS = new String[0];\n"
-                + "    public static final java.util.Map<String, String> PKG_LABELS"
-                + " = new java.util.HashMap<>();\n"
-                + "    private NotiHook() { }\n"
-                + "}\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
-
-        // 测试替身：真实 NotiHook 依赖 Xposed API（compileOnly，离线没有 jar）。
-        // ProcessSync 引用了 NotiHook.BUILTIN_PKGS，-sourcepath 自动推导会把它
-        // 拖进依赖链，于是整条链编译失败。这里显式编译一个只保留常量的替身，
-        // 命令行里给的文件优先于 sourcepath 里的同名类。
-        Files.write(tmp.resolve("NotiHook.java"), (
-                "package com.github.hyperpickup;\n"
-                + "public final class NotiHook {\n"
-                + "    public static final String[] BUILTIN_PKGS = new String[0];\n"
-                + "    public static final java.util.Map<String, String> PKG_LABELS"
-                + " = new java.util.HashMap<>();\n"
-                + "    private NotiHook() { }\n"
-                + "}\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
-
-        // v4.0：内置默认规则不再是手写常量，而是构建期从 rules/rules.json 生成的
-        // GeneratedRules.java。优先复用 Gradle 产物；没有就现场生成一份同格式的。
-        prepareGeneratedRules(repo, tmp);
-
-        String androidJar = (args.length > 1) ? args[1]
-                : System.getenv().getOrDefault("ANDROID_JAR",
-                "D:\\project\\_build-tools\\sdk\\platforms\\android-34\\android.jar");
-
-        // v4.0.3：加 -sourcepath，依赖链由 javac 自动推导，不再依赖手工清单。
-        //
-        // 注意必须用 String[] 形式的 exec：Runtime.exec(String) 是按空白切词的，
-        // 【不处理引号】——写成 -sourcepath "a;b" 时，引号会被当成路径的一部分，
-        // javac 找不到源码目录，于是「自动推导」静默失效、编译照样失败。
-        // （这正是这次改造第一版没生效的原因。）
-        java.util.List<String> cmd = new java.util.ArrayList<>();
-        cmd.add("javac");
-        cmd.add("-encoding"); cmd.add("UTF-8");
-        cmd.add("-nowarn");
-        // sourcepath 必须是【包根目录】：javac 在它下面按
-        // io/github/okaidev/pickupcode/ 的结构找源码，指向包目录会找不到。
-        Path pkgRoot = srcDir.getParent().getParent().getParent().getParent();
-        cmd.add("-sourcepath"); cmd.add(pkgRoot + ";" + tmp);
-        cmd.add("-cp"); cmd.add(androidJar);
-        cmd.add("-d"); cmd.add(tmp.toString());
-        for (String f : NEED) cmd.add(tmp.resolve(f).toString());
-        // v4.0：内置默认规则来自构建生成的 GeneratedRules.java，必须一起编译
-        cmd.add(tmp.resolve("GeneratedRules.java").toString());
-        // Xposed 依赖的替身（见上面写入 NotiHook.java 的注释）
-        cmd.add(tmp.resolve("NotiHook.java").toString());
-        // Xposed 依赖的替身（见上面写入 NotiHook.java 的注释）
-        cmd.add(tmp.resolve("NotiHook.java").toString());
-
-        Process c = Runtime.getRuntime().exec(cmd.toArray(new String[0]));
-        if (c.waitFor() != 0) {
-            System.out.println("COMPILE FAIL:");
-            byte[] err = c.getErrorStream().readAllBytes();
-            System.out.println(new String(err, java.nio.charset.StandardCharsets.UTF_8));
+        String appCls = System.getProperty("hp.classes",
+                Paths.get(repo, "app", "build", "intermediates", "javac", "debug", "classes").toString());
+        if (!Files.isDirectory(Paths.get(appCls))) {
+            System.out.println("缺少已编译的 app classes: " + appCls);
+            System.out.println("先运行 tools/build_apk.sh");
             System.exit(2);
         }
 
-        URLClassLoader cl = new URLClassLoader(new URL[]{tmp.toUri().toURL(), Paths.get(androidJar).toUri().toURL()});
+        String androidJar = (args.length > 1) ? args[1]
+                : System.getenv().getOrDefault("ANDROID_JAR",
+                "/workspace/work/android-sdk/platforms/android-34/android.jar");
+
+        URLClassLoader cl = new URLClassLoader(new URL[]{Paths.get(appCls).toUri().toURL(), Paths.get(androidJar).toUri().toURL()});
         Class<?> k = cl.loadClass("com.github.hyperpickup.PickupExtractor");
         Method init = k.getMethod("init", cl.loadClass("android.content.Context"));
         Method extract = k.getMethod("extract", String.class);
@@ -266,7 +212,11 @@ public class RulesRegression {
         // init(null) 不做任何事（回退默认规则）
         init.invoke(null, new Object[]{null});
 
-        java.io.PrintStream out = new java.io.PrintStream(new java.io.FileOutputStream("reg-result.txt"), true, "UTF-8");
+        // 0.9.4：这行原来是 new FileOutputStream("reg-result.txt") 建了个空文件，
+        // 实际一个字节都没写（真正结果在后面用 Files.write 落盘）。
+        // 唯一效果是往仓库根目录扔一个 0 字节垃圾文件，已改为写到 test/ 下。
+        java.io.PrintStream out = new java.io.PrintStream(
+                new java.io.FileOutputStream(Paths.get("test", "reg-result.txt").toFile()), true, "UTF-8");
 
         System.out.println("== SMOKE TEST (built-in default rules) ==");
         Object defaultRules = cl.loadClass("com.github.hyperpickup.ExtractorRules")
@@ -335,7 +285,16 @@ public class RulesRegression {
 
         report.append("\nTOTAL CODES: ").append(total).append(" PASS=").append(pass).append(" FAIL=").append(fail).append("\n");
         report.append("TOTAL PLACE: ").append(places.length).append(" PASS=").append(pPass).append(" FAIL=").append(pFail).append("\n");
-        Files.write(Paths.get("reg-result.txt"), report.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        // 0.9.4：结果同时写文件和 stdout。
+        // 原来只写当前目录的 reg-result.txt，运行器只看得到 "Done."，
+        // 通过与否得另外翻文件；而且文件落在仓库根目录，容易被误提交。
+        Files.write(Paths.get("test", "reg-result.txt"),
+                report.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        System.out.println("TOTAL CODES: " + total + " PASS=" + pass + " FAIL=" + fail);
+        System.out.println("TOTAL PLACE: " + places.length + " PASS=" + pPass + " FAIL=" + pFail);
+        if (fail > 0 || pFail > 0) {
+            System.out.println("FAIL 明细见 test/reg-result.txt");
+        }
         System.out.println("Done.");
         System.exit((fail == 0 && pFail == 0 && smokeOk) ? 0 : 1);
     }
