@@ -72,7 +72,10 @@ public class LauncherActivity extends Activity {
     // ==================== 界面骨架 ====================
     private UiKit.Palette P;
     private int currentTab = 0;
-    /** 0.11.0：「提取与规则」页内的分段，0=通知提取，1=规则。 */
+        /** 0.11.1：设置页「写入目标」那一行的副标题，开关变化后就地刷新。 */
+    private TextView backendToolSubView;
+
+/** 0.11.0：「提取与规则」页内的分段，0=通知提取，1=规则。 */
     private int extractSeg = 0;
     /** 合并页两个分段的容器；切换只改可见性，绝不重建（否则字段引用会指向孤儿视图）。 */
     private View extractSeg0Host, extractSeg1Host;
@@ -1502,11 +1505,36 @@ public class LauncherActivity extends Activity {
                 : "已配置 · 当前关闭，点此可启用";
     }
 
+    /**
+     * 0.11.1：写入目标弹窗顶部的一句话状态。
+     *
+     * <p>只回答一个问题：「取件码现在落到哪」。用户问过「能不能不关联系统待办」，
+     * 说明两个开关并列摆着、但看不出最终结果。
+     */
+    private String backendStateLine() {
+        java.util.List<String> targets = NotesBackend.todoTargets(this);
+        boolean local = NotesBackend.localSelected(this);
+        if (targets.isEmpty()) {
+            return local
+                    ? "当前：仅存本机（不写系统待办，不跨设备同步）"
+                    : "当前：未选择落点，取件码无处保存";
+        }
+        StringBuilder sb = new StringBuilder("当前：");
+        for (int i = 0; i < targets.size(); i++) {
+            if (i > 0) sb.append(" + ");
+            sb.append(shortName(targets.get(i)));
+        }
+        if (local) sb.append(" + 本机记录");
+        return sb.toString();
+    }
+
     /** 0.4.0：设置页「写入目标」入口副标题 */
     private String backendToolSub() {
         try {
-            java.util.Set<String> sel = NotesBackend.selection(this);
-            return sel == null || sel.isEmpty() ? "仅内部记录" : "已选 " + sel.size() + " 个目标";
+            // 0.11.1：原来用 selection().size() 计数，但 selection 永远含「内部记录」这一位，
+            // 于是只留本机时也显示「已选 2 个目标」，和实际落点不符。
+            // 改成直接说清落点，与弹窗顶部那句状态用同一套措辞。
+            return backendStateLine().replace("当前：", "");
         } catch (Throwable t) {
             return "选择待办写入目标";
         }
@@ -2374,7 +2402,13 @@ public class LauncherActivity extends Activity {
         });
         toolCard.addView(ruleToolRow);
         toolCard.addView(UiKit.divider(this, P));
-        toolCard.addView(toolRow(R.drawable.ic_target, "写入目标", backendToolSub(), v -> showBackendPicker()));
+        LinearLayout backendRow = toolRow(R.drawable.ic_target, "写入目标",
+                backendToolSub(), v -> showBackendPicker());
+        // 0.11.1：副标题是构建时算死的静态文字，开关一变就过期
+        // （实测：只留本机后再打开系统待办，设置页仍显示「仅存本机」）。
+        // 这里留住那一行，afterTargetChanged() 里就地改文案。
+        backendToolSubView = subTextViewOf(backendRow);
+        toolCard.addView(backendRow);
         toolCard.addView(UiKit.divider(this, P));
         toolCard.addView(toolRow(R.drawable.ic_flask, "链路测试",
                 "验证短信 → 识别 → 写入", v -> precheckThenOpenChainTest()));
@@ -3451,8 +3485,18 @@ public class LauncherActivity extends Activity {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
 
+        // 0.11.1：顶部一条「当前落到哪」的实时状态。
+        // 用户问过「能不能不关联小米笔记待办」——说明光看两个开关不确定结果，
+        // 这里直接用一句话告诉他现在是「仅本机」还是「含系统待办」。
+        final TextView stateHint = UiKit.text(this, backendStateLine(), 12.5f, UiKit.INK2);
+        stateHint.setLineSpacing(dp(2), 1.1f);
+        stateHint.setBackground(UiKit.bg(P.cardSoft, this, 12));
+        stateHint.setPadding(dp(13), dp(10), dp(13), dp(10));
+        wrap.addView(stateHint);
+        wrap.addView(spacer(4));
+
         for (String t : NotesBackend.availableTodoTargets()) {
-            addTargetRow(wrap, todoLabel(t), todoSub(t), t, sel);
+            addTargetRow(wrap, todoLabel(t), todoSub(t), t, sel, stateHint);
             wrap.addView(UiKit.divider(this, P));
         }
 
@@ -3461,7 +3505,7 @@ public class LauncherActivity extends Activity {
                 onDesk
                         ? "首页「待取」和小组件都读它"
                         : "首页显示「待取」 · 可添加到桌面",
-                NotesBackend.TARGET_LOCAL, sel);
+                NotesBackend.TARGET_LOCAL, sel, stateHint);
 
         UiKit.dialog(this, P, R.drawable.ic_target, "写入目标",
                 "取件码最多可以同时存到两处，默认都开。\n\n"
@@ -3472,13 +3516,28 @@ public class LauncherActivity extends Activity {
                         + "想跨设备看就选系统待办，只想本机留一份选内部记录——"
                         + "所以默认两处都开。\n"
                         + "两处至少保留一个；关掉内部记录会清空 App 内的记录并移除小组件，"
-                        + "系统待办里的记录不受影响。",
+                        + "系统待办里的记录不受影响。\n\n"
+                        + "不想关联系统待办？把上面「" + todoLabel(NotesBackend.BACKEND_XIAOMI)
+                        + "」关掉即可：取件码只留在本机，不进笔记、不跨设备同步，"
+                        + "识别、提醒、首页「待取」和小组件全都照常工作。",
                 wrap, 0, UiKit.primary("完成", null));
     }
 
     /** 一行「目标 + 开关」 */
     private void addTargetRow(LinearLayout parent, String title, String sub,
                               String target, java.util.Set<String> sel) {
+        addTargetRow(parent, title, sub, target, sel, null);
+    }
+
+    /**
+     * 一行「目标 + 开关」，{@code stateHint} 非空时在切换后就地刷新那句状态说明。
+     *
+     * <p>不重建整个弹窗：重建会让用户正在拨的开关位置跳掉，
+     * 而且每次切换都重新走一遍 addTargetRow 容易把监听套娃。
+     */
+    private void addTargetRow(LinearLayout parent, String title, String sub,
+                              String target, java.util.Set<String> sel,
+                              final TextView stateHint) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -3513,6 +3572,7 @@ public class LauncherActivity extends Activity {
                     LocalRecord.restoreWidget(this);
                 }
                 afterTargetChanged();
+                if (stateHint != null) stateHint.setText(backendStateLine());
                 return;
             }
 
@@ -3544,6 +3604,7 @@ public class LauncherActivity extends Activity {
             }
             NotesBackend.saveSelection(this, now);
             afterTargetChanged();
+            if (stateHint != null) stateHint.setText(backendStateLine());
         });
         row.addView(sw, new LinearLayout.LayoutParams(dp(52), dp(31)));
         parent.addView(row);
@@ -3553,6 +3614,7 @@ public class LauncherActivity extends Activity {
     private void afterTargetChanged() {
         ProcessSync.push(this);
         refreshBackendValue();
+        if (backendToolSubView != null) backendToolSubView.setText(backendToolSub());
         applyBackendDependentUi();
         headerSub.setText(headerSubtitle(currentTab));
         refreshHealth();

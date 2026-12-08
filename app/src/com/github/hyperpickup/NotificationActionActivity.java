@@ -81,7 +81,10 @@ public class NotificationActionActivity extends Activity {
                 msg = "取件码已从助手移除，系统待办同步失败";
             }
             Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
-            if (localChanged > 0 && backendRc != 0) {
+            // 0.11.1：只留「软件内部记录」时没有待办可同步，不该再弹重试。
+            // （现在 markBackend 对「无目标」返回 0，这里本就进不来；条件是双保险，
+            //  防止将来有人把返回值改回去又忘了这里。）
+            if (localChanged > 0 && backendRc != 0 && hasSystemTodo()) {
                 new AlertDialog.Builder(this)
                         .setTitle("系统待办尚未同步")
                         .setMessage("取件码已从助手移除；可重试同步系统待办。")
@@ -101,15 +104,31 @@ public class NotificationActionActivity extends Activity {
                         .setOnDismissListener(d -> finish())
                         .show();
             } else {
-                if (backendRc == 0) openTarget();
+                // 0.11.1：只有真的配了系统待办才跳过去。
+                // 只留「软件内部记录」时，backendRc 现在也是 0（无需同步），
+                // 但根本没有待办 App 可看，跳过去只会打开本 App 自己。
+                if (backendRc == 0 && hasSystemTodo()) openTarget();
                 finish();
             }
         });
     }
 
+    /** 是否配了系统待办（只留内部记录时为 false）。 */
+    private boolean hasSystemTodo() {
+        try {
+            return !NotesBackend.todoTargets(this).isEmpty();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private void openTarget() {
         try {
-            Intent notes = getPackageManager().getLaunchIntentForPackage(NotesBackend.targetPkg(this));
+            // 0.11.1：targetPkg() 在没配待办时返回本 App 包名，
+            // 直接跳会变成「自己打开自己」，这里挡掉。
+            String pkg = NotesBackend.targetPkg(this);
+            if (getPackageName().equals(pkg)) return;
+            Intent notes = getPackageManager().getLaunchIntentForPackage(pkg);
             if (notes != null) {
                 notes.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(notes);

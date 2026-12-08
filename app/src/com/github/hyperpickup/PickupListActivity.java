@@ -832,7 +832,11 @@ public class PickupListActivity extends Activity {
             refresh();
             if (localChanged > 0) {
                 offerUndo(record);
-                if (backendRc != 0) offerBackendRetry(record.code);
+                // 0.11.1：只留「软件内部记录」时没有待办可同步，
+                // 再弹重试就是一个点了必然失败的提示，纯打扰。
+                if (backendRc != 0 && !NotesBackend.todoTargets(this).isEmpty()) {
+                    offerBackendRetry(record.code);
+                }
             }
         });
     }

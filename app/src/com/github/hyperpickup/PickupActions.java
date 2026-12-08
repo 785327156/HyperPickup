@@ -96,6 +96,13 @@ public final class PickupActions {
 
     private static int markBackend(Context context, String code) {
         try {
+            // 0.11.1：用户没勾任何系统待办（只留「软件内部记录」）时，
+            // 这不是失败，而是「无需同步」——返回 0 让调用方走成功分支。
+            //
+            // 原实现只有 `ok > 0 ? 0 : -1`，把「循环 0 次」和「写了没成功」
+            // 混成同一个 -1，于是关掉系统待办后每点一次取件都报
+            // 「系统待办同步失败」，列表页还会弹一个必然失败的重试提示。
+            if (NotesBackend.todoTargets(context).isEmpty()) return 0;
             // v4.0.3：所有勾选的待办目标都要标完成（可能不止一个）
             int ok = TodoWriter.markDoneAll(context, code);
             return ok > 0 ? 0 : -1;
