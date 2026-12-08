@@ -1325,21 +1325,22 @@ public class LauncherActivity extends Activity {
 
             String label = AppLabels.displayName(this, pkg);
 
-            // 右侧配件：徽标（内置 / 手动添加）+ 手动项额外的红叉
+            // 右侧配件：只有自定义项带红叉（可删）。
+            //
+            // 0.9.8：去掉了「内置」「手动添加」两个徽标——用户明确说不用区分。
+            // 列表本来就是「同一个 App 列表」，给每行贴身份标签反而增加噪声；
+            // 红叉保留是因为它是**操作**（删除），不是身份标记。
             LinearLayout acc = new LinearLayout(this);
             acc.setOrientation(LinearLayout.HORIZONTAL);
             acc.setGravity(Gravity.CENTER_VERTICAL);
 
             if (isExtra) {
-                acc.addView(UiKit.badgeMute(this, P, "手动添加"));
                 ImageView del = UiKit.icon(this, R.drawable.ic_x, 18, UiKit.DANGER);
                 LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(18), dp(18));
                 dlp.setMargins(dp(10), 0, dp(4), 0);
                 del.setLayoutParams(dlp);
                 acc.addView(del);
                 del.setOnClickListener(v -> confirmRemoveExtra(pkg));
-            } else {
-                acc.addView(UiKit.badgeMute(this, P, "内置"));
             }
 
             final UiKit.Switch sw = new UiKit.Switch(this, P, NotiSources.isEnabled(this, pkg));
