@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  桌面小组件 · 3 格高（0.18.0）。
+
+  minHeight=190dp 是「向桌面要几格」的手段，不是最终显示高度 ——
+  HyperOS 桌面会按自己的格子取整（实测 minHeight=110dp 时实得 188dp）。
+
+  【关键】不写 android:previewImage：
+  静态预览图优先于 previewLayout，写了它三个规格在「添加小部件」列表里
+  会显示同一张图，用户看不出区别（上一版就是栽在这里）。
+  不写则桌面按各自尺寸渲染 previewLayout，能看出高低差别。
+
+  也不写 targetCellWidth/Height：Android 12+ 用格数换算建议尺寸，
+  4x2 在 HyperOS 上被算成 640dp x 460dp（比屏还宽），
+  结果列表里直接查不到本 App。
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/widget_pickup_v6"
+    android:previewLayout="@layout/widget_pickup_v6"
+    android:description="@string/widget_desc_desktop3"
+    android:minWidth="250dp"
+    android:minHeight="190dp"
+    android:minResizeWidth="200dp"
+    android:minResizeHeight="190dp"
+    android:maxResizeWidth="480dp"
+    android:maxResizeHeight="640dp"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

@@ -824,9 +824,9 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         //
         // 这样外框大就多显示、外框小就少显示，字号永远不变。
         // 组件外框本身仍由桌面决定（Android 无 API 可改）。
+        // 0.18.0：行数只由外框高度决定，不再有「用户指定上限」。
+        // 用户要更多行就去桌面把组件拉大（或选更大规格），而不是压行高。
         int rows = WidgetPrefs.rowsForHeight(heightDp, widthDp, MAX_ROWS);
-        int cap = WidgetPrefs.rowsMode(context);
-        if (cap > 0) rows = Math.min(rows, cap);
         int rowDp = WidgetPrefs.ROW_DP;
         Log.i(TAG, "WIDGET size: h=" + heightDp + "dp w=" + widthDp
                 + "dp -> rows=" + rows + " rowH=" + rowDp + "dp");

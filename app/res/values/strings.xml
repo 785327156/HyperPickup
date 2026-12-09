@@ -2,6 +2,10 @@
 <resources>
     <string name="app_name">HyperPickup</string>
     <string name="widget_description">显示行动清单码，可复制或标记完成</string>
+    <!-- 0.18.0：桌面多规格（HyperOS 桌面只按 minHeight 分格子） -->
+    <string name="widget_desc_desktop3">桌面 · 加高</string>
+    <string name="widget_desc_desktop4">桌面 · 大</string>
+    <string name="widget_desc_desktop5">桌面 · 特大</string>
     <string name="a11y_service_label">HyperPickup - 桌面位置读取</string>
     <string name="a11y_service_desc">只做一件事：读出「HyperPickup」小组件在桌面上的实际位置和尺寸，让中枢页里的预览和桌面完全对齐。只读取窗口结构，不读取其它应用的内容，也不代替你执行任何操作。</string>
 

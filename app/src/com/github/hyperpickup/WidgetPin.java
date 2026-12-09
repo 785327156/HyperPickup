@@ -356,9 +356,20 @@ public final class WidgetPin {
      *                    由调用方跳到正常页面再弹。
      */
     public static void quickPin(Activity a, Runnable whenDone, Runnable onNeedGuide) {
+        quickPin(a, null, whenDone, onNeedGuide);
+    }
+
+    /**
+     * 0.18.0：指定 provider 的一键添加（桌面多规格用）。
+     *
+     * @param providerClass null = 默认 {@link PickupWidgetProvider}
+     */
+    public static void quickPin(Activity a, Class<?> providerClass,
+                                Runnable whenDone, Runnable onNeedGuide) {
         if (a == null) return;
         AppWidgetManager mgr = AppWidgetManager.getInstance(a);
-        ComponentName provider = new ComponentName(a, PickupWidgetProvider.class);
+        ComponentName provider = new ComponentName(a,
+                providerClass == null ? PickupWidgetProvider.class : providerClass);
 
         if (!mgr.isRequestPinAppWidgetSupported()) {
             // 明确不支持（个别 ROM / 桌面），别装作成功
