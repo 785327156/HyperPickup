@@ -154,40 +154,6 @@
                 android:resource="@xml/pickup_widget_info" />
         </receiver>
 
-        <!-- 0.18.0：桌面加高规格。HyperOS 桌面只按 minHeight 分格子，不读 minResize。 -->
-        <receiver
-            android:name=".DesktopRows3WidgetProvider"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_pickup_desktop3" />
-        </receiver>
-        <!-- 0.18.0：桌面大规格。HyperOS 桌面只按 minHeight 分格子，不读 minResize。 -->
-        <receiver
-            android:name=".DesktopRows4WidgetProvider"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_pickup_desktop4" />
-        </receiver>
-        <!-- 0.18.0：桌面特大规格。HyperOS 桌面只按 minHeight 分格子，不读 minResize。 -->
-        <receiver
-            android:name=".DesktopRows5WidgetProvider"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_pickup_desktop5" />
-        </receiver>
-
         <!-- HyperOS 负一屏专用小组件 provider：与桌面组件样式独立，但共享取件数据。 -->
         <receiver
             android:name=".NegativeScreenWidgetProvider"
