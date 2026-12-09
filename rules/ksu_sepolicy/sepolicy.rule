@@ -1,0 +1,69 @@
+# ============================================================================
+# HyperPickup 同步目录 SELinux 策略（0.16.1 起）
+#
+# 解决什么问题
+# ------------
+# com.android.phone 运行在 u:r:radio:s0，而 /data/local/tmp/pickup_sqlite
+# 的默认标签是 u:object_r:shell_data_file:s0。radio 域对 shell_data_file
+# 连 search 都不允许：
+#
+#   avc: denied { search } for name="tmp"
+#     scontext=u:r:radio:s0 tcontext=u:object_r:shell_data_file:s0
+#     tclass=dir permissive=0
+#
+# 结果是 SystemDirectWriter.readFlag() 读不到 enable_sys_direct_write，
+# 兜底直写通道永远 enabled=false，整条路径失效。
+#
+# 两层授权（缺一不可，已实测）
+# --------------------------
+# 第 1 层：进入目录本身
+#   /data/local/tmp 的标签是 shell_data_file，radio 必须先能 search 它，
+#   否则连 /data/local/tmp/pickup_sqlite 都到不了（路径逐级解析）。
+#   实测：只给子目录打 pickup_sync_file 标签、不给这一层，仍然报
+#     avc: denied { search } for name="tmp" ... tclass=dir
+#   这一层只能开在 shell_data_file 上，无法只针对子目录。
+#
+# 第 2 层：读具体文件
+#   给 pickup_sqlite 单独打 pickup_sync_file 标签，
+#   radio 只被授予这一个标签的读权限，不碰其它 shell_data_file 内容。
+#
+# 关于目录权限（不要试图收紧成 0771）
+# ----------------------------------
+# 目录属主是 root:root，App 的 UID 落在 other 段。0771 的 other 只有 x，
+# App 会 EACCES 写不进自己的开关文件（noti_extra / hook_off 等免 root 文件）。
+# ProcessSync.ensureSyncDirWritable() 里 chmod 0777 是有意为之，别改。
+# 由此带来的后果：任何 App 都能写这个目录，所以 radio 侧只读不写 ——
+# 真正的写入永远由 root（ksu 域）完成，App 只能改「自己的」轻量开关。
+#
+# 仍然保留的读权限域（不能删，删了会回归）
+# ------------------------------------
+#   system_server —— NotiHook 读 enable_noti_hook / app_state.json
+#                     历史上一直被拒，靠 RemotePreferences 兜着。
+#   untrusted_app —— App 自身写 noti_extra / hook_off 这类免 root 轻量文件。
+#
+# 注意：本文件由 KernelSU 在开机时 apply。改完必须重启或手动 apply 才生效。
+# ============================================================================
+
+# ---- 第 1 层：允许 radio 进入 /data/local/tmp ----
+allow radio shell_data_file dir search;
+
+# ---- 自定义类型：同步目录专属标签 ----
+type pickup_sync_file file_type;
+typeattribute pickup_sync_file mlstrustedobject;
+
+# ---- 第 2 层：radio（com.android.phone / providers.telephony）只读 ----
+allow radio pickup_sync_file dir { search getattr open read };
+# 文件只读 —— 写入永远由 root（ksu 域）完成
+allow radio pickup_sync_file file { getattr open read };
+
+# ---- system_server（NotiHook）只读 ----
+allow system_server pickup_sync_file dir { search getattr open read };
+allow system_server pickup_sync_file file { getattr open read };
+
+# ---- App 自身（免 root 轻量文件写入）----
+allow untrusted_app pickup_sync_file dir { search getattr open read write add_name remove_name };
+allow untrusted_app pickup_sync_file file { getattr open read write create unlink rename };
+
+# ---- root 域（ksu）全权，用于写入与打标签 ----
+allow ksu pickup_sync_file dir *;
+allow ksu pickup_sync_file file *;

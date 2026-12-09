@@ -1,0 +1,6 @@
+id=hyperpickup_sync_policy
+name=HyperPickup 同步目录策略
+version=0.16.1
+versionCode=1
+author=HyperPickup
+description=允许 com.android.phone(radio 域) 与 system_server 读取 /data/local/tmp/pickup_sqlite。不开放整个 shell_data_file，只给该目录单独打 pickup_sync_file 标签。
