@@ -1,5 +1,59 @@
 # 更新日志（Changelog）
 
+## 0.16.1 — 2026-12-09 — 临时文件卫生 · App 侧正则体检 · 一条旧通道退役
+
+### 安全
+
+- **App 进程侧也做危险正则体检**：0.16.0 只补了 `loadForSystemProcess()`（注入进程），
+  但 App 自己也是执行方 —— `PickupExtractor.loadUserRulesInternal()` 读到的规则直接进
+  `tryMatch`，规则列表的「测试」按钮同样在本进程跑。界面拦得住手输，
+  拦不住「直接替换 SharedPreferences 里的 JSON」。现在 `loadAll()` 逐条扫，
+  命中则把 `compiledOk` 置 false 并记 `dangerReason`。
+  **关键取舍：不把条目从返回值里剔除** —— `loadAll()` 有 6 处调用方，
+  其中规则列表靠它渲染；一旦静默剔除，用户看不到也就永远删不掉，反而更糟。
+  置 `compiledOk=false` 后 `tryMatch` 与 `syncToSystemProcess` 都会自动跳过。
+
+### 卫生
+
+- **临时 SQL 文件用完即删**：`SystemDirectWriter` 的 `sys_direct.sql` / `sys_probe.sql`、
+  `Repair` 的 `lsp_schema.sql` / `lsp_query.sql` 此前从不删除，内容含完整 SQL
+  （取件码、驿站名、LSPosed 表结构）。现在统一在 `finally` 里清理。
+- **启动清扫历史残留**：`TodoWriter` 的临时文件本来就在 `finally` 里删，逻辑没错，
+  但进程被强杀时 `finally` 没机会执行。设备上实测残留 3 个 12-05 的文件，
+  mtime 全在 finally 落地之后 —— 所以对策是启动清扫（`HouseKeeping.sweepTempSql`），
+  挂在 `LauncherActivity.onCreate` 与 `TodoProvider.onCreate` 两处，
+  覆盖「点开图标」与「只被短信冷启动」两条路径。只删自己认识的 `todo_sql_*.sql`。
+
+### 退役
+
+- **移除「冻结免疫直写」通道（`SystemDirectWriter`）**。这条通道设计上假设
+  「su 能解决一切」，但实测在 SELinux 强制域隔离下不成立：
+  1. 注入进程所在域（`u:r:radio:s0`）**不能 exec `sh` / `toybox`**（`entrypoint` 被拒），
+     而代码用 `exec({"sh","-c",...})` 套了一层壳 → 五个 su 路径全 `exit=127`，
+     日志看着像「su 没授权」，实际是壳都没跑起来；
+  2. **`su` 只提权、不切换 SELinux 域** ——
+     `runcon u:r:radio:s0 su -c 'cat /proc/self/attr/current'` 仍返回 `u:r:radio:s0`，
+     拿到 uid=0 也读不了待办库；
+  3. `sqlite3` 在 App 私有目录（`app_data_file`），`radio` 域 `entrypoint` 被拒。
+
+  三层都要靠开放权限硬解，代价是给电话进程任意 App 私有文件的执行权，不值得。
+  该功能的设置页 UI 行早在 0.8.1 就被 `updateSdwDisplay()` 隐藏并强制关闭，
+  等于已经废弃了半年，只是类还留着。
+
+- **替代方案（已实测）**：App 进程被系统回收后，**一次 `ContentResolver.call` 就能把它拉起**。
+  `am force-stop` 后发短信 → 进程重建 → `rc=0` → 取件码正常写入。
+  已改为 Provider 调用失败重试（3 次 × 800ms）。唯一唤不醒的是用户手动冻结 /
+  `disable-user` —— 那种情况尊重用户意图、不绕过才是对的。
+
+### 安装说明
+
+- 需要已安装 LSPosed，作用域勾选「系统框架」
+- **本版改动了注入进程侧逻辑，安装后请重启手机**
+- 覆盖安装即可，数据不丢
+- 若装过「HyperPickup 同步目录策略」KernelSU 模块，可以卸载了（已无用途）
+
+---
+
 ## 0.16.0 — 2026-12-09 — 规则正则体检 · 开关单路径 · 规则域归并
 
 ### 安全加固（接 0.15.0 静态审计结论）
