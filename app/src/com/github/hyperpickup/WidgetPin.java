@@ -527,7 +527,8 @@ public final class WidgetPin {
      */
     private static void showGuide(Activity a, String reason, Runnable onDismiss) {
         UiKit.Palette p = UiKit.palette(a);
-        String steps = (reason == null ? "" : reason + "。\n\n")
+        String steps = "桌面快捷方式权限未开启，无法创建桌面组件。\n\n"
+                + (reason == null ? "" : reason + "。\n\n")
                 + "手动添加步骤：\n"
                 + "第 1 步：点下面的按钮直达权限页 →「其他权限」→「桌面快捷方式」→ 打开\n"
                 + "　　　　（HyperOS 默认关闭；关着时系统会静默丢弃添加请求）\n"
@@ -577,6 +578,20 @@ public final class WidgetPin {
         boolean r = retryAfterPermission;
         retryAfterPermission = false;
         return r;
+    }
+
+    /**
+     * 供「配置清单」等外部入口直达「桌面快捷方式」权限页。
+     * 先试 MIUI 权限编辑页（真机可直达本 App 权限列表），失败退系统应用详情页。
+     *
+     * <p>注意：这个权限（MIUIOP 10017）第三方读不到真实开关状态，跳过去后
+     * 只能靠用户自行核对开关。所以调用方应把它当「引导确认」而非「状态查询」。
+     *
+     * @return true = 已跳转
+     */
+    public static boolean openDesktopShortcutPermissionPage(Activity a) {
+        if (openPermissionEditor(a)) return true;
+        return openAppDetails(a);
     }
 
     private static boolean canOpenPermissionEditor(Activity a) {
