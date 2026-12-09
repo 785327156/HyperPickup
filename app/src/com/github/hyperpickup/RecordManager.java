@@ -89,6 +89,14 @@ public class RecordManager {
                 retentionSub(),
                 v -> showRetentionPicker(retentionRow[0]));
         wrap.addView(UiKit.divider(act, p));
+        // 0.17.1：原「包裹状态」独立入口已删除，其中的超时天数并入本面板。
+        // 理由：它和「记录保留期」同属「记录生命周期」设置，放在一起才连贯；
+        // 单开一个入口只为调一个天数，用户还得先找到它。
+        final LinearLayout[] missedRow = new LinearLayout[1];
+        missedRow[0] = addRow(wrap, R.drawable.ic_clock, "超时未取标记",
+                missedSub(),
+                v -> showMissedDaysPicker(missedRow[0]));
+        wrap.addView(UiKit.divider(act, p));
         final LinearLayout exportRow = addRow(wrap, R.drawable.ic_download, "导出记录",
                 "导出 JSON 或 CSV", v -> showExportPicker());
         wrap.addView(UiKit.divider(act, p));
@@ -148,6 +156,62 @@ public class RecordManager {
     /** 当前保留期天数（供副标题用） */
     private int days() {
         return PickupRepository.retentionDays(act);
+    }
+
+    // ================================================================
+    //  超时未取标记（0.17.1：从原「包裹状态」入口并入本面板）
+    // ================================================================
+
+    /** 超时天数行的副标题 */
+    private String missedSub() {
+        int d = PickupRepository.missedTimeoutDays(act);
+        if (d <= 0) return "已关闭自动标记 · 记录不会自动转为「超时未取」";
+        return "入库 " + d + " 天未取自动转「超时未取」· 填 0 可关闭";
+    }
+
+    /**
+     * 超时天数选择器。
+     *
+     * <p>原实现是 LauncherActivity.showPickupStatusDialog()，独立弹窗只放一个数字框，
+     * 外加一句「在记录页长按驿站名可自定义货架顺序」的说明 ——
+     * 那句说明其实讲的是另一件事（货架排序），删掉独立入口时一并去掉，
+     * 排序开关本来就在记录页搜索框下方，用户能看到。
+     */
+    private void showMissedDaysPicker(LinearLayout row) {
+        refreshPalette();
+        android.widget.EditText input = new android.widget.EditText(act);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        input.setSingleLine(true);
+        input.setText(String.valueOf(PickupRepository.missedTimeoutDays(act)));
+        input.setTextSize(14f);
+        input.setTextColor(UiKit.INK);
+
+        LinearLayout box = new LinearLayout(act);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(UiKit.dp(act, 24), UiKit.dp(act, 8), UiKit.dp(act, 24), 0);
+        android.widget.TextView tip = UiKit.text(act,
+                "入库超过设定天数仍未取，自动转为「超时未取」。填 0 关闭自动标记。",
+                12f, UiKit.INK3);
+        tip.setPadding(0, 0, 0, UiKit.dp(act, 10));
+        box.addView(tip);
+        box.addView(input);
+
+        UiKit.dialog(act, p, R.drawable.ic_clock, "超时未取标记", null, box, 0,
+                UiKit.primary("保存", () -> {
+                    int d;
+                    try {
+                        d = Integer.parseInt(input.getText().toString().trim());
+                    } catch (Throwable t) {
+                        d = PickupRepository.DEFAULT_MISSED_DAYS;
+                    }
+                    PickupRepository.setMissedTimeoutDays(act, d);
+                    android.widget.Toast.makeText(act,
+                            d <= 0 ? "已关闭自动超时标记" : "已设为 " + d + " 天",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    if (row != null) UiKit.setRowSub(row, missedSub());
+                    if (onChanged != null) onChanged.run();
+                }),
+                UiKit.ghost("取消", null));
     }
 
     private LinearLayout addRow(LinearLayout parent, int iconRes, String title, String sub,

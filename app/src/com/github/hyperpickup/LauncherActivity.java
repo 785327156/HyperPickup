@@ -34,7 +34,7 @@ import java.util.List;
  *  - 短信：通知取件提取开关 + 内置来源 + 自定义来源（添加/移除）
  *  - 规则：用户自定义规则（子页面）、黑名单关键词
  *  - 设置：工具（规则库、写入目标、链路测试、AI 补漏识别、AI 本机学习、体检与诊断）
- *          / 偏好（视图模式、小组件、外观、通知、包裹状态、更新开关）
+ *          / 偏好（视图模式、小组件、外观、通知、更新开关）
  *          / 关于（版本、源码仓库、漏抓记录、作者主页（GitHub + 酷安）、反馈、打赏、清理）
  *
  * 交互约定：所有编辑类操作都在页面内「就地展开」（不用 AlertDialog 承载 EditText——
@@ -109,20 +109,7 @@ public class LauncherActivity extends Activity {
     /** 0.10.4：待取列表是否展开全部（默认折叠，只显示 10 条）。 */
     private boolean pickupExpanded = false;
 
-    /**
-     * 0.17.0：首页底部「快捷设置」折叠区的展开状态。
-     *
-     * <p>默认<b>收起</b>——首页第一眼应该只有待取列表，写入目标与包裹状态
-     * 都是低频配置，摊在底部会把列表往下挤。状态记在 SP 里，
-     * 用户展开过一次下次打开还是展开的（避免每次都要点一下）。
-     */
-    private static final String KEY_HOME_QUICK_OPEN = "home_quick_open";
-    /** 折叠区内容容器；null = 当前页面没有这个区（如进阶模式的非首页 Tab）。 */
-    private LinearLayout homeQuickBody;
-    /** 折叠区右侧的「展开 / 收起」文字，随状态改文案。 */
-    private TextView homeQuickToggle;
-    /** 折叠区标题行副标题，同样随状态改（展开时不该还写「点击展开」）。 */
-    private TextView homeQuickSub;
+    // 0.17.1：首页折叠区已移除（含 KEY_HOME_QUICK_OPEN 等四个字段）。
     /** 首页最多取多少条（比显示上限多留一截，用于判断是否还有更多）。 */
     private static final int PICKUP_QUERY_LIMIT = 100;
     /** 折叠时显示的条数。 */
@@ -972,78 +959,39 @@ public class LauncherActivity extends Activity {
         if (LocalRecord.isOn(this)) {
             buildPickupCard(box);
         }
-        // 0.17.0：「手动录入取件码」不再单独占一张卡，移进底部「快捷设置」折叠区。
-        // 原先是 !simple 才建（简洁模式没有 tabViews[1]，点了 showTab(1) 会静默返回，
-        // 等于入口是死的）。现在折叠区里的那一行按模式分流：
-        //   进阶 → showTab(1)（原行为）
-        //   简洁 → 直接把录入页塞进内容区展示（复用 buildManualTab，不复制代码）
-        //
-        // 0.17.0：底部「快捷设置」折叠区（手动录入 + 写入目标 + 包裹状态）。
-        // 前两项原在设置页，手动录入原在首页独立卡；都属于「配一次/偶尔用」，
-        // 放首页底部 + 默认收起，兼顾「首页干净」与「一步可达」。
-        buildHomeQuickPanel(box);
+        // 0.17.1：折叠区已移除（用户要求），首页底部直接展示「手动录入」一行。
+        // 折叠区原含 手动录入 / 写入目标 / 包裹状态：
+        //   · 手动录入 → 保留，直接平铺（见 buildHomeManualRow）
+        //   · 写入目标 → 回设置页「工具」组（它本来就是从那里搬过来的）
+        //   · 包裹状态 → 超时天数并入记录页「管理本地记录」面板，独立入口删除
+        buildHomeManualRow(box);
 
         // 首页只展示包裹记录；配置、状态检查和诊断入口统一放在「设置」。
         return sv;
     }
 
     /**
-     * 0.17.0：首页底部「快捷设置」折叠区。
+     * 0.17.1：首页底部的「手动录入」入口（单行，不再折叠）。
      *
-     * <p>结构：一张卡 = 标题行（点整行切换展开/收起）+ 内容区（手动录入、写入目标、包裹状态）。
-     * 收起时内容区 {@code GONE}，标题行右侧显示「展开」；展开后显示「收起」。
+     * <p>0.17.0 曾把它和「写入目标」「包裹状态」一起收进「快捷设置」折叠区，
+     * 用户反馈折叠是多余的——要看就得点一下，不如直接摆出来。
+     * 折叠区已移除：
+     * <ul>
+     *   <li>手动录入 → 留在首页（本方法）</li>
+     *   <li>写入目标 → 回设置页「工具」组</li>
+     *   <li>包裹状态 → 超时天数并入记录页「管理本地记录」面板</li>
+     * </ul>
      *
-     * <p>状态存 {@link #KEY_HOME_QUICK_OPEN}，跨启动保持。
-     * 只改 {@code setVisibility}，不重建页面——重建会丢滚动位置。
+     * <p>名称从「手动录入取件码」缩短为「手动补录」——
+     * 原名称在窄屏上会挤掉副标题，而且「录入」这个词已经说明了动作。
      */
-    private void buildHomeQuickPanel(LinearLayout box) {
-        box.addView(UiKit.groupLabel(this, P, "快捷设置"));
-
-        LinearLayout card = UiKit.card(this, P);
-
-        // ---- 标题行：整行可点，右侧是「展开 / 收起」文字 ----
-        boolean open = getSharedPreferences(PREFS, MODE_PRIVATE)
-                .getBoolean(KEY_HOME_QUICK_OPEN, false);
-
-        homeQuickToggle = UiKit.text(this,
-                open ? "收起" : "展开", 12.5f, P.accentInk);
-        LinearLayout head = UiKit.row(this, P, R.drawable.ic_grid,
-                "快捷设置", open ? "手动录入 · 写入目标 · 包裹状态" : "点击展开", homeQuickToggle);
-        homeQuickSub = subTextViewOf(head);
-        head.setOnClickListener(v -> toggleHomeQuickPanel());
-        card.addView(head);
-
-        // ---- 内容区 ----
-        homeQuickBody = new LinearLayout(this);
-        homeQuickBody.setOrientation(LinearLayout.VERTICAL);
-        homeQuickBody.setVisibility(open ? View.VISIBLE : View.GONE);
-
-        // 手动录入：进阶模式切 Tab 1；简洁模式没有 Tab 1，就地展示录入页
-        homeQuickBody.addView(toolRow(R.drawable.ic_qr, "手动录入取件码",
-                "短信没收到 / 线下拿到码时，补一条", v -> openManualEntry()));
-
-        // 写入目标：副标题由 backendToolSubView 持有，afterTargetChanged() 会就地刷新
-        LinearLayout backendRow = toolRow(R.drawable.ic_target, "写入目标",
-                backendToolSub(), v -> showBackendPicker());
-        backendToolSubView = subTextViewOf(backendRow);
-        homeQuickBody.addView(UiKit.divider(this, P));
-        homeQuickBody.addView(backendRow);
-
-        homeQuickBody.addView(UiKit.divider(this, P));
-        homeQuickBody.addView(toolRow(R.drawable.ic_notebook, "包裹状态",
-                pickupStatusSub(), v -> showPickupStatusDialog()));
-
-        card.addView(homeQuickBody);
-        box.addView(card, UiKit.cardLp(this, 0f));
-    }
-
     /**
      * 0.17.0：打开手动录入。
      *
      * <p>进阶模式有录入页（Tab 1），切过去即可。
      * <b>简洁模式没有 Tab 1</b>（`buildHomeContent` 只建 `tabViews[0]`），
      * 直接 `showTab(1)` 会被边界兜底吞掉、点了毫无反应 ——
-     * 所以这里改为把录入页就地放进内容区展示，并在顶部补一条返回首页的路径。
+     * 所以这里改为把录入页就地放进内容区展示，并补上页头标题。
      *
      * <p>复用 {@link #buildManualTab()} 而不是复制一份表单：
      * 那张卡的剪贴板识别、时间选择、落库逻辑已经稳定，复制迟早漂移。
@@ -1057,22 +1005,15 @@ public class LauncherActivity extends Activity {
         contentHost.removeAllViews();
         contentHost.addView(page, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        headerTitle.setText("手动录入");
+        headerTitle.setText("手动补录");
         headerSub.setText("短信没收到 / 线下拿到码时，补一条");
     }
 
-    /** 0.17.0：切换首页底部折叠区，并记住状态。 */
-    private void toggleHomeQuickPanel() {
-        if (homeQuickBody == null) return;
-        boolean nowOpen = homeQuickBody.getVisibility() != View.VISIBLE;
-        homeQuickBody.setVisibility(nowOpen ? View.VISIBLE : View.GONE);
-        if (homeQuickToggle != null) homeQuickToggle.setText(nowOpen ? "收起" : "展开");
-        if (homeQuickSub != null) {
-            homeQuickSub.setText(nowOpen ? "手动录入 · 写入目标 · 包裹状态" : "点击展开");
-        }
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                .putBoolean(KEY_HOME_QUICK_OPEN, nowOpen).apply();
+    private void buildHomeManualRow(LinearLayout box) {
+        box.addView(toolRow(R.drawable.ic_qr, "手动补录",
+                "短信没收到 / 线下拿到码时，补一条", v -> openManualEntry()));
     }
+
 
     /** 简介模式固定入口：切到进阶模式并直接打开「设置」，设置中的模式开关可切回。 */
     private void openSettingsFromSimpleMode() {
@@ -1669,43 +1610,6 @@ public class LauncherActivity extends Activity {
         } catch (Throwable t) {
             return "选择待办写入目标";
         }
-    }
-
-    /** 0.3.0：包裹状态入口副标题（当前超时天数 + 排序方式） */
-    private String pickupStatusSub() {
-        int days = PickupRepository.missedTimeoutDays(this);
-        return (days <= 0 ? "超时未取：关闭" : days + " 天未取转超时") + " · 默认按货架排序";
-    }
-
-    /** 0.3.0：设置超时天数；货架顺序编辑在包裹记录页长按驿站头。 */
-    private void showPickupStatusDialog() {
-        final EditText input = new EditText(this);
-        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        input.setSingleLine(true);
-        input.setText(String.valueOf(PickupRepository.missedTimeoutDays(this)));
-        input.setTextSize(14f);
-        input.setTextColor(UiKit.INK);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(24), dp(8), dp(24), 0);
-        TextView tip = UiKit.text(this,
-                "入库超过设定天数仍未取，自动转为「超时未取」；填 0 关闭自动标记。\n"
-                        + "记录默认按驿站 → 货架 → 层 → 号排列；在记录页长按驿站名可自定义该站的货架顺序。",
-                12f, UiKit.INK3);
-        tip.setPadding(0, 0, 0, dp(10));
-        box.addView(tip);
-        box.addView(input);
-        UiKit.dialog(this, P, R.drawable.ic_notebook, "包裹状态", null, box, 0,
-                UiKit.primary("保存", () -> {
-                    int days;
-                    try { days = Integer.parseInt(input.getText().toString().trim()); }
-                    catch (Throwable t) { days = PickupRepository.DEFAULT_MISSED_DAYS; }
-                    PickupRepository.setMissedTimeoutDays(this, days);
-                    Toast.makeText(this, days <= 0 ? "已关闭自动超时标记" : "已设为 " + days + " 天",
-                            Toast.LENGTH_SHORT).show();
-                    refreshPickupCard();
-                }),
-                UiKit.ghost("取消", null));
     }
 
     private void refreshPickupCard() {
@@ -2557,8 +2461,13 @@ public class LauncherActivity extends Activity {
         // 规则页顶部「规则来源」卡已经是它们唯一的家（0.16.0 建的那张）。
         // 此前两处都留，是为了「不制造入口消失的困惑」；实测下来同一功能
         // 出现在两个页面只会让人不知道该点哪个，用户明确要求删掉设置页这份。
-        // 0.17.0：「写入目标」搬到首页底部（折叠区），这里不再重复。
-        // backendToolSubView 仍由首页那份持有，afterTargetChanged() 照常刷新。
+        // 0.17.1：首页折叠区移除后，「写入目标」回到这里（它本来就在这一组）。
+        // 副标题由 backendToolSubView 持有，afterTargetChanged() 会就地刷新。
+        LinearLayout backendRow = toolRow(R.drawable.ic_target, "写入目标",
+                backendToolSub(), v -> showBackendPicker());
+        backendToolSubView = subTextViewOf(backendRow);
+        toolCard.addView(backendRow);
+        toolCard.addView(UiKit.divider(this, P));
         toolCard.addView(toolRow(R.drawable.ic_flask, "链路测试",
                 "验证短信 → 识别 → 写入", v -> precheckThenOpenChainTest()));
         toolCard.addView(UiKit.divider(this, P));
@@ -2658,7 +2567,7 @@ public class LauncherActivity extends Activity {
                 pickupNotifySub(), pickupNotifySw);
         perCard.addView(pickupNotifyRow);
 
-        // 0.17.0：「包裹状态」搬到首页底部（折叠区），这里不再重复。
+        // 0.17.1：「包裹状态」独立入口已删除，超时天数并入记录页「管理本地记录」。
 
         // 4.0：版本中心（自动开关与手动检查合并为一行）
         perCard.addView(UiKit.divider(this, P));
