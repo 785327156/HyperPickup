@@ -46,23 +46,23 @@ final class NegativeScreenLogPack {
         sb.append("===== HyperPickup · 负一屏适配日志包 =====\n");
         sb.append("生成时间：").append(Formatter.now()).append("\n\n");
 
-        sb.append("---- 版本与适配基线 ----\n");
+        sb.append("---- 版本与系统 ----\n");
         sb.append("模块版本：").append(AppVersion.label(ctx))
                 .append("（").append(AppVersion.dotted(ctx))
                 .append(" / versionCode ").append(AppVersion.code(ctx)).append("）\n");
-        sb.append("负一屏实测基线：").append(WidgetPin.PA_TESTED_VERSION_NAME)
-                .append("（versionCode ").append(WidgetPin.PA_TESTED_VERSION_CODE)
-                .append("，实测机型 ROM：").append(WidgetPin.PA_TESTED_ROM).append("）\n");
+        // 0.18.3：删掉「负一屏实测基线 / 与基线一致」两行。
+        // 判据改为系统 HyperOS 3 及以上，不再比对智能助手版本与 ROM。
         String romNow = sysProp("ro.build.version.incremental");
+        sb.append("系统版本：").append(DeviceProfile.osVersionName())
+                .append("（OS code=").append(DeviceProfile.osVersionCode())
+                .append(" · 需 HyperOS ").append(DeviceProfile.MIN_OS_CODE).append(" 及以上）\n");
         sb.append("当前机型 ROM：").append(romNow == null || romNow.trim().isEmpty()
-                        ? "未知" : romNow.trim())
-                .append(romNow != null && DeviceProfile.sameRomFamily(romNow, WidgetPin.PA_TESTED_ROM)
-                        ? "（与基线一致）" : "（与基线不同 · 通用适配范围）").append("\n");
+                ? "未知" : romNow.trim()).append("（信息 · 不参与判定）\n");
         String paName = WidgetPin.paVersionName(ctx);
         long paCode = WidgetPin.paVersionCode(ctx);
         sb.append("当前智能助手：").append(paName == null ? "未安装 / 不可读" : paName)
                 .append("（versionCode ").append(paCode).append("）")
-                .append(WidgetPin.paVersionTested(ctx) ? " · 已实测基线" : " · 未实测（通用适配已启用）")
+                .append(" · 信息 · 不参与判定")
                 .append("\n");
         sb.append("智能助手是否安装：").append(paName != null ? "是" : "否").append("\n");
 

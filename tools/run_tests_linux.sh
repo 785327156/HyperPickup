@@ -96,6 +96,7 @@ TESTS=(
     "com.github.hyperpickup.TierExclusionTest"
     "com.github.hyperpickup.CallerPolicyTest"
     "com.github.hyperpickup.NotiEventWindowTest"
+    "com.github.hyperpickup.DumpCountTest"
 )
 
 FAILED=0

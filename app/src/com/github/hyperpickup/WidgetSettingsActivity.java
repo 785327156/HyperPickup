@@ -220,10 +220,9 @@ public class WidgetSettingsActivity extends Activity {
 
             TextView paNote = UiKit.text(this,
                     "打开负一屏组件库 → 选「HyperPickup」→ 添加。\n"
-                            + "实测基线 " + WidgetPin.PA_TESTED_VERSION_NAME
-                            + " · 当前 " + (WidgetPin.paVersionName(this) == null
-                            ? "未安装" : WidgetPin.paVersionName(this)
-                            + (WidgetPin.paVersionTested(this) ? "（已实测）" : "（未实测 · 通用适配）")),
+                            + "当前智能助手 " + (WidgetPin.paVersionName(this) == null
+                            ? "未安装" : WidgetPin.paVersionName(this))
+                            + " · HyperOS " + DeviceProfile.MIN_OS_CODE + " 及以上通用适配",
                     12f, P.muteInk);
             paNote.setLineSpacing(dp(3), 1f);
             LinearLayout.LayoutParams paNoteLp = new LinearLayout.LayoutParams(

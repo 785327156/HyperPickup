@@ -241,8 +241,10 @@ public final class WidgetPin {
     }
 
     /**
-     * 0.4.0：自动适配——命中任一已知基线（Xiaomi 17 Ultra / 14 Ultra / 12 Pro）
-     * 就按「已适配」处理，不再弹未实测提醒；未命中仍可通用适配。
+     * 负一屏入口是否可用。
+     *
+     * <p>0.18.3 起判据只有「系统是 HyperOS 3 及以上」，不再比对智能助手版本与机型
+     * —— v4.6.0 起 Hook 已按方法签名动态定位，本来就不依赖某一版的类名。
      */
     public static boolean paVersionTested(Context context) {
         return DeviceProfile.isKnown(context);
@@ -271,14 +273,14 @@ public final class WidgetPin {
             Toast.makeText(activity, "未检测到小米智能助手（负一屏）", Toast.LENGTH_SHORT).show();
             return;
         }
-        // 版本基线提示：基线 = 完整实测过；其它版本已启用通用适配，但业务类结构仍可能变化。
+        // 0.18.3：不再按智能助手版本弹「未实测」提醒——判据只有系统 HyperOS 3 及以上。
+        // 系统版本过低时给出明确说明，避免用户以为是适配失败。
         if (!paVersionTested(activity)) {
-            String now = paVersionName(activity);
             Toast.makeText(activity,
-                    "智能助手版本 " + (now == null ? "未知" : now) + " 未实测（已启用通用适配）\n"
-                            + "自动识别：" + DeviceProfile.auto(activity).label + "\n"
-                            + "如添加失败或显示异常，请到 GitHub Issue 反馈并附适配日志包。",
+                    "系统版本过低：负一屏组件库需要 HyperOS " + DeviceProfile.MIN_OS_CODE
+                            + " 及以上（当前 " + DeviceProfile.osVersionName() + "）",
                     Toast.LENGTH_LONG).show();
+            return;
         }
         // v4.8.0 机型适配：不同机型/PA 版本的 Picker 入口 Activity 与路由可能不同，
         // 按成功率依次尝试三级回退，任何一级成功即止：

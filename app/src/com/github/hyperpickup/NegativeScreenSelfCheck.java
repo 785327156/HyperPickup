@@ -67,18 +67,26 @@ final class NegativeScreenSelfCheck {
                 paName != null,
                 paName == null ? "未安装或不可读" : paName + " (code=" + paCode + ")"));
 
-        // ---------- 2. 是否已实测基线 ----------
-        boolean tested = WidgetPin.paVersionTested(ctx);
-        out.add(new Item("版本基线",
-                tested,
-                tested ? "命中已实测基线" : "未实测 · 走通用适配（类名可能已变）"));
+        // ---------- 2. 系统版本（唯一硬判据） ----------
+        //
+        // 0.18.3：删掉原来的「版本基线」项（判 PA 版本是否命中实测表）。
+        // 判据改为「系统是不是 HyperOS 3 及以上」——不看智能助手版本、不看机型。
+        int osCode = DeviceProfile.osVersionCode();
+        boolean osOk = osCode < 0 || osCode >= DeviceProfile.MIN_OS_CODE;
+        out.add(new Item("系统版本",
+                osOk,
+                DeviceProfile.osVersionName()
+                        + (osCode < 0 ? " · 版本号未识别，按可用处理"
+                        : osOk ? " · 满足 HyperOS " + DeviceProfile.MIN_OS_CODE + " 及以上"
+                        : " · 低于 HyperOS " + DeviceProfile.MIN_OS_CODE + "，负一屏组件库不可用")));
 
-        // ---------- 3. 机型 / ROM / Android ----------
+        // ---------- 3. 机型 / ROM / Android（信息，不参与判定） ----------
         out.add(new Item("机型与系统", true,
                 Build.MANUFACTURER + " " + Build.MODEL
                         + " · Android " + Build.VERSION.RELEASE
                         + " (API " + Build.VERSION.SDK_INT + ")"
-                        + " · ROM " + safe(DeviceProfile.incremental())));
+                        + " · ROM " + safe(DeviceProfile.incremental())
+                        + "（信息 · 不参与判定）"));
 
         // ---------- 4. 自动适配判定 ----------
         try {
@@ -103,21 +111,34 @@ final class NegativeScreenSelfCheck {
         // 是别人的 host，我们一个都看不到，所以永远返回 0。
         // 实测：负一屏里明明有 id=187 的实例，这里却报「0 个（尚未添加成功）」。
         //
-        // 改为读 dumpsys appwidget 的 Widgets 段，按 host 包名 + provider 名匹配。
-        int deskIds = widgetIds(ctx, PickupWidgetProvider.class);
-        int[] negFromDump = countFromDumpsys("com.miui.personalassistant",
-                "NegativeScreenWidgetProvider");
-        int negIds = negFromDump[0];
-        boolean negUnknown = negFromDump[1] == 0;   // 1 = dumpsys 读不到
+        // 0.18.3 再修：桌面侧只数 PickupWidgetProvider 也不对 ——
+        // 0.18.0 起桌面有 4 个规格的 provider，用户装的多半不是标准款。
+        // 本机实测桌面实例是 id=199 DesktopRows3WidgetProvider，
+        // 标准款 0 个，于是「桌面已有实例」恒报 0 个。
+        // 改为 dumpsys 数 com.miui.home 上全部 4 个 provider。
+        DumpCount deskFromDump = countFromDumpsys("com.miui.home", DESKTOP_PROVIDER_NAMES);
+        DumpCount negFromDump = countFromDumpsys("com.miui.personalassistant",
+                NEGATIVE_PROVIDER_NAMES);
 
-        out.add(new Item("桌面已有实例", true, deskIds + " 个"));
-        if (negUnknown) {
+        if (!deskFromDump.readable) {
+            // 回落到 App 侧 API：只能看到自己 host 的实例，通常为 0，只当参考。
+            out.add(new Item("桌面已有实例", true,
+                    "无法确认（读不到 dumpsys appwidget；App 侧仅能看到 "
+                            + widgetIds(ctx, PickupWidgetProvider.class) + " 个）"));
+        } else {
+            out.add(new Item("桌面已有实例", true,
+                    deskFromDump.count + " 个"
+                            + (deskFromDump.count > 0 ? "（" + deskFromDump.names + "）" : "")));
+        }
+        if (!negFromDump.readable) {
             // 读不到 dumpsys 时不能说「0 个」——那是把「没法查」说成「没有」。
             out.add(new Item("负一屏已有实例", true,
                     "无法确认（读不到 dumpsys appwidget；App 侧看不到别的 host 的实例）"));
         } else {
-            out.add(new Item("负一屏已有实例", negIds > 0,
-                    negIds > 0 ? negIds + " 个（已成功添加过）" : "0 个（尚未添加成功）"));
+            out.add(new Item("负一屏已有实例", negFromDump.count > 0,
+                    negFromDump.count > 0
+                            ? negFromDump.count + " 个（已成功添加过）"
+                            : "0 个（尚未添加成功）"));
         }
 
         // ---------- 7. 关键判据：是否被宿主绑定 ----------
@@ -160,17 +181,35 @@ final class NegativeScreenSelfCheck {
      * <p>这一步是整页的核心价值：用户不懂这些术语，开发者也不想每次都自己推理。
      */
     static String conclusion(List<Item> items) {
-        Boolean paOk = null, negReg = null, bound = null;
+        Boolean paOk = null, negReg = null, bound = null, osOk = null;
+        Boolean negHasInstance = null;
+        String deskDetail = null;
         for (Item it : items) {
             if ("智能助手（负一屏）".equals(it.name)) paOk = it.ok;
+            if ("系统版本".equals(it.name)) osOk = it.ok;
             if ("负一屏 Provider".equals(it.name)) negReg = it.ok;
             if ("负一屏宿主绑定".equals(it.name)) bound = it.ok;
+            if ("负一屏已有实例".equals(it.name)) {
+                negHasInstance = it.detail != null && it.detail.contains("已成功添加过");
+            }
+            if ("桌面已有实例".equals(it.name)) deskDetail = it.detail;
+        }
+        if (Boolean.FALSE.equals(osOk)) {
+            return "系统版本低于 HyperOS " + DeviceProfile.MIN_OS_CODE
+                    + "：这一代系统没有负一屏组件库，本功能不可用——不是适配问题。";
         }
         if (Boolean.FALSE.equals(paOk)) {
             return "本机没有小米智能助手（负一屏），该功能不可用——不是适配问题。";
         }
         if (Boolean.FALSE.equals(negReg)) {
             return "负一屏 Provider 没注册成功：安装包可能被裁剪，请重装完整 APK。";
+        }
+        // 有实例就是最硬的证据：适配成功，不必再靠「绑定探针」推断。
+        if (Boolean.TRUE.equals(negHasInstance)) {
+            return "负一屏适配已成功：负一屏里已经有本组件的实例，宿主也正常持有它。"
+                    + (deskDetail == null ? "" : "桌面侧：" + deskDetail + "。")
+                    + "若界面上仍看不到内容，问题在「展示」而不是「注入」，"
+                    + "请把本报告 + 负一屏截图一起反馈。";
         }
         if (Boolean.TRUE.equals(bound)) {
             return "负一屏宿主已绑定本组件：Picker 注入链路是通的。"
@@ -179,7 +218,6 @@ final class NegativeScreenSelfCheck {
         }
         if (Boolean.FALSE.equals(bound)) {
             return "负一屏宿主未绑定本组件：卡在 PA 的 Picker 列表注入环节。"
-                    + "大概率是 PickerListViewModel / PickerListAppData 的类名或构造器签名变了，"
                     + "请把本报告里的「类探测」段一并反馈，按标 MISS 的项补候选即可。";
         }
         return "未能判定（宿主绑定状态读取失败，通常是未授予 root）。"
@@ -207,17 +245,39 @@ final class NegativeScreenSelfCheck {
         }
     }
 
+    /** dumpsys 计数结果（包内可见，便于 test/DumpCountTest 离线回归）。 */
+    static final class DumpCount {
+        final int count;
+        final boolean readable;
+        final String names;
+
+        DumpCount(int count, boolean readable, String names) {
+            this.count = count;
+            this.readable = readable;
+            this.names = names;
+        }
+    }
+
     /**
      * 从 dumpsys appwidget 的 Widgets 段数「某个 host 上挂了几个本组件的实例」。
      *
-     * @return {实例数, 是否读到 dumpsys}；第二个元素 0 表示 dumpsys 读不到，此时第一个元素无意义
+     * <p>{@code readable=false} 表示 dumpsys 读不到（无 root / 命令失败），
+     * 此时 {@code count} 无意义，调用方必须说「无法确认」而不是「0 个」。
      */
-    private static int[] countFromDumpsys(String hostPkg, String providerSimpleName) {
+    private static DumpCount countFromDumpsys(String hostPkg, String[] providerSimpleNames) {
         String out = dumpsysAppwidget();
-        if (out == null) return new int[]{0, 0};
+        if (out == null) return new DumpCount(0, false, "");
+        return countInDump(out, hostPkg, providerSimpleNames);
+    }
 
+    /**
+     * 纯解析：在 dumpsys 文本里数实例。抽出来是为了能离线用真机 dump 做回归
+     * （见 {@code test/DumpCountTest.java}），不依赖 root。
+     */
+    static DumpCount countInDump(String dump, String hostPkg, String[] providerSimpleNames) {
         int count = 0;
-        String[] lines = out.split("\n");
+        StringBuilder hits = new StringBuilder();
+        String[] lines = dump.split("\n");
         boolean inWidgets = false;
         boolean hostMatch = false;
         for (String line : lines) {
@@ -229,14 +289,35 @@ final class NegativeScreenSelfCheck {
             // 每个实例块：host=HostId{... pkg:xxx} 然后 provider=ProviderId{... cmp:...}
             if (t.contains("host=HostId{")) {
                 hostMatch = t.contains("pkg:" + hostPkg);
-            } else if (t.contains("provider=ProviderId{") && hostMatch
-                    && t.contains(providerSimpleName)) {
-                count++;
+            } else if (t.contains("provider=ProviderId{") && hostMatch) {
+                for (String p : providerSimpleNames) {
+                    if (t.contains(p)) {
+                        count++;
+                        if (hits.indexOf(p) < 0) {
+                            if (hits.length() > 0) hits.append(" / ");
+                            hits.append(p.replace("WidgetProvider", ""));
+                        }
+                        break;
+                    }
+                }
                 hostMatch = false;   // 一个块只算一次
             }
         }
-        return new int[]{count, 1};
+        return new DumpCount(count, true, hits.toString());
     }
+
+    /** 桌面全部规格的 provider 简单名（0.18.0 起有 4 个）。 */
+    private static final String[] DESKTOP_PROVIDER_NAMES = {
+            "PickupWidgetProvider",
+            "DesktopRows3WidgetProvider",
+            "DesktopRows4WidgetProvider",
+            "DesktopRows5WidgetProvider",
+    };
+
+    /** 负一屏 provider 简单名。 */
+    private static final String[] NEGATIVE_PROVIDER_NAMES = {
+            "NegativeScreenWidgetProvider",
+    };
 
     private static int widgetIds(Context ctx, Class<?> provider) {
         try {
@@ -296,10 +377,24 @@ final class NegativeScreenSelfCheck {
         return new BindProbe(false, "未绑定（Provider 已注册，但没有任何宿主持有实例）");
     }
 
+    /**
+     * 读 {@code dumpsys appwidget}，只取 {@code Widgets:} 到 {@code Hosts:} 之间的实例段。
+     *
+     * <p><b>0.18.3 修（这次误判的根因）</b>：原来直接取全文，而本机
+     * {@code dumpsys appwidget} 输出约 200 KB —— 正好撞上
+     * {@link Diagnostics} 里 {@code DRAIN_MAX_CHARS = 200_000} 的读取上限，
+     * 结尾的 {@code __PICKUP_PROBE_END__} 哨兵被截掉，
+     * {@code suRan()} 因此判定「su 没跑起来」→ 返回 null →
+     * 「桌面已有实例 / 负一屏已有实例 / 宿主绑定」三项全部降级成「无法确认」。
+     *
+     * <p>现在在 shell 侧就用 sed 截出实例段（本机实测约 2 KB），
+     * 哨兵必然落在上限之内。取不到时仍返回 null，但那就是真的取不到。
+     */
     private static String dumpsysAppwidget() {
         try {
             String[] r = Diagnostics.suExecPublic(
-                    "dumpsys appwidget 2>/dev/null; echo " + Diagnostics.PROBE_MARK, 25);
+                    "dumpsys appwidget 2>/dev/null | sed -n '/^Widgets:/,/^Hosts:/p'; echo "
+                            + Diagnostics.PROBE_MARK, 25);
             if (!Diagnostics.suRan(r)) return null;
             String s = Diagnostics.suStdout(r);
             if (s == null || s.trim().isEmpty()) return null;
@@ -310,16 +405,65 @@ final class NegativeScreenSelfCheck {
         }
     }
 
-    /** 提示用户去哪里拿 Hook 日志（不在这里读，避免重复 root 调用拖慢自检）。 */
+    /**
+     * 负一屏 Hook 落盘日志的实际状态。
+     *
+     * <p><b>0.18.3 修</b>：原来只做 {@code new File(...).exists()}，而那个路径是
+     * PA 的私有目录 {@code /data/data/com.miui.personalassistant/files/}，
+     * 权限 {@code drwx------ u0_a143} —— 本 App（u0_a397）连目录都进不去，
+     * {@code exists()} 恒为 false，于是永远报「尚无落盘日志（还没进过负一屏）」，
+     * 而实际该文件有 146 KB、完整记录着适配过程。
+     *
+     * <p>改为走 su 读 {@code ls -l}：拿到大小与时间才算确认，读不到就说「无法确认」。
+     */
     private static String hookLogHint(Context ctx) {
+        String path = "/data/data/" + WidgetPin.PA_PACKAGE + "/files/pickup_pa.log";
         try {
-            java.io.File f = new java.io.File(
-                    "/data/data/" + WidgetPin.PA_PACKAGE + "/files/pickup_pa.log");
-            if (f.exists()) {
-                return "落盘文件存在 · 导出的适配日志包会带上";
+            String[] r = Diagnostics.suExecPublic(
+                    "ls -l " + path + " 2>&1; echo " + Diagnostics.PROBE_MARK, 12);
+            if (Diagnostics.suRan(r)) {
+                String s = Diagnostics.suStdout(r);
+                if (s != null && !s.isEmpty() && !s.contains("No such file")) {
+                    long size = parseLsSize(s);
+                    if (size > 0) {
+                        return "已落盘 · " + humanSize(size) + "（导出的适配日志包会带上）";
+                    }
+                    return "已落盘 · 大小未能解析（" + tailOneLine(s) + "）";
+                }
+                if (s != null && s.contains("No such file")) {
+                    return "尚无落盘日志（还没进过负一屏）· 打开一次负一屏再导出";
+                }
             }
         } catch (Throwable ignored) { }
-        return "尚无落盘日志（还没进过负一屏）· 打开一次负一屏再导出";
+        return "无法确认（读不到 PA 私有目录，通常是没有 root）";
+    }
+
+    /** 从 {@code ls -l} 行里取字节数（第 5 列）。 */
+    private static long parseLsSize(String lsLine) {
+        for (String line : lsLine.split("\n")) {
+            String[] f = line.trim().split("\\s+");
+            if (f.length >= 5) {
+                try {
+                    return Long.parseLong(f[4]);
+                } catch (Throwable ignored) { }
+            }
+        }
+        return -1;
+    }
+
+    private static String humanSize(long bytes) {
+        if (bytes >= 1024 * 1024) {
+            return String.format(java.util.Locale.ROOT, "%.1f MB", bytes / 1048576.0);
+        }
+        if (bytes >= 1024) {
+            return String.format(java.util.Locale.ROOT, "%.1f KB", bytes / 1024.0);
+        }
+        return bytes + " 字节";
+    }
+
+    private static String tailOneLine(String s) {
+        String one = s.replace("\n", " ").trim();
+        return one.length() <= 60 ? one : one.substring(0, 60) + "…";
     }
 
     private static String safe(String s) {
