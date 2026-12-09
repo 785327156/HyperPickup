@@ -108,6 +108,21 @@ public class LauncherActivity extends Activity {
     private TextView pickupCount;
     /** 0.10.4：待取列表是否展开全部（默认折叠，只显示 10 条）。 */
     private boolean pickupExpanded = false;
+
+    /**
+     * 0.17.0：首页底部「快捷设置」折叠区的展开状态。
+     *
+     * <p>默认<b>收起</b>——首页第一眼应该只有待取列表，写入目标与包裹状态
+     * 都是低频配置，摊在底部会把列表往下挤。状态记在 SP 里，
+     * 用户展开过一次下次打开还是展开的（避免每次都要点一下）。
+     */
+    private static final String KEY_HOME_QUICK_OPEN = "home_quick_open";
+    /** 折叠区内容容器；null = 当前页面没有这个区（如进阶模式的非首页 Tab）。 */
+    private LinearLayout homeQuickBody;
+    /** 折叠区右侧的「展开 / 收起」文字，随状态改文案。 */
+    private TextView homeQuickToggle;
+    /** 折叠区标题行副标题，同样随状态改（展开时不该还写「点击展开」）。 */
+    private TextView homeQuickSub;
     /** 首页最多取多少条（比显示上限多留一截，用于判断是否还有更多）。 */
     private static final int PICKUP_QUERY_LIMIT = 100;
     /** 折叠时显示的条数。 */
@@ -967,8 +982,73 @@ public class LauncherActivity extends Activity {
             buildManualEntryEntry(box);
         }
 
+        // 0.17.0：底部「快捷设置」折叠区（写入目标 + 包裹状态）。
+        // 这两项原在设置页（写入目标在「工具」、包裹状态在「偏好」），
+        // 都属于「配一次就不动」的低频项，但又不至于要翻进设置才找得到。
+        // 放首页底部 + 默认收起，兼顾「首页干净」与「一步可达」。
+        buildHomeQuickPanel(box);
+
         // 首页只展示包裹记录；配置、状态检查和诊断入口统一放在「设置」。
         return sv;
+    }
+
+    /**
+     * 0.17.0：首页底部「快捷设置」折叠区。
+     *
+     * <p>结构：一张卡 = 标题行（点整行切换展开/收起）+ 内容区（写入目标、包裹状态）。
+     * 收起时内容区 {@code GONE}，标题行右侧显示「展开」；展开后显示「收起」。
+     *
+     * <p>状态存 {@link #KEY_HOME_QUICK_OPEN}，跨启动保持。
+     * 只改 {@code setVisibility}，不重建页面——重建会丢滚动位置。
+     */
+    private void buildHomeQuickPanel(LinearLayout box) {
+        box.addView(UiKit.groupLabel(this, P, "快捷设置"));
+
+        LinearLayout card = UiKit.card(this, P);
+
+        // ---- 标题行：整行可点，右侧是「展开 / 收起」文字 ----
+        boolean open = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getBoolean(KEY_HOME_QUICK_OPEN, false);
+
+        homeQuickToggle = UiKit.text(this,
+                open ? "收起" : "展开", 12.5f, P.accentInk);
+        LinearLayout head = UiKit.row(this, P, R.drawable.ic_grid,
+                "快捷设置", open ? "写入目标 · 包裹状态" : "点击展开", homeQuickToggle);
+        homeQuickSub = subTextViewOf(head);
+        head.setOnClickListener(v -> toggleHomeQuickPanel());
+        card.addView(head);
+
+        // ---- 内容区 ----
+        homeQuickBody = new LinearLayout(this);
+        homeQuickBody.setOrientation(LinearLayout.VERTICAL);
+        homeQuickBody.setVisibility(open ? View.VISIBLE : View.GONE);
+
+        // 写入目标：副标题由 backendToolSubView 持有，afterTargetChanged() 会就地刷新
+        LinearLayout backendRow = toolRow(R.drawable.ic_target, "写入目标",
+                backendToolSub(), v -> showBackendPicker());
+        backendToolSubView = subTextViewOf(backendRow);
+        homeQuickBody.addView(UiKit.divider(this, P));
+        homeQuickBody.addView(backendRow);
+
+        homeQuickBody.addView(UiKit.divider(this, P));
+        homeQuickBody.addView(toolRow(R.drawable.ic_notebook, "包裹状态",
+                pickupStatusSub(), v -> showPickupStatusDialog()));
+
+        card.addView(homeQuickBody);
+        box.addView(card, UiKit.cardLp(this, 0f));
+    }
+
+    /** 0.17.0：切换首页底部折叠区，并记住状态。 */
+    private void toggleHomeQuickPanel() {
+        if (homeQuickBody == null) return;
+        boolean nowOpen = homeQuickBody.getVisibility() != View.VISIBLE;
+        homeQuickBody.setVisibility(nowOpen ? View.VISIBLE : View.GONE);
+        if (homeQuickToggle != null) homeQuickToggle.setText(nowOpen ? "收起" : "展开");
+        if (homeQuickSub != null) {
+            homeQuickSub.setText(nowOpen ? "写入目标 · 包裹状态" : "点击展开");
+        }
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putBoolean(KEY_HOME_QUICK_OPEN, nowOpen).apply();
     }
 
     /** 简介模式固定入口：切到进阶模式并直接打开「设置」，设置中的模式开关可切回。 */
@@ -2303,8 +2383,9 @@ public class LauncherActivity extends Activity {
         // 这里在规则页顶部建一张「规则来源」卡：官方规则（检查更新）+
         // 两个 AI 辅助入口，用户认不出短信时就在原地处理。
         //
-        // 设置页仍保留同样的三行 —— 两处都能进，不制造「入口消失」的困惑；
-        // 只是设置页那张卡改名为「工具与诊断」，语义上归位。
+        // 0.17.0：设置页那三行已删除，这里成为唯一入口。
+        // 当初两处都留是怕「入口消失」让用户困惑；实测下来同一功能出现在
+        // 两个页面只会让人不知道该点哪个，用户明确要求收掉设置页那份。
         box.addView(UiKit.groupLabel(this, P, "规则来源"));
         LinearLayout srcCard = UiKit.card(this, P);
 
@@ -2327,6 +2408,11 @@ public class LauncherActivity extends Activity {
 
         srcCard.addView(toolRow(R.drawable.ic_notebook, "AI 本机学习",
                 aiLearningSub(), v -> showAiLearningDialog()));
+        srcCard.addView(UiKit.divider(this, P));
+        // 0.17.0：漏抓记录从「设置 → 关于」搬到这里。
+        // 理由：漏抓样本的唯一用途就是「生成规则草稿」或「上报补模板」，
+        // 它属于规则域，放在「关于」里用户根本想不到去那里找。
+        srcCard.addView(buildMissedRow());
         box.addView(srcCard, UiKit.cardLp(this, 0f));
 
         // 0.6.3：说明只讲「什么情况下需要动手」，并直接给出两条路径；
@@ -2483,35 +2569,16 @@ public class LauncherActivity extends Activity {
         toolCard.addView(toolRow(R.drawable.ic_rocket, "配置清单",
                 "每项权限标 ✓/✗，点进去直接配置", v -> openSetupChecklist()));
         toolCard.addView(UiKit.divider(this, P));
-        TextView ruleToolBadge = UiKit.badgeAccent(this, P, "已是最新");
-        ruleBadgeViews.add(ruleToolBadge);
-        LinearLayout ruleToolRow = UiKit.row(this, P, R.drawable.ic_rules,
-                "规则库 v" + PickupExtractor.getActiveRulesVersion(),
-                "点击检查 · 长按强制覆盖", ruleToolBadge);
-        ruleToolRow.setOnClickListener(v -> checkRulesManually());
-        ruleToolRow.setOnLongClickListener(v -> {
-            checkRulesManually(true);
-            return true;
-        });
-        toolCard.addView(ruleToolRow);
-        toolCard.addView(UiKit.divider(this, P));
-        LinearLayout backendRow = toolRow(R.drawable.ic_target, "写入目标",
-                backendToolSub(), v -> showBackendPicker());
-        // 0.11.1：副标题是构建时算死的静态文字，开关一变就过期
-        // （实测：只留本机后再打开系统待办，设置页仍显示「仅存本机」）。
-        // 这里留住那一行，afterTargetChanged() 里就地改文案。
-        backendToolSubView = subTextViewOf(backendRow);
-        toolCard.addView(backendRow);
-        toolCard.addView(UiKit.divider(this, P));
+        // 0.17.0：规则库 / AI 补漏识别 / AI 本机学习三行从这里移除 ——
+        // 规则页顶部「规则来源」卡已经是它们唯一的家（0.16.0 建的那张）。
+        // 此前两处都留，是为了「不制造入口消失的困惑」；实测下来同一功能
+        // 出现在两个页面只会让人不知道该点哪个，用户明确要求删掉设置页这份。
+        // 0.17.0：「写入目标」搬到首页底部（折叠区），这里不再重复。
+        // backendToolSubView 仍由首页那份持有，afterTargetChanged() 照常刷新。
         toolCard.addView(toolRow(R.drawable.ic_flask, "链路测试",
                 "验证短信 → 识别 → 写入", v -> precheckThenOpenChainTest()));
         toolCard.addView(UiKit.divider(this, P));
-        toolCard.addView(toolRow(R.drawable.ic_rules, "AI 补漏识别",
-                aiRuleAssistantSub(), v -> showAiSettingsDialog()));
-        toolCard.addView(UiKit.divider(this, P));
-        toolCard.addView(toolRow(R.drawable.ic_notebook, "AI 本机学习",
-                aiLearningSub(), v -> showAiLearningDialog()));
-        toolCard.addView(UiKit.divider(this, P));
+        // 0.17.0：AI 补漏识别 / AI 本机学习已移到规则页，见上方说明。
         toolCard.addView(toolRow(R.drawable.ic_shield, "体检与诊断",
                 "校验清单与排查向导", v -> runTroubleshoot()));
         box.addView(toolCard, UiKit.cardLp(this, 0f));
@@ -2607,10 +2674,7 @@ public class LauncherActivity extends Activity {
                 pickupNotifySub(), pickupNotifySw);
         perCard.addView(pickupNotifyRow);
 
-        // 0.3.0：包裹状态设置（超时天数 + 货架排序入口）
-        perCard.addView(UiKit.divider(this, P));
-        perCard.addView(toolRow(R.drawable.ic_notebook, "包裹状态",
-                pickupStatusSub(), v -> showPickupStatusDialog()));
+        // 0.17.0：「包裹状态」搬到首页底部（折叠区），这里不再重复。
 
         // 4.0：版本中心（自动开关与手动检查合并为一行）
         perCard.addView(UiKit.divider(this, P));
@@ -2650,8 +2714,7 @@ public class LauncherActivity extends Activity {
         // 弹窗里还有「复制 JSON 诊断报告」和「GitHub Issues」。用户的要求是：
         // 那两项都去掉，剩下的三项直接平铺——中枢页里不必再套一层。
         aboutCard.addView(UiKit.divider(this, P));
-        aboutCard.addView(buildMissedRow());
-        aboutCard.addView(UiKit.divider(this, P));
+        // 0.17.0：「漏抓记录」搬到规则页（它本来就是规则域的东西）。
         // 0.9.0：作者主页与酷安主页合并成一行，点开再选去哪个。
         aboutCard.addView(toolRow(R.drawable.ic_globe, "作者主页",
                 "GitHub github.com/oi · 酷安 u/1083447", v -> showAuthorLinks()));
