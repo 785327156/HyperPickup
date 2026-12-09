@@ -167,6 +167,42 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    /**
+     * 0.18.0：桌面全部规格的 provider。
+     *
+     * <p>HyperOS 桌面不读 {@code minResize/maxResize}，只按 provider 的
+     * {@code minHeight} 给固定格子。所以「让用户选大一点」只能多注册 provider，
+     * 每个用不同 minHeight 要不同数量的格子。
+     */
+    private static final Class<?>[] DESKTOP_PROVIDERS = {
+            PickupWidgetProvider.class,
+            DesktopRows3WidgetProvider.class,
+            DesktopRows4WidgetProvider.class,
+            DesktopRows5WidgetProvider.class,
+    };
+
+    /** 0.18.0：负一屏 provider（负一屏会忽略 provider 差异，只有一个）。 */
+    private static final Class<?>[] NEGATIVE_PROVIDERS = {
+            NegativeScreenWidgetProvider.class,
+    };
+
+    /** 收集一组 provider 上的全部 widget id。 */
+    private static int[] collectIds(Context app, AppWidgetManager manager, Class<?>[] classes) {
+        java.util.List<Integer> all = new java.util.ArrayList<>();
+        for (Class<?> c : classes) {
+            try {
+                for (int id : manager.getAppWidgetIds(new ComponentName(app, c))) {
+                    all.add(id);
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "widget ids failed for " + c.getSimpleName() + ": " + t);
+            }
+        }
+        int[] out = new int[all.size()];
+        for (int i = 0; i < out.length; i++) out[i] = all.get(i);
+        return out;
+    }
+
     private static void doRefresh(final Context app, final boolean animate, final boolean negative) {
         try {
             final boolean showAll = WidgetPrefs.showAll(app);
@@ -175,11 +211,14 @@ public class PickupWidgetProvider extends AppWidgetProvider {
             PickupRepository.get(app).pendingSnapshotAsync(MAX_ROWS, showAll, snap -> {
                 lastSnapshot = snap;
                 AppWidgetManager manager = AppWidgetManager.getInstance(app);
-                ComponentName component = new ComponentName(app, negative
-                        ? NegativeScreenWidgetProvider.class : PickupWidgetProvider.class);
+                // 0.18.0：桌面有多个规格 provider（DesktopRows3/4/5）。
+                // 只刷基础 PickupWidgetProvider 会让新规格永远停在初始布局上
+                // —— 用户看到的就是「加进去了但没有内容」。
                 int[] ids;
                 try {
-                    ids = manager.getAppWidgetIds(component);
+                    ids = negative
+                            ? collectIds(app, manager, NEGATIVE_PROVIDERS)
+                            : collectIds(app, manager, DESKTOP_PROVIDERS);
                 } catch (Throwable t) {
                     Log.w(TAG, "widget ids failed: " + t);
                     return;
