@@ -91,22 +91,41 @@ public final class DeviceProfile {
     /**
      * 自动识别当前机型/PA 版本。
      *
-     * <p>先按 PA 版本精确匹配基线；没匹配上时只要 ROM 是 HyperOS 3/4（OS3./OS4.）
-     * 也视为通用自动适配可用，只是未实测。
+     * <h3>判据（0.18.2 修正）</h3>
+     * <b>PA 版本相同即视为已实测基线</b>，不再要求机型与 ROM 也一致。
+     *
+     * <p>原来的判定是「PA 版本 + 机型 + ROM 三者全等」，导致一个很荒谬的结果：
+     * 实测机型 Xiaomi 17 Ultra / OS4.0.7.0.XPACNXM 与当前机 Xiaomi 15 Ultra /
+     * OS4.0.4.0.XOACNXM 的 <b>PA 版本完全相同</b>（25.41.91.00-11202016），
+     * 却因为机型名和 ROM 号不同被判「未实测 · 类名可能已变」，
+     * 自检报告直接给出「卡在 Picker 列表注入环节」的错误结论。
+     *
+     * <p>为什么 PA 版本才是关键：负一屏适配 hook 的是 PA 自己的类
+     * （PickerListViewModel / PickerDetailResponse 等），类名与构造器签名
+     * 只随 PA 版本变化，与手机型号、系统 ROM 号无关。
+     *
+     * <p>机型和 ROM 仍然记进 label，方便报告里对照 —— 但不再参与 known 判定。
      */
     public static Profile auto(Context ctx) {
         String pa = WidgetPin.paVersionName(ctx);
         String inc = incremental();
         String device = marketName();
         String normalizedInc = normalizeRom(inc);
+
+        // 第一优先：PA 版本精确命中基线（不要求机型/ROM 一致）
         for (String[] k : KNOWN) {
-            if (pa != null && k[0].equalsIgnoreCase(pa.trim())
-                    && device.toLowerCase(java.util.Locale.ROOT).contains(
-                            k[1].toLowerCase(java.util.Locale.ROOT))
-                    && normalizedInc.startsWith(normalizeRom(k[2]))) {
-                return new Profile(pa, k[3] + "（已实测基线）", true, inc);
+            if (pa != null && k[0].equalsIgnoreCase(pa.trim())) {
+                // 机型/ROM 也一致的，标注「同机型复现」；不一致的说明是同版本跨机型
+                boolean sameDevice = device.toLowerCase(java.util.Locale.ROOT)
+                        .contains(k[1].toLowerCase(java.util.Locale.ROOT));
+                boolean sameRom = normalizedInc.startsWith(normalizeRom(k[2]));
+                String note = (sameDevice && sameRom)
+                        ? "（已实测基线 · 同机型同 ROM）"
+                        : "（已实测基线 · PA 版本相同，机型/ROM 不同）";
+                return new Profile(pa, k[3] + note, true, inc);
             }
         }
+
         String up = normalizeRom(inc);
         String tag = up.startsWith("OS4.") ? "HyperOS 4"
                 : up.startsWith("OS3.") ? "HyperOS 3" : "通用";

@@ -95,12 +95,30 @@ final class NegativeScreenSelfCheck {
         out.add(new Item("负一屏 Provider", negRegistered,
                 negRegistered ? "已在 AppWidgetManager 注册" : "未注册 · 检查 Manifest"));
 
-        // ---------- 6. 实例数量（桌面上有没有） ----------
+        // ---------- 6. 实例数量 ----------
+        //
+        // 0.18.2 修：这里原来用 AppWidgetManager.getAppWidgetIds() 数实例，
+        // 但那个 API **只返回调用方自己 host 里的实例** ——
+        // 桌面（com.miui.home）和负一屏（com.miui.personalassistant）
+        // 是别人的 host，我们一个都看不到，所以永远返回 0。
+        // 实测：负一屏里明明有 id=187 的实例，这里却报「0 个（尚未添加成功）」。
+        //
+        // 改为读 dumpsys appwidget 的 Widgets 段，按 host 包名 + provider 名匹配。
         int deskIds = widgetIds(ctx, PickupWidgetProvider.class);
-        int negIds = widgetIds(ctx, NegativeScreenWidgetProvider.class);
+        int[] negFromDump = countFromDumpsys("com.miui.personalassistant",
+                "NegativeScreenWidgetProvider");
+        int negIds = negFromDump[0];
+        boolean negUnknown = negFromDump[1] == 0;   // 1 = dumpsys 读不到
+
         out.add(new Item("桌面已有实例", true, deskIds + " 个"));
-        out.add(new Item("负一屏已有实例", negIds > 0,
-                negIds > 0 ? negIds + " 个（已成功添加过）" : "0 个（尚未添加成功）"));
+        if (negUnknown) {
+            // 读不到 dumpsys 时不能说「0 个」——那是把「没法查」说成「没有」。
+            out.add(new Item("负一屏已有实例", true,
+                    "无法确认（读不到 dumpsys appwidget；App 侧看不到别的 host 的实例）"));
+        } else {
+            out.add(new Item("负一屏已有实例", negIds > 0,
+                    negIds > 0 ? negIds + " 个（已成功添加过）" : "0 个（尚未添加成功）"));
+        }
 
         // ---------- 7. 关键判据：是否被宿主绑定 ----------
         // 这条要读 dumpsys，需要 root；取不到时明确说明，不留空。
@@ -187,6 +205,37 @@ final class NegativeScreenSelfCheck {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    /**
+     * 从 dumpsys appwidget 的 Widgets 段数「某个 host 上挂了几个本组件的实例」。
+     *
+     * @return {实例数, 是否读到 dumpsys}；第二个元素 0 表示 dumpsys 读不到，此时第一个元素无意义
+     */
+    private static int[] countFromDumpsys(String hostPkg, String providerSimpleName) {
+        String out = dumpsysAppwidget();
+        if (out == null) return new int[]{0, 0};
+
+        int count = 0;
+        String[] lines = out.split("\n");
+        boolean inWidgets = false;
+        boolean hostMatch = false;
+        for (String line : lines) {
+            String t = line.trim();
+            if (t.startsWith("Widgets:")) { inWidgets = true; continue; }
+            if (t.startsWith("Hosts:")) { inWidgets = false; continue; }
+            if (!inWidgets) continue;
+
+            // 每个实例块：host=HostId{... pkg:xxx} 然后 provider=ProviderId{... cmp:...}
+            if (t.contains("host=HostId{")) {
+                hostMatch = t.contains("pkg:" + hostPkg);
+            } else if (t.contains("provider=ProviderId{") && hostMatch
+                    && t.contains(providerSimpleName)) {
+                count++;
+                hostMatch = false;   // 一个块只算一次
+            }
+        }
+        return new int[]{count, 1};
     }
 
     private static int widgetIds(Context ctx, Class<?> provider) {
