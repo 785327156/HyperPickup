@@ -972,19 +972,14 @@ public class LauncherActivity extends Activity {
         if (LocalRecord.isOn(this)) {
             buildPickupCard(box);
         }
-        // 0.11.0：录入表单独立成页（Tab 1）。首页只留一个入口，
-        // 保证「打开就看有哪些码要取」不被一张长表单打断。
+        // 0.17.0：「手动录入取件码」不再单独占一张卡，移进底部「快捷设置」折叠区。
+        // 原先是 !simple 才建（简洁模式没有 tabViews[1]，点了 showTab(1) 会静默返回，
+        // 等于入口是死的）。现在折叠区里的那一行按模式分流：
+        //   进阶 → showTab(1)（原行为）
+        //   简洁 → 直接把录入页塞进内容区展示（复用 buildManualTab，不复制代码）
         //
-        // 简洁模式不建 tabViews[1]（navHolder 都隐藏了），
-        // 这里必须跳过——否则点了会 showTab(1) → tabViews[1] 为 null → NPE。
-        // 简洁模式的补录入口在「设置 → 工具」那条路径上，不在这里。
-        if (!simple) {
-            buildManualEntryEntry(box);
-        }
-
-        // 0.17.0：底部「快捷设置」折叠区（写入目标 + 包裹状态）。
-        // 这两项原在设置页（写入目标在「工具」、包裹状态在「偏好」），
-        // 都属于「配一次就不动」的低频项，但又不至于要翻进设置才找得到。
+        // 0.17.0：底部「快捷设置」折叠区（手动录入 + 写入目标 + 包裹状态）。
+        // 前两项原在设置页，手动录入原在首页独立卡；都属于「配一次/偶尔用」，
         // 放首页底部 + 默认收起，兼顾「首页干净」与「一步可达」。
         buildHomeQuickPanel(box);
 
@@ -995,7 +990,7 @@ public class LauncherActivity extends Activity {
     /**
      * 0.17.0：首页底部「快捷设置」折叠区。
      *
-     * <p>结构：一张卡 = 标题行（点整行切换展开/收起）+ 内容区（写入目标、包裹状态）。
+     * <p>结构：一张卡 = 标题行（点整行切换展开/收起）+ 内容区（手动录入、写入目标、包裹状态）。
      * 收起时内容区 {@code GONE}，标题行右侧显示「展开」；展开后显示「收起」。
      *
      * <p>状态存 {@link #KEY_HOME_QUICK_OPEN}，跨启动保持。
@@ -1013,7 +1008,7 @@ public class LauncherActivity extends Activity {
         homeQuickToggle = UiKit.text(this,
                 open ? "收起" : "展开", 12.5f, P.accentInk);
         LinearLayout head = UiKit.row(this, P, R.drawable.ic_grid,
-                "快捷设置", open ? "写入目标 · 包裹状态" : "点击展开", homeQuickToggle);
+                "快捷设置", open ? "手动录入 · 写入目标 · 包裹状态" : "点击展开", homeQuickToggle);
         homeQuickSub = subTextViewOf(head);
         head.setOnClickListener(v -> toggleHomeQuickPanel());
         card.addView(head);
@@ -1022,6 +1017,10 @@ public class LauncherActivity extends Activity {
         homeQuickBody = new LinearLayout(this);
         homeQuickBody.setOrientation(LinearLayout.VERTICAL);
         homeQuickBody.setVisibility(open ? View.VISIBLE : View.GONE);
+
+        // 手动录入：进阶模式切 Tab 1；简洁模式没有 Tab 1，就地展示录入页
+        homeQuickBody.addView(toolRow(R.drawable.ic_qr, "手动录入取件码",
+                "短信没收到 / 线下拿到码时，补一条", v -> openManualEntry()));
 
         // 写入目标：副标题由 backendToolSubView 持有，afterTargetChanged() 会就地刷新
         LinearLayout backendRow = toolRow(R.drawable.ic_target, "写入目标",
@@ -1038,6 +1037,30 @@ public class LauncherActivity extends Activity {
         box.addView(card, UiKit.cardLp(this, 0f));
     }
 
+    /**
+     * 0.17.0：打开手动录入。
+     *
+     * <p>进阶模式有录入页（Tab 1），切过去即可。
+     * <b>简洁模式没有 Tab 1</b>（`buildHomeContent` 只建 `tabViews[0]`），
+     * 直接 `showTab(1)` 会被边界兜底吞掉、点了毫无反应 ——
+     * 所以这里改为把录入页就地放进内容区展示，并在顶部补一条返回首页的路径。
+     *
+     * <p>复用 {@link #buildManualTab()} 而不是复制一份表单：
+     * 那张卡的剪贴板识别、时间选择、落库逻辑已经稳定，复制迟早漂移。
+     */
+    private void openManualEntry() {
+        if (!simpleMode) {
+            showTab(1);
+            return;
+        }
+        View page = buildManualTab();
+        contentHost.removeAllViews();
+        contentHost.addView(page, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        headerTitle.setText("手动录入");
+        headerSub.setText("短信没收到 / 线下拿到码时，补一条");
+    }
+
     /** 0.17.0：切换首页底部折叠区，并记住状态。 */
     private void toggleHomeQuickPanel() {
         if (homeQuickBody == null) return;
@@ -1045,7 +1068,7 @@ public class LauncherActivity extends Activity {
         homeQuickBody.setVisibility(nowOpen ? View.VISIBLE : View.GONE);
         if (homeQuickToggle != null) homeQuickToggle.setText(nowOpen ? "收起" : "展开");
         if (homeQuickSub != null) {
-            homeQuickSub.setText(nowOpen ? "写入目标 · 包裹状态" : "点击展开");
+            homeQuickSub.setText(nowOpen ? "手动录入 · 写入目标 · 包裹状态" : "点击展开");
         }
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putBoolean(KEY_HOME_QUICK_OPEN, nowOpen).apply();
@@ -1099,45 +1122,6 @@ public class LauncherActivity extends Activity {
     // ================================================================
     //  应用
     // ================================================================
-
-    /**
-     * 首页顶部的「手动录入取件码」区域（0.10.1）。
-     *
-     * <h3>为什么需要它</h3>
-     * 原来包裹只能靠短信 / 通知自动进来。但有两种常见情况接不住：
-     * <ul>
-     *   <li>短信被拦截或删除，App 没收到；</li>
-     *   <li>用户线下拿到码（驿站口头告知、纸质小票、别人代收）。</li>
-     * </ul>
-     * 这两种情况下用户只能干看着待办列表，没有任何补录入口。
-     *
-     * <h3>为什么带「录入时间」</h3>
-     * 待办按时间排序、并按「3 天未取转超时」计算状态。
-     * 补录昨天的码如果按当前时间记，就会少算一天，超时判断直接失真。
-     * 所以这里让用户自己填时间，默认当前。
-     *
-     * @param parent 首页的外层容器
-     */
-    /**
-     * 首页的「手动录入 ›」入口（0.11.0）。
-     *
-     * <h3>为什么从首页搬走</h3>
-     * 录入表单放在首页时，待取列表要跟一大张输入框抢空间；
-     * 而录入是低频动作、看待取是高频动作。拆成独立页之后，
-     * 首页只剩列表，一次能多看几条；录入页也有整页空间放表单和说明。
-     *
-     * <h3>为什么首页还要留入口</h3>
-     * 完全移除的话，用户遇到「短信没收到」时不知道去哪补录。
-     * 这里留一行可点的入口，位置在待取列表正下方——正是他发现问题的那一刻。
-     */
-    private void buildManualEntryEntry(LinearLayout parent) {
-        LinearLayout card = UiKit.card(this, P);
-        LinearLayout row = UiKit.row(this, P, R.drawable.ic_qr,
-                "手动录入取件码", "短信没收到 / 线下拿到码时，补一条", UiKit.chevron(this, P));
-        row.setOnClickListener(v -> showTab(1));
-        card.addView(row);
-        parent.addView(card, UiKit.cardLp(this, 12));
-    }
 
     /**
      * 录入页（0.11.0，Tab 1）。
@@ -3421,8 +3405,8 @@ public class LauncherActivity extends Activity {
                 "纯自愿，不影响任何功能",
                 v -> startActivity(new Intent(this, DonateActivity.class))));
         wrap.addView(UiKit.divider(this, P));
-        wrap.addView(buildMissedRow());
-        wrap.addView(UiKit.divider(this, P));
+        // 0.17.0：「漏抓记录」已统一到规则页（「设置 → 关于」那份也已删除），
+        // 这里不再重复——同一功能出现在三个地方只会让人不知道该点哪个。
         LinearLayout qqRow2 = UiKit.row(this, P, R.drawable.ic_github, "反馈",
                 "GitHub Issues 或 QQ 群 " + QQ_GROUP, copyPill());
         qqRow2.setOnClickListener(v -> showFeedbackChannels());
