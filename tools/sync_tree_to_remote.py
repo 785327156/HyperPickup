@@ -88,7 +88,12 @@ def main():
     print("目标 tree:", tree_sha[:10])
     print("父提交  :", parent[:10])
 
-    cur = api("GET", "/repos/%s/git/trees/%s?recursive=1" % (REPO, tree_sha))
+    # 对照基准用**远端当前 tip 的 tree**，不能用目标 tree ——
+    # 目标 tree 若远端还没有，GET trees 会直接 422。
+    base_tip = api("GET", "/repos/%s/commits/main" % REPO)
+    base_tree = base_tip["commit"]["tree"]["sha"]
+    print("远端当前 tip:", base_tip["sha"][:10], "tree:", base_tree[:10])
+    cur = api("GET", "/repos/%s/git/trees/%s?recursive=1" % (REPO, base_tree))
     remote = {e["path"]: e["sha"] for e in cur.get("tree", []) if e["type"] == "blob"}
     print("远端该 tree 已有 blob:", len(remote))
 
