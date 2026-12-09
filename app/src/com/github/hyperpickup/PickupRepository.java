@@ -332,6 +332,29 @@ public final class PickupRepository {
         }
     }
 
+    /**
+     * 后台版惰性超时标记：在 {@code io} 单线程执行器上跑 {@link #autoMarkMissedSync()}，
+     * 完成后回主线程回调 {@code onDone}。
+     *
+     * <p>0.18.7 修：原来两个调用点（LauncherActivity.refreshPickupCard、
+     * PickupListActivity.refresh）在主线程直接调 {@code autoMarkMissedSync()}，Room 抛
+     * {@code IllegalStateException: Cannot access database on the main thread}（被 try/catch
+     * 兜住不崩，diag 里反复出现），但代价是超时未取标记在主线程路径上一直不生效。
+     *
+     * <p>仍保持「先标记、后查询」的顺序：调用方把后续查询放进 {@code onDone}，
+     * 标记落库完成才查询，渲染不会看到旧状态。{@code onDone} 允许为 null（只标记不接续）。
+     */
+    public void autoMarkMissedAsync(final Runnable onDone) {
+        io.execute(() -> {
+            try {
+                autoMarkMissedSync();
+            } catch (Throwable t) {
+                Log.w(TAG, "autoMarkMissedAsync failed: " + t);
+            }
+            if (onDone != null) main.post(onDone);
+        });
+    }
+
     /** 手动标记单条为「超时未取」（仅待取件可标）。 */
     public boolean markMissedSync(long id) {
         try {

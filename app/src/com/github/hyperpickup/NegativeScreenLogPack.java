@@ -104,6 +104,12 @@ final class NegativeScreenLogPack {
         sb.append("（注入进程清单、短信/通知链路状态在这里）\n");
         sb.append(section("PICKUPDEBUG:*", 400)).append("\n\n");
 
+        // 0.18.7：详情页「闪一下就退」= PA 进程崩溃循环，但上面两段按 tag 过滤，
+        // 把 AndroidRuntime 的 FATAL 堆栈全滤掉了，看不到真因。这里单独抓崩溃缓冲。
+        sb.append("---- PA 崩溃堆栈（root 提取，AndroidRuntime FATAL）----\n");
+        sb.append("（负一屏详情页闪退时真因在这里；若为空说明这段时间 PA 没崩溃）\n");
+        sb.append(crashSection()).append("\n\n");
+
         sb.append("---- 反馈方式 ----\n");
         sb.append("1. 把整份文件发到 GitHub Issue：")
                 .append("https://github.com/785327156/HyperPickup/issues\n")
@@ -185,6 +191,64 @@ final class NegativeScreenLogPack {
         return "(提取失败：root 命令没跑起来 —— " + tail(Diagnostics.suErr(first), 160)
                 + "；KernelSU/APatch 请在管理器里把 HyperPickup 加入 root 授权，"
                 + "也可在电脑执行 adb logcat -d -b all -s " + tagSpec + ")";
+    }
+
+    /**
+     * 采集 PA 进程的崩溃堆栈（AndroidRuntime FATAL），专治详情页「闪一下就退」。
+     *
+     * <p>上面 section 按 tag 过滤（PickupNegative / PICKUPDEBUG），会把 AndroidRuntime
+     * 的 FATAL 堆栈全滤掉——而详情页点进去闪退时 PA 进程崩溃的真因恰恰只在 AndroidRuntime
+     * 里。这里优先读 crash 专用缓冲（内容少、不被业务日志冲掉），再兜底 AndroidRuntime:E。
+     */
+    private static String crashSection() {
+        String[] crashBuf = {
+                "/system/bin/logcat -b crash -d",
+                "logcat -b crash -d",
+                "PATH=$PATH:/system/bin logcat -b crash -d",
+        };
+        for (String cmd : crashBuf) {
+            String[] r = Diagnostics.suExecPublic(
+                    cmd + " 2>/dev/null; echo " + Diagnostics.PROBE_MARK, 25);
+            if (Diagnostics.suRan(r) && isUsableLog(Diagnostics.suStdout(r))) {
+                // 0.18.7：不能 tail——FATAL EXCEPTION 头部、异常类型、顶部帧、Caused by
+                // 全在【每段崩溃的开头】，tail 只会留下 ZygoteInit 等无用尾部帧。
+                // 改为按 FATAL EXCEPTION 切块，取最后一段【完整】崩溃。
+                return lastFatalBlock(Diagnostics.suStdout(r));
+            }
+        }
+        String[] r2 = Diagnostics.suExecPublic(
+                "/system/bin/logcat -d -s AndroidRuntime:E 2>/dev/null | tail -n 400"
+                        + "; echo " + Diagnostics.PROBE_MARK, 25);
+        if (Diagnostics.suRan(r2) && isUsableLog(Diagnostics.suStdout(r2))) {
+            return lastFatalBlock(Diagnostics.suStdout(r2));
+        }
+        return "(未取到崩溃堆栈：这段时间 PA 可能没有崩溃，或 root logcat 不可用。"
+                + "若详情页确实闪退，请在电脑执行 adb logcat -b crash -d 导出后附上)";
+    }
+
+    /**
+     * 从崩溃日志里取【最后一段完整 FATAL 块】（从 FATAL EXCEPTION 起到下一段之前）。
+     *
+     * <p>崩溃缓冲可能积了多段旧崩溃；每段的有效信息（异常类型、顶部调用帧、Caused by）
+     * 都集中在其 FATAL EXCEPTION 行之后的前几十行，尾部只是 ZygoteInit / RuntimeInit
+     * 这类系统启动帧。这里定位最后一个 FATAL EXCEPTION 起点，截到末尾或下一段之前，
+     * 上限 120 行足够容纳「头部 + 完整调用栈 + 全部 Caused by / Suppressed」。
+     */
+    private static String lastFatalBlock(String log) {
+        if (log == null) return "";
+        String[] lines = log.split("\n");
+        int lastStart = -1;
+        for (int i = 0; i < lines.length; i++) {
+            if (lines[i].contains("FATAL EXCEPTION")) lastStart = i;
+        }
+        // 没有显式 FATAL 行（如仅 coroutine 取消）时退回整段尾部，至少不丢 Caused by
+        int start = lastStart >= 0 ? lastStart : Math.max(0, lines.length - 120);
+        StringBuilder sb = new StringBuilder();
+        int count = 0;
+        for (int i = start; i < lines.length && count < 120; i++, count++) {
+            sb.append(lines[i]).append('\n');
+        }
+        return sb.toString();
     }
 
     /** 判定一段输出是不是「有效日志」：非空、像 logcat 行，且不是 shell 报错文本。 */
