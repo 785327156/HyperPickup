@@ -48,7 +48,7 @@ public class LauncherActivity extends Activity {
     private static final String REPO_URL = "https://github.com/785327156/Xiaomi-HyperOs-pickup-code-grabber";
     private static final String ISSUES_URL = REPO_URL + "/issues";
     /** 派生版作者的 GitHub 主页（本仓库所在账号）。 */
-    private static final String AUTHOR_URL = "https://github.com/oi";
+    private static final String AUTHOR_URL = "https://github.com/785327156";
     /** 0.8.9：反馈渠道加 QQ 群（群号即详情，点击复制）。 */
     private static final String QQ_GROUP = "1025304834";
     /** 作者酷安主页（0.5.2）。 */
@@ -2635,7 +2635,7 @@ public class LauncherActivity extends Activity {
         // 0.17.0：「漏抓记录」搬到规则页（它本来就是规则域的东西）。
         // 0.9.0：作者主页与酷安主页合并成一行，点开再选去哪个。
         aboutCard.addView(toolRow(R.drawable.ic_globe, "作者主页",
-                "GitHub github.com/oi · 酷安 u/1083447", v -> showAuthorLinks()));
+                "GitHub github.com/785327156 · 酷安 u/1083447", v -> showAuthorLinks()));
         aboutCard.addView(UiKit.divider(this, P));
         // v4.8.0：反馈 / 打赏从页首移入「关于」组（界面精简）。
         aboutCard.addView(toolRow(R.drawable.ic_github, "反馈",
@@ -3339,7 +3339,7 @@ public class LauncherActivity extends Activity {
         wrap.addView(UiKit.divider(this, P));
         // 0.9.0：简洁模式同样合并成一行。
         wrap.addView(toolRow(R.drawable.ic_globe, "作者主页",
-                "GitHub github.com/oi · 酷安 u/1083447", v -> showAuthorLinks()));
+                "GitHub github.com/785327156 · 酷安 u/1083447", v -> showAuthorLinks()));
         wrap.addView(UiKit.divider(this, P));
         wrap.addView(toolRow(R.drawable.ic_info, "关于 HyperPickup",
                 appVersionLabel() + " · 软件简介", v -> showAboutDialog()));
@@ -5214,7 +5214,7 @@ public class LauncherActivity extends Activity {
     private void showAuthorLinks() {
         UiKit.chooser(this, P, R.drawable.ic_globe, "作者主页",
                 new CharSequence[]{
-                        "GitHub · github.com/oi",
+                        "GitHub · github.com/785327156",
                         "酷安 · u/1083447"
                 }, -1, which -> {
                     if (which == 0) openUrl(AUTHOR_URL);
