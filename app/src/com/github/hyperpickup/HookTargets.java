@@ -93,8 +93,12 @@ public final class HookTargets {
                     "短信库兜底通道；关掉后冻结场景可能漏抓", false, "system"),
             new Target("com.miui.personalassistant", KIND_NEGATIVE, "负一屏（智能助手）",
                     "让负一屏可以添加本模块组件", false, null),
+            // 0.18.4：本机实测 LSPosed 不向 com.miui.home 加载本模块 —— 模块日志里
+            // 从未出现该进程，桌面私有目录也没有探针输出。原本要读的「组件真实像素矩形」
+            // 取不到，为此另写的无障碍替代通道（WidgetA11yService）同样没有产出。
+            // 描述如实说明，避免用户以为勾了就有效果。
             new Target("com.miui.home", KIND_LAUNCHER, "系统桌面",
-                    "读取组件在桌面上的真实像素，仅供预览参考", false, null),
+                    "仅供预览参考；本机实测注入未生效，勾了也取不到数据，建议不勾", false, null),
     };
 
     private HookTargets() { }
