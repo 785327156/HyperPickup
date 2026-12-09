@@ -1,5 +1,91 @@
 # 更新日志（Changelog）
 
+## 0.16.0 — 2026-12-09 — 规则正则体检 · 开关单路径 · 规则域归并
+
+### 安全加固（接 0.15.0 静态审计结论）
+
+- **注入进程侧补危险正则扫描**：`scanDangerous` 原先只在 `validate()`（界面手输校验）里调用，
+  而 `loadAll()`（App 进程）和 `loadForSystemProcess()`（注入进程）都是 `parseRule` +
+  `compileRule` 直通。也就是说界面拦得住手输，拦不住「直接替换 `user_rules.json`」。
+  这个文件在 `/data/local/tmp/pickup_sqlite/`，被 `system_server` 与负一屏注入进程读取后
+  **在它们的进程里执行** —— 一条 `(a+)+$` 这类嵌套量词正则足以让通知/短信线程回溯卡死。
+  现在 `loadForSystemProcess()` 在 `compileRule` 前对 `codeRegex` / `placeRegex` 各扫一遍，
+  命中即跳过该条规则并记日志。
+- **规则集自带正则也体检**：`dashPattern` / `alnumPattern` 是规则集里的自由字段，
+  同样会进注入进程编译。`ExtractorRules.compile()` 新增 `checkPatternHealth()`：
+  400 字符上限 + 复用 `UserRules.DANGEROUS_PATTERNS` 判据，命中即抛异常，
+  由既有 catch 分支回落到内置默认，而不是带着一条会回溯爆炸的正则进系统进程。
+  （`DANGEROUS_PATTERNS` 相应从 `private` 放宽到包内可见，判据只此一份。）
+- **通知开关读写统一到同一个文件**：`NotiHook.readFlagFile()` 读的是
+  `/data/local/tmp/pickup_sqlite/enable_noti_hook`，而界面侧
+  `verifyNotiFlagIfRootReady()` / `toggleNotiHookFlag()` 读写的却是应用私有
+  `files/rt/enable_noti_hook` —— **两个不同的文件**。当前靠 RemotePreferences（Binder）
+  兜着才没暴露；一旦 Binder 通道不可用退回读文件，关掉通知抓取就会失效。
+  现在两边统一到 `/data/local/tmp/pickup_sqlite/enable_noti_hook`。
+
+### 界面
+
+- **分段切换按钮配色跟着变**：原来只 `setVisibility` 两个内容宿主，分段按钮自己的配色
+  是构建时一次性定死的 —— 选中块会从「通知提取」挪到「规则」，但两个按钮的文字色
+  永远停在首次构建时的状态，切回去看着像没生效。现在选中段用 `onAccent`（压在强调色上的
+  反色，对比度由调色板自动反推）、未选中段用 `accentInk`，切段时重建分段条本身。
+- **规则域三件套归并**：「规则库」「AI 补漏识别」「AI 本机学习」三者本来就是规则域入口，
+  原先散在「设置 → 工具」里，和「写入目标」「链路测试」混在一张卡上 —— 用户要从规则页
+  跳去设置才能更新规则，路径是反的。现在移到「提取与规则 → 规则」段顶部，独立成
+  「规则来源」卡。设置页保留同样三行（两处都能进，不制造「入口消失」的困惑）。
+  - 顺带修：规则库徽标原来是单个字段，两处入口会互相覆盖（后建的那份覆盖前一份），
+    改成列表统一刷新。
+- **「Hook 目标」从「工具」摘出，降级到「排查」组**：它和「写入目标」「链路测试」不是
+  一类东西 —— 那几个是日常操作，这个是排查工具，平时不该占视线。放到设置页末尾单独
+  一组，副标题直接给汇总（「6 项开启 · 1 项已生效 · 4 项已就绪 · 1 项未生效」），
+  一眼能看出有没有异常。**没有删除**：这是唯一能看出「某条链路到底跑没跑过」的地方
+  （读 `hook_hits.json`，显示「N 分钟前 · 累计 N 次」），删掉之后出问题就只剩 logcat 可查。
+- **删除「补全作用域」行**：「配置清单 → LSPosed 作用域」点进去就是同一个动作
+  （`confirmRequestScope`），两个入口做同一件事只会让用户不知道该点哪个。
+  作用域相关的动作统一走「配置清单」。
+- 相关文案同步：注入成功提示改为指向「设置 → 排查 → Hook 目标」；
+  规则页说明改为「先点上面的规则库」，不再指向设置页。
+
+### 验证
+
+- LSPosed 注入 5 个进程：`system` / `com.android.phone` / `com.android.mms` /
+  `com.android.mms:mms_service` / `com.miui.personalassistant`
+- 通知链路：`3-7-4412` 提取并写入，`status=local_only written=1`
+- `hook_hits.json` 从 `n=1` 变为 `n=2`，重启后负一屏重新注入并成功上报
+- 离线回归 7 组全绿（Extract 25 / 权威语料 213 / FullReg 20 / ChannelParity 7 /
+  TierExclusion 32 / CallerPolicy 9 / NotiEventWindow 8）
+- 界面：分段切换配色正确、规则来源三行齐全、设置页「排查」组只有 Hook 目标、
+  「补全作用域」已消失
+
+## 0.15.0 — 2026-12-09 — 命中记录改走 Provider Binder，修负一屏永远显示「未触发过」
+
+- **根因（真机实测）**：`HookHit` 要在**被注入的别的进程**里记「这条链路真的跑过」
+  （负一屏 uid 10143、电话/短信存储 uid 1001），却直接写
+  `/data/data/com.github.hyperpickup/files/hook_hits.json`。那个目录是
+  `drwx------ u0_a397` + `app_data_file:s0:c141,c257,...`，跨应用访问被 Unix 权限
+  与 SELinux 双重拦住，实测抛
+  `FileNotFoundException: ... open failed: ENOENT (No such file or directory)`。
+  后果是设置页「Hook 目标」里负一屏永远显示「还没记录到这条链路的实际命中」，
+  用户以为功能没生效。
+- **改法**：写入方通过 `ContentResolver.call` 把命中事件交给本 App 进程
+  （`TodoProvider` 新增 `hookHit` 方法），由本 App 自己落盘。与短信链路同一套 Binder
+  通道，不碰文件权限、不依赖 root。只有本 App 进程自己才直接写文件，省一次 Binder 往返。
+- **权限**：新增 `CallerPolicy.isTrustedHitReporter`，短信白名单之外单独放行负一屏 / 桌面。
+  **单开一张表**而不是塞进短信白名单 —— 否则「起个同名包就能伪造短信」的口子会重开。
+  载荷只有 `{包名 → 时间戳 + 计数}`，8KB 上限，只累加不覆盖。
+- **过程中修掉两个自己引入的缺陷**：
+  1. `isSelfUid` 原用 `ctx.getApplicationInfo().uid` 比较 —— 但被注入进程里反射拿到的是
+     **宿主自己的** Application，两者恒等，会误判成「本进程 = 本 App」继续写私有目录。
+     改用 `PackageManager.getPackageUid(本模块包名)` 比对当前进程 uid。
+  2. 负一屏 Hook 在 `packageReady` 阶段安装，此时宿主 Application 还没创建，
+     `currentActivity()` 返回 null，`flush()` 直接返回导致记录永远留在内存。
+     加 `scheduleRetry`：宿主主线程 3 秒后重试，最多 10 次，拿到 Context 即停。
+- **顺带**：「Hook 目标」里上报真出错时显示具体原因，不再只显示「未触发过」。
+- 真机验证：`hook_hits.json` 生成
+  `{"com.miui.personalassistant":{"at":...,"n":1,"d":"负一屏组件列表"}}`，
+  logcat `HOOK_HIT: applied=1 from uid=10143 pkg=com.miui.personalassistant`，
+  无 `HookHit.write failed`、无 `unauthorized`；短信链路回归 PASS。
+
 ## 0.14.0 — 2026-12-08 — 配置清单页：每项权限 ✓/✗，点进去直接配
 
 - **新增独立页「配置清单」**：设置 →「开始配置」→「配置清单」。把需要配的东西列成一张清单，
