@@ -199,6 +199,14 @@ public final class WidgetPrefs {
     public static final int HEADER_DP = 26;
     /** 单行高度（dp）——固定值，内容多少都不变，与布局 v3 对齐 */
     public static final int ROW_DP = 36;
+    /**
+     * 压行高时的下限（dp）。
+     *
+     * <p>负一屏固定档位（3/4/5/6 行）要在 143dp 里塞更多行，行高必须压下来。
+     * 但再压就放不下取件码 + 驿站名两行文字了，所以给个下限兜底：
+     * 宁可少显示一行，也不要把字压到看不清。
+     */
+    public static final int ROW_DP_MIN = 24;
     /** 兼容旧名（补位动画位移量要用） */
 
     /**

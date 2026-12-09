@@ -63,6 +63,19 @@ public class PickupWidgetProvider extends AppWidgetProvider {
     /** 布局里的最大行数。组件拉到最大时按高度取用。 */
     static final int MAX_ROWS = 12;
 
+    /**
+     * 0.18.0：负一屏固定档位的 provider 实例表。
+     *
+     * <p>只用它们的 {@code fixedRows()} 做查表，不参与实际生命周期
+     * （真正的 provider 由系统按 manifest 注册创建）。
+     */
+    private static final FixedRowsWidgetProvider[] FIXED_ROW_PROVIDERS = {
+            new Rows3WidgetProvider(),
+            new Rows4WidgetProvider(),
+            new Rows5WidgetProvider(),
+            new Rows6WidgetProvider(),
+    };
+
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static volatile Context appContext;
 
@@ -167,6 +180,35 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    /**
+     * 0.18.0：收集全部负一屏档位的 widget id。
+     *
+     * <p>包括基础 {@link NegativeScreenWidgetProvider} 与四个固定行数档位
+     * （{@code Rows3~6WidgetProvider}）。档位数量固定，逐个查一遍开销可忽略。
+     */
+    private static int[] collectNegativeIds(Context app, AppWidgetManager manager) {
+        java.util.List<Integer> all = new java.util.ArrayList<>();
+        Class<?>[] classes = {
+                NegativeScreenWidgetProvider.class,
+                Rows3WidgetProvider.class,
+                Rows4WidgetProvider.class,
+                Rows5WidgetProvider.class,
+                Rows6WidgetProvider.class,
+        };
+        for (Class<?> c : classes) {
+            try {
+                for (int id : manager.getAppWidgetIds(new ComponentName(app, c))) {
+                    all.add(id);
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "negative ids failed for " + c.getSimpleName() + ": " + t);
+            }
+        }
+        int[] out = new int[all.size()];
+        for (int i = 0; i < out.length; i++) out[i] = all.get(i);
+        return out;
+    }
+
     private static void doRefresh(final Context app, final boolean animate, final boolean negative) {
         try {
             final boolean showAll = WidgetPrefs.showAll(app);
@@ -175,11 +217,17 @@ public class PickupWidgetProvider extends AppWidgetProvider {
             PickupRepository.get(app).pendingSnapshotAsync(MAX_ROWS, showAll, snap -> {
                 lastSnapshot = snap;
                 AppWidgetManager manager = AppWidgetManager.getInstance(app);
-                ComponentName component = new ComponentName(app, negative
-                        ? NegativeScreenWidgetProvider.class : PickupWidgetProvider.class);
+                // 0.18.0：负一屏有多个固定行数档位的 provider（Rows3~6），
+                // 刷新时必须把它们全部收集起来 —— 只刷 NegativeScreenWidgetProvider
+                // 会让新档位永远停在旧内容上。
                 int[] ids;
                 try {
-                    ids = manager.getAppWidgetIds(component);
+                    if (negative) {
+                        ids = collectNegativeIds(app, manager);
+                    } else {
+                        ids = manager.getAppWidgetIds(
+                                new ComponentName(app, PickupWidgetProvider.class));
+                    }
                 } catch (Throwable t) {
                     Log.w(TAG, "widget ids failed: " + t);
                     return;
@@ -597,7 +645,8 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         rv.setTextColor(R.id.widget_count, rowColor(context, 0, 0xB3, negative));
 
         // v4.0.2 第三轮：一次算好行数与实际行高（补位动画的位移量要用真实行高）
-        int[] metrics = widgetMetrics(context, widgetId);
+        // 0.18.0：负一屏固定档位 provider 会声明行数，这里按 widgetId 反查。
+        int[] metrics = widgetMetrics(context, widgetId, fixedRowsForWidget(context, widgetId));
         int rows = metrics[0];
         // v4.0.3 第二轮：「显示取件码」是上级开关，「显示取件地点」是它的下级——
         // 码都不显示了，地点无所依附，所以地点真正生效要两个都开。
@@ -794,7 +843,50 @@ public class PickupWidgetProvider extends AppWidgetProvider {
     }
 
     /**
-     * 组件的尺寸与行数。
+     * 0.18.0：本 provider 是否声明了「固定行数」。
+     *
+     * <p>负一屏给的高度固定 143dp（min==max，区间退化），只够 2 行，
+     * 而用户在 xml 里写多大都不被理会。绕开办法是按目标行数注册多个 provider，
+     * 每个声明自己要几行 —— 见 {@link FixedRowsWidgetProvider}。
+     *
+     * <p>这里按类名反查，避免给每个子类都改一遍 {@code build()} 的调用链：
+     * 类名形如 {@code Rows3WidgetProvider} 就解析出 3。
+     *
+     * @return 固定行数；0 表示不固定（按高度自适应，原有行为）
+     */
+    private static int fixedRowsOf(Object providerOrNull) {
+        if (!(providerOrNull instanceof FixedRowsWidgetProvider)) return 0;
+        try {
+            return ((FixedRowsWidgetProvider) providerOrNull).fixedRows();
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    /**
+     * 按 widgetId 反查它属于哪个 provider，再取该 provider 的固定行数。
+     *
+     * <p>{@code AppWidgetManager.getAppWidgetInfo(id)} 能拿到 {@code provider} 字段，
+     * 但那是 {@code ComponentName}，实例化不了类。这里改为遍历已知的固定档位
+     * provider 类，用 {@code getAppWidgetIds(component)} 判断这个 id 属于谁 ——
+     * 档位只有 4 个，开销可忽略，且不依赖反射实例化。
+     */
+    private static int fixedRowsForWidget(Context context, int widgetId) {
+        try {
+            AppWidgetManager m = AppWidgetManager.getInstance(context);
+            for (FixedRowsWidgetProvider p : FIXED_ROW_PROVIDERS) {
+                ComponentName cn = new ComponentName(context, p.getClass());
+                for (int id : m.getAppWidgetIds(cn)) {
+                    if (id == widgetId) return fixedRowsOf(p);
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "fixedRowsForWidget failed: " + t);
+        }
+        return 0;
+    }
+
+    /** 组件的尺寸与行数。
      *
      * <p>v4.0.2 第八轮：行高固定 36dp（与布局 v3 一致），
      * 补位动画的位移量也按这个固定值算，不会错位。
@@ -802,6 +894,13 @@ public class PickupWidgetProvider extends AppWidgetProvider {
      * @return {行数, 组件高度dp, 行高dp}
      */
     private static int[] widgetMetrics(Context context, int widgetId) {
+        return widgetMetrics(context, widgetId, 0);
+    }
+
+    /**
+     * @param fixedRows 0 = 按高度自适应；>0 = 强制这个行数（负一屏固定档位用）
+     */
+    private static int[] widgetMetrics(Context context, int widgetId, int fixedRows) {
         int heightDp = 0;
         int widthDp = 0;
         try {
@@ -813,8 +912,20 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         } catch (Throwable t) {
             Log.w(TAG, "widget options failed: " + t);
         }
-        int rows = WidgetPrefs.rowsForHeight(heightDp, widthDp, MAX_ROWS);
-        int rowDp = WidgetPrefs.ROW_DP;
+        int rows;
+        int rowDp;
+        if (fixedRows > 0) {
+            // 0.18.0：负一屏固定档位。行数由 provider 决定，
+            // 行高按「可用高度 / 行数」均分，避免 143dp 塞 6 行时溢出被裁。
+            rows = Math.min(fixedRows, MAX_ROWS);
+            int avail = Math.max(0, heightDp - WidgetPrefs.PAD_DP - WidgetPrefs.HEADER_DP);
+            rowDp = (avail > 0 && rows > 0)
+                    ? Math.max(WidgetPrefs.ROW_DP_MIN, avail / rows)
+                    : WidgetPrefs.ROW_DP;
+        } else {
+            rows = WidgetPrefs.rowsForHeight(heightDp, widthDp, MAX_ROWS);
+            rowDp = WidgetPrefs.ROW_DP;
+        }
         Log.i(TAG, "WIDGET size: h=" + heightDp + "dp w=" + widthDp
                 + "dp -> rows=" + rows + " rowH=" + rowDp + "dp");
         // v4.0.2：把启动器给的完整 options 打进日志。
