@@ -60,6 +60,11 @@ public class SmsBridge {
      * {@code inBroadcast >= 1} 已保证「独立广播」永远立即处理（见 pushParts），
      * 这个窗口只影响「同一个 PENDING 槽里的连续 PDUs」。
      */
+    /** 0.16.1：Provider 调用最大尝试次数（冷启动时首次可能失败）。 */
+    private static final int PROVIDER_ATTEMPTS = 3;
+    /** 0.16.1：两次尝试之间的间隔（给 App 冷启动留时间）。 */
+    private static final long PROVIDER_RETRY_DELAY_MS = 800L;
+
     private static final long PART_WINDOW_MS = 30_000L;
     private static final int MAX_PARTS = 8;
 
@@ -336,29 +341,60 @@ public class SmsBridge {
             XposedEntry.log("EVENT dispatch skipped: no app context");
             return;
         }
-        try {
-            android.os.Bundle extras = new android.os.Bundle();
-            extras.putString("sender", sender);
-            extras.putString("body", body);
-            extras.putLong("ts", System.currentTimeMillis());
-            android.os.Bundle result = ctx.getContentResolver().call(
-                    android.net.Uri.parse("content://" + RuntimePaths.PKG + ".provider"),
-                    "onSms", null, extras);
-            int rc = result == null ? 0 : result.getInt("rc", 0);
-            XposedEntry.log("EVENT dispatched (provider), rc=" + rc + " result=" + result);
-            if (rc == -3) {
-                // 正常情况下不应出现：说明调用方 UID 白名单与当前 ROM 不匹配。
-                // 只记录，不降级到广播（广播入口已移除）。
-                XposedEntry.log("EVENT provider denied: check CallerPolicy for this ROM");
+        // 0.16.1：Provider 调用加重试，替代已废弃的 su 直写兜底。
+        //
+        // 背景（实测）：旧设计在 Provider 失败时走 SystemDirectWriter.fallback()，
+        // 由注入进程内 su 直写待办库。但那条路根本走不通：
+        //   · 注入进程是 u:r:radio:s0 / u:r:untrusted_app:s0，不能 exec sh / toybox
+        //     → 外层壳起不来，五个 su 路径全 exit=127
+        //   · su 只提权、不切 SELinux 域（实测 su -c 'cat /proc/self/attr/current'
+        //     仍返回原域）→ 拿到 uid=0 也读不了小米笔记私有库
+        //   · sqlite3 在 App 私有目录（app_data_file），radio 域 entrypoint 被拒
+        // 三层都是 SELinux 强制域隔离，靠策略开放等于给电话进程开任意 App 私有文件执行权。
+        //
+        // 而实测证明：App 进程被系统回收后，一次 ContentResolver.call 就能把它拉起
+        // （am force-stop 后调用，进程立刻重建、Provider 正常返回）。
+        // 唯一唤不醒的是「用户手动冻结 / disable-user」，那属于用户主动禁用，
+        // 此时尊重用户意图、不绕过才是对的。
+        //
+        // 所以正确做法是：失败后重试几次（给冷启动留时间），而不是绕开 App 自己写库。
+        android.os.Bundle extras = new android.os.Bundle();
+        extras.putString("sender", sender);
+        extras.putString("body", body);
+        extras.putLong("ts", System.currentTimeMillis());
+        android.net.Uri uri = android.net.Uri.parse("content://" + RuntimePaths.PKG + ".provider");
+
+        Throwable lastErr = null;
+        for (int attempt = 1; attempt <= PROVIDER_ATTEMPTS; attempt++) {
+            try {
+                android.os.Bundle result = ctx.getContentResolver().call(uri, "onSms", null, extras);
+                int rc = result == null ? 0 : result.getInt("rc", 0);
+                XposedEntry.log("EVENT dispatched (provider), attempt=" + attempt
+                        + " rc=" + rc + " result=" + result);
+                if (rc == -3) {
+                    // 调用方 UID 白名单与当前 ROM 不匹配：重试无用，只记录。
+                    XposedEntry.log("EVENT provider denied: check CallerPolicy for this ROM");
+                }
+                return;
+            } catch (Throwable t) {
+                lastErr = t;
+                XposedEntry.log("EVENT provider dispatch err (attempt " + attempt
+                        + "/" + PROVIDER_ATTEMPTS + "): " + t);
+                if (attempt < PROVIDER_ATTEMPTS) {
+                    try {
+                        Thread.sleep(PROVIDER_RETRY_DELAY_MS);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
             }
-            return;
-        } catch (Throwable t) {
-            XposedEntry.log("EVENT provider dispatch err: " + t);
         }
 
-        // v2.7.0：模块 App 转发失败（被冻结 / 进程不可唤醒）→ 本进程内 su 直写兜底
-        //（默认关闭；需在设置页开启并给系统进程授权 root，见 SystemDirectWriter）
-        SystemDirectWriter.fallback(ctx, sender, body);
+        // 重试耗尽：App 被用户冻结 / 停用，或 Provider 真的坏了。
+        // 不再尝试 su 直写（原因见上），只留一条可诊断的日志。
+        XposedEntry.log("EVENT provider unreachable after " + PROVIDER_ATTEMPTS
+                + " attempts, give up: " + lastErr);
     }
 
     /**
