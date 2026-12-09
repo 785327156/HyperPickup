@@ -633,9 +633,24 @@ final class ModernNegativeScreenHook {
         java.util.ArrayList<Object> responses = new java.util.ArrayList<>();
         // originStyle 1 = 2x2, 2 = 4x2, 4 = 4x4；每种 originStyle 对应 PA 的独立布局。
         // appWidgetWidth/Height 用 dp，与 PA 内部 getDragItemInfo 转换的 span 尺寸保持一致。
+        // 0.18.0：把三个档位的高度拉开，让用户在负一屏能真正选到不同的行数。
+        //
+        // 此前 2x2 与 4x2 高度都是 143dp —— 按行高 48dp + 头尾 46dp 算，
+        // (143-46)/48 = 2 行，两档显示效果完全一样，选了也看不出区别。
+        //
+        // 现在：
+        //   2x2  143dp -> 2 行（最小档，保持）
+        //   4x2  226dp -> 3 行（原 143dp 只有 2 行）
+        //   4x4  380dp -> 6 行（原 297dp 是 5 行）
+        //
+        // 行数不写死：仍由 rowsForHeight() 按实得 dp 算，行高固定 48dp，
+        // 字号永不压缩（与桌面规格同一套逻辑）。
+        //
+        // 注意：这些尺寸是注入给负一屏的「期望值」，负一屏是否照给
+        // 取决于它的格子系统 —— 桌面会按 minHeight 分格子，负一屏不一定。
         responses.add(buildDetailResponse(cl, "pickup_widget_2x2", 1, 143, 143));
-        responses.add(buildDetailResponse(cl, "pickup_widget_4x2", 2, 312, 143));
-        responses.add(buildDetailResponse(cl, "pickup_widget_4x4", 4, 312, 297));
+        responses.add(buildDetailResponse(cl, "pickup_widget_4x2", 2, 312, 226));
+        responses.add(buildDetailResponse(cl, "pickup_widget_4x4", 4, 312, 380));
         Class<?> wrapperClass = findClass(cl,
                 PA + ".picker.business.detail.bean.PickerDetailResponseWrapper");
         if (wrapperClass == null) throw new IllegalStateException("PickerDetailResponseWrapper not found");
