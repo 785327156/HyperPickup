@@ -267,9 +267,10 @@ public class PickupListActivity extends Activity {
 
     private void refresh() {
         // 0.3.0：惰性超时标记——打开列表先把超过天数的待取件转为「超时未取」，
-        // 不依赖常驻定时器；查询本身很快，串行做避免渲染看到旧状态。
-        try { PickupRepository.get(this).autoMarkMissedSync(); } catch (Throwable ignored) { }
-        PickupRepository.get(this).queryAsync(FILTERS[filterIndex], keyword, 300, this::render);
+        // 不依赖常驻定时器。0.18.7：改后台线程（原主线程直接访问 DB 抛
+        // IllegalStateException，标记一直不生效）；标记落库完成才查询，避免渲染看到旧状态。
+        PickupRepository.get(this).autoMarkMissedAsync(() ->
+                PickupRepository.get(this).queryAsync(FILTERS[filterIndex], keyword, 300, this::render));
     }
 
     private void render(List<PickupRecord> list) {

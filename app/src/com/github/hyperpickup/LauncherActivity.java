@@ -1624,9 +1624,12 @@ public class LauncherActivity extends Activity {
 
     private void refreshPickupCard() {
         if (pickupRows == null) return;
-        // 0.3.0：首页刷新也做惰性超时标记，状态与列表页一致
-        try { PickupRepository.get(this).autoMarkMissedSync(); } catch (Throwable ignored) { }
-        PickupRepository.get(this).pendingAsync(PICKUP_QUERY_LIMIT, list -> {
+        // 0.3.0：首页刷新也做惰性超时标记，状态与列表页一致。
+        // 0.18.7：改后台线程（原主线程直接访问 DB 抛 IllegalStateException，标记一直不生效）；
+        // 标记落库完成后再 pendingAsync 查询，避免渲染看到旧状态。
+        PickupRepository.get(this).autoMarkMissedAsync(() -> {
+            if (isFinishing() || isDestroyed() || pickupRows == null) return;
+            PickupRepository.get(this).pendingAsync(PICKUP_QUERY_LIMIT, list -> {
             if (isFinishing() || isDestroyed() || pickupRows == null) return;
             pickupRows.removeAllViews();
             int count = list == null ? 0 : list.size();
@@ -1673,6 +1676,7 @@ public class LauncherActivity extends Activity {
                 });
                 pickupRows.addView(toggle);
             }
+            });
         });
     }
 
