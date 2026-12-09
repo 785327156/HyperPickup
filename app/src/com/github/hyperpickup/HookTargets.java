@@ -93,12 +93,21 @@ public final class HookTargets {
                     "短信库兜底通道；关掉后冻结场景可能漏抓", false, "system"),
             new Target("com.miui.personalassistant", KIND_NEGATIVE, "负一屏（智能助手）",
                     "让负一屏可以添加本模块组件", false, null),
-            // 0.18.4：本机实测 LSPosed 不向 com.miui.home 加载本模块 —— 模块日志里
-            // 从未出现该进程，桌面私有目录也没有探针输出。原本要读的「组件真实像素矩形」
-            // 取不到，为此另写的无障碍替代通道（WidgetA11yService）同样没有产出。
-            // 描述如实说明，避免用户以为勾了就有效果。
-            new Target("com.miui.home", KIND_LAUNCHER, "系统桌面",
-                    "仅供预览参考；本机实测注入未生效，勾了也取不到数据，建议不勾", false, null),
+            // 0.18.5：「系统桌面」已从内置清单移除，不再出现在作用域推荐里。
+            //
+            // 为什么删：本机实测 LSPosed 不向 com.miui.home 加载本模块 ——
+            // 模块日志里出现的进程只有 system / com.android.phone / com.android.mms /
+            // com.miui.personalassistant 四个，com.miui.home 一次都没有；
+            // 桌面私有目录的 pickup_widget_rect.txt 与 App 侧的 a11y_widget_rect.txt
+            // 都不存在，说明探针和无障碍替代通道都没有产出。
+            //
+            // 它唯一的作用是「读组件真实像素矩形让预览 1:1」，取不到时本来就会
+            // 退回「格子 = 屏幕宽 ÷ 列数」换算（误差 1~2px）。既然从来取不到，
+            // 留在推荐清单里只会让用户以为必须勾、勾了又没效果。
+            //
+            // 代码路径保留：XposedEntry.isLauncherModern() / LauncherProbe /
+            // WidgetA11yService 都没动。若以后某个 ROM 上桌面注入能生效，
+            // 用户仍可通过「自定义 Hook 目标」手动加 com.miui.home。
     };
 
     private HookTargets() { }
