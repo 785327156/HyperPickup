@@ -197,8 +197,24 @@ public final class WidgetPrefs {
     public static final int PAD_DP = 20;
     /** 标题行高度（dp）——与布局 v3 的 minHeight 26dp 对齐 */
     public static final int HEADER_DP = 26;
-    /** 单行高度（dp）——固定值，内容多少都不变，与布局 v3 对齐 */
-    public static final int ROW_DP = 36;
+    /**
+     * 单行高度（dp）。
+     *
+     * <p>0.18.0：36 → 30。原因（实测）：
+     * 负一屏给本 App 的格子高度固定是 143dp，且不理会 xml 里的 minHeight
+     * （{@code appWidgetMinHeight == appWidgetMaxHeight}，区间退化为一点）。
+     * 按 36dp 行高算，143dp 只能显示 2 行：
+     * <pre>
+     * (143 - 20 - 26) / 36 = 2
+     * </pre>
+     * 降到 30dp 后同样高度能显示 3 行，188dp 的桌面格子显示 4 行，
+     * 312dp 的大格子显示 8 行 —— 都比原来多一行。
+     *
+     * <p>为什么不再降：28dp 在 143dp 下仍只有 3 行（多出的一行不够），
+     * 却会让取件码与驿站名两行文字更挤，得不偿失。
+     * 布局里每条 action 按钮高度仍是 28dp，行高 30dp 不会挤压按钮。
+     */
+    public static final int ROW_DP = 30;
     /** 兼容旧名（补位动画位移量要用） */
 
     /**
