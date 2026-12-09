@@ -154,7 +154,43 @@ public class SetupChecklistActivity extends Activity {
         for (Diagnostics.Check c : checks) {
             out.add(new Item(c.title, c.ok, c.detail, fixActionFor(c.title)));
         }
+        out.add(desktopShortcutItem());
         return out;
+    }
+
+    /** 配置清单里「桌面快捷方式权限」这一项用的持久化标记键。 */
+    private static final String PREF_SHORTCUT_CONFIRMED = "desktop_shortcut_confirmed";
+
+    private android.content.SharedPreferences shortcutPrefs() {
+        return getSharedPreferences("setup_checklist", MODE_PRIVATE);
+    }
+
+    /**
+     * 桌面快捷方式权限项。
+     *
+     * <p>MIUI 的「桌面快捷方式」是私有权限（MIUIOP 10017），第三方没有任何公开接口
+     * 能读到它真实的开/关状态（不在 AppOps 公开表、不是标准 runtime 权限）。
+     * 所以这里的状态用的是「用户是否已确认去过权限页」这一持久化标记，
+     * 而不是权限的真实开关——这点在 detail 里如实说明，避免误导。
+     *
+     * <p>影响：该权限关着时，点「添加到桌面」会静默无响应（真机实测）。
+     */
+    private Item desktopShortcutItem() {
+        boolean confirmed = shortcutPrefs().getBoolean(PREF_SHORTCUT_CONFIRMED, false);
+        String detail = confirmed
+                ? "已确认去过权限页。该权限真实开关 MIUI 不提供给第三方读取，"
+                  + "若添加桌面组件仍无响应，请再核对该开关是否真的打开。"
+                : "影响桌面组件的添加——未开启时，点「添加到桌面」会静默无响应。"
+                  + "点击直达权限页（其他权限 → 桌面快捷方式）确认打开。";
+        return new Item("桌面快捷方式权限", confirmed, detail, this::openDesktopShortcut);
+    }
+
+    /** 跳「桌面快捷方式」权限页；跳成功即记为已确认（下次进来显示 ✓）。 */
+    private void openDesktopShortcut() {
+        if (WidgetPin.openDesktopShortcutPermissionPage(this)) {
+            shortcutPrefs().edit().putBoolean(PREF_SHORTCUT_CONFIRMED, true).apply();
+            // onResume 会自动重查并刷新列表，这里不用手动 render
+        }
     }
 
     /**
