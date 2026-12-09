@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  桌面小组件 · 4 格高（0.18.0）。
+
+  minHeight=286dp 是「向桌面要几格」的手段，不是最终显示高度 ——
+  HyperOS 桌面会按自己的格子取整（实测 minHeight=110dp 时实得 188dp）。
+  行数由 rowsForHeight() 按实得 dp 算，行高固定 48dp，只显示完整行。
+
+  不写 targetCellWidth/Height：Android 12+ 会用格数换算建议尺寸，
+  4x2 在 HyperOS 上被算成 640dp × 460dp（比屏还宽），
+  结果「添加小部件」列表里直接查不到本 App（0.16 时代踩过）。
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/widget_pickup_v6"
+    android:previewLayout="@layout/widget_pickup_v6"
+    android:previewImage="@drawable/widget_preview"
+    android:description="@string/widget_desc_desktop4"
+    android:minWidth="250dp"
+    android:minHeight="286dp"
+    android:minResizeWidth="200dp"
+    android:minResizeHeight="286dp"
+    android:maxResizeWidth="480dp"
+    android:maxResizeHeight="640dp"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

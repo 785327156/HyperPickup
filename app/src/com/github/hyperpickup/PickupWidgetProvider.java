@@ -167,6 +167,42 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    /**
+     * 0.18.0：桌面全部规格的 provider。
+     *
+     * <p>HyperOS 桌面不读 {@code minResize/maxResize}，只按 provider 的
+     * {@code minHeight} 给固定格子（实测 minHeight=110dp 时实得 188dp，
+     * 且 min==max 区间退化）。所以「让用户能选大一点」只能多注册 provider。
+     */
+    private static final Class<?>[] DESKTOP_PROVIDERS = {
+            PickupWidgetProvider.class,
+            DesktopRows3WidgetProvider.class,
+            DesktopRows4WidgetProvider.class,
+            DesktopRows5WidgetProvider.class,
+    };
+
+    /** 0.18.0：负一屏 provider（目前只有基础那个；负一屏会忽略 provider 差异）。 */
+    private static final Class<?>[] NEGATIVE_PROVIDERS = {
+            NegativeScreenWidgetProvider.class,
+    };
+
+    /** 收集一组 provider 上的全部 widget id。 */
+    private static int[] collectIds(Context app, AppWidgetManager manager, Class<?>[] classes) {
+        java.util.List<Integer> all = new java.util.ArrayList<>();
+        for (Class<?> c : classes) {
+            try {
+                for (int id : manager.getAppWidgetIds(new ComponentName(app, c))) {
+                    all.add(id);
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "widget ids failed for " + c.getSimpleName() + ": " + t);
+            }
+        }
+        int[] out = new int[all.size()];
+        for (int i = 0; i < out.length; i++) out[i] = all.get(i);
+        return out;
+    }
+
     private static void doRefresh(final Context app, final boolean animate, final boolean negative) {
         try {
             final boolean showAll = WidgetPrefs.showAll(app);
@@ -175,11 +211,13 @@ public class PickupWidgetProvider extends AppWidgetProvider {
             PickupRepository.get(app).pendingSnapshotAsync(MAX_ROWS, showAll, snap -> {
                 lastSnapshot = snap;
                 AppWidgetManager manager = AppWidgetManager.getInstance(app);
-                ComponentName component = new ComponentName(app, negative
-                        ? NegativeScreenWidgetProvider.class : PickupWidgetProvider.class);
+                // 0.18.0：桌面与负一屏都可能有多个 provider（多规格）。
+                // 只刷基础 provider 会让新规格永远停在旧内容上。
                 int[] ids;
                 try {
-                    ids = manager.getAppWidgetIds(component);
+                    ids = negative
+                            ? collectIds(app, manager, NEGATIVE_PROVIDERS)
+                            : collectIds(app, manager, DESKTOP_PROVIDERS);
                 } catch (Throwable t) {
                     Log.w(TAG, "widget ids failed: " + t);
                     return;
