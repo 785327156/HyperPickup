@@ -79,6 +79,8 @@ public class LauncherActivity extends Activity {
     private int extractSeg = 0;
     /** 合并页两个分段的容器；切换只改可见性，绝不重建（否则字段引用会指向孤儿视图）。 */
     private View extractSeg0Host, extractSeg1Host;
+    /** 0.16.0：分段条容器，切段时整体重建以刷新按钮配色。 */
+    private LinearLayout extractSegHost;
     private final View[] tabViews = new View[4];
     private LinearLayout contentHost;
     private FrameLayout contentArea;
@@ -87,7 +89,15 @@ public class LauncherActivity extends Activity {
 
     /** 0.8.6：libxposed service 通道，用来从框架侧补作用域（只在 App 进程用）。 */
     private ScopeRequester scopeRequester;
-    /** 0.8.6：设置 → 工具「补全作用域」那一行的副标题，请求完成后就地刷新。 */
+    /**
+     * 0.8.6：「补全作用域」那一行的副标题，请求完成后就地刷新。
+     *
+     * <p>0.16.0：这一行已从设置页移除（动作与「配置清单 → LSPosed 作用域」重复），
+     * 所以字段恒为 null，{@link #refreshScopeRow()} 变成 no-op。
+     * 保留字段与 refreshScopeRow 是因为 {@code ScopeRequester} 的
+     * onDone/onFailed/onUnavailable 三个回调都挂着它，且那些回调里还有
+     * Toast 反馈 —— 只摘 UI 行、不动回调链，风险最小。
+     */
     private TextView scopeRowSub;
     /** 0.8.6：框架侧 Binder 到达时刷新上面那一行（连接晚于界面构建）。 */
     private Runnable scopeConnectCb;
@@ -908,7 +918,7 @@ public class LauncherActivity extends Activity {
         if (injected) {
             Toast.makeText(this,
                     "模块已启用且已注入，无需进 LSPosed。\n"
-                            + "若某个功能仍不生效，请点下方「Hook 目标」逐项核对。",
+                            + "若某个功能仍不生效，到「设置 → 排查 → Hook 目标」逐项核对。",
                     Toast.LENGTH_LONG).show();
             return;
         }
@@ -1100,12 +1110,22 @@ public class LauncherActivity extends Activity {
      * 绝对不能重新调用这两个 build 方法，否则字段会指向已经不在视图树上的孤儿视图。
      */
     private View buildExtractRulesTab() {
+        // 0.16.0：规则库徽标是实例字段列表（规则页 + 设置页各一份）。
+        // 重建入口就在这里，先清空再重建，避免 recreate() 后旧视图引用堆积。
+        ruleBadgeViews.clear();
         ScrollView sv = scrollPage();
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         sv.addView(box);
 
-        box.addView(buildExtractSegments(), UiKit.cardLp(this, 12));
+        // 0.16.0：分段条放进一个容器里，切段时整体重建。
+        // 原实现只 setVisibility 两个内容宿主，分段按钮自己的配色是构建时
+        // 一次性定死的 —— 选中块会从 A 挪到 B，但两个按钮的文字色永远停在
+        // 首次构建时的状态，切回去看着像没生效。这里把分段条本身也纳入重建范围。
+        extractSegHost = new LinearLayout(this);
+        extractSegHost.setOrientation(LinearLayout.VERTICAL);
+        extractSegHost.addView(buildExtractSegments());
+        box.addView(extractSegHost, UiKit.cardLp(this, 12));
 
         extractSeg0Host = buildAppsTab();
         extractSeg1Host = buildRulesTab();
@@ -1118,7 +1138,14 @@ public class LauncherActivity extends Activity {
         return sv;
     }
 
-    /** 分段按钮：与「视图模式」的两段开关同一套视觉（P.track 底 + 强调色选中块）。 */
+    /**
+     * 分段按钮：与「视图模式」的两段开关同一套视觉（P.track 底 + 强调色选中块）。
+     *
+     * <p>0.16.0 配色调整：选中段文字用 {@code P.onAccent}（压在强调色上的反色，
+     * 对比度由 Palette.onAccent 按底色自动反推，≥4.5），未选中段文字用
+     * {@code P.accentInk}（强调色的文字版，比 INK2 更能表达「这是可点的、
+     * 和另一边是一组」）。两段都用强调色系，切换时文字和色块一起动。
+     */
     private View buildExtractSegments() {
         LinearLayout seg = new LinearLayout(this);
         seg.setOrientation(LinearLayout.HORIZONTAL);
@@ -1128,7 +1155,7 @@ public class LauncherActivity extends Activity {
         for (int i = 0; i < 2; i++) {
             final int idx = i;
             boolean sel = extractSeg == i;
-            TextView b = UiKit.text(this, labels[i], 12.5f, sel ? P.onAccent : UiKit.INK2);
+            TextView b = UiKit.text(this, labels[i], 12.5f, sel ? P.onAccent : P.accentInk);
             b.setGravity(Gravity.CENTER);
             b.setTypeface(null, sel ? Typeface.BOLD : Typeface.NORMAL);
             b.setPadding(dp(13), dp(7), dp(13), dp(7));
@@ -1137,11 +1164,13 @@ public class LauncherActivity extends Activity {
                 if (extractSeg == idx) return;
                 extractSeg = idx;
                 applyExtractSeg();
-                // 副标题跟着分段走；重建底栏以更新选中态
+                // 0.16.0：重建分段条本身，让两个按钮的文字色跟着选中态互换
+                if (extractSegHost != null) {
+                    extractSegHost.removeAllViews();
+                    extractSegHost.addView(buildExtractSegments());
+                }
+                // 副标题跟着分段走
                 headerSub.setText(headerSubtitle(2));
-                navHolder.removeAllViews();
-                navHolder.addView(UiKit.tabbar(this, P, UiKit.navBlur(this), currentTab, this::showTab),
-                        UiKit.tabbarLp(this));
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -2265,27 +2294,52 @@ public class LauncherActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         sv.addView(box);
 
+        // ---------- 0.16.0：规则域三件套统一收到规则页 ----------
+        // 规则库 / AI 补漏识别 / AI 本机学习 三者本来就是规则域的入口，
+        // 原先散在「设置 → 工具」里，和「写入目标」「链路测试」混在一张卡上，
+        // 用户要从规则页跳去设置才能更新规则，路径是反的。
+        // 这里在规则页顶部建一张「规则来源」卡：官方规则（检查更新）+
+        // 两个 AI 辅助入口，用户认不出短信时就在原地处理。
+        //
+        // 设置页仍保留同样的三行 —— 两处都能进，不制造「入口消失」的困惑；
+        // 只是设置页那张卡改名为「工具与诊断」，语义上归位。
+        box.addView(UiKit.groupLabel(this, P, "规则来源"));
+        LinearLayout srcCard = UiKit.card(this, P);
+
+        TextView ruleBadge = UiKit.badgeAccent(this, P, "已是最新");
+        ruleBadgeViews.add(ruleBadge);
+        LinearLayout ruleRow = UiKit.row(this, P, R.drawable.ic_rules,
+                "规则库 v" + PickupExtractor.getActiveRulesVersion(),
+                "点击检查 · 长按强制覆盖", ruleBadge);
+        ruleRow.setOnClickListener(v -> checkRulesManually());
+        ruleRow.setOnLongClickListener(v -> {
+            checkRulesManually(true);
+            return true;
+        });
+        srcCard.addView(ruleRow);
+        srcCard.addView(UiKit.divider(this, P));
+
+        srcCard.addView(toolRow(R.drawable.ic_notebook, "AI 补漏识别",
+                aiRuleAssistantSub(), v -> showAiSettingsDialog()));
+        srcCard.addView(UiKit.divider(this, P));
+
+        srcCard.addView(toolRow(R.drawable.ic_notebook, "AI 本机学习",
+                aiLearningSub(), v -> showAiLearningDialog()));
+        box.addView(srcCard, UiKit.cardLp(this, 0f));
+
         // 0.6.3：说明只讲「什么情况下需要动手」，并直接给出两条路径；
         // 旧版「不需要在这里添加任何东西」与下方入口自相矛盾，已删除。
+        // 0.16.0：入口已经搬到本页顶部，文案里的「设置 → 工具 → 规则库」同步改掉。
         TextView advNote = UiKit.text(this,
                 "官方规则已覆盖菜鸟、京东、顺丰、丰巢、驿收发等主流驿站，通常不用改。\n\n"
-                        + "收到取件短信却没认出来：先到「设置 → 工具 → 规则库」更新一次；仍然认不出，"
-                        + "再为那个驿站写一条规则，或用下面的「AI 补漏识别」分析一条漏抓短信、生成草稿。",
+                        + "收到取件短信却没认出来：先点上面的「规则库」更新一次；仍然认不出，"
+                        + "再为那个驿站写一条规则，或用「AI 补漏识别」分析一条漏抓短信、生成草稿。",
                 12.5f, UiKit.INK3);
         advNote.setLineSpacing(dp(3), 1.15f);
         advNote.setBackground(UiKit.bg(P.cardSoft, this, 14));
         advNote.setPadding(dp(15), dp(13), dp(15), dp(13));
         box.addView(advNote, UiKit.cardLp(this, 12));
 
-        // ---------- 0.8.2：规则库入口只保留「设置 → 工具」一处 ----------
-        // 规则页原先也放了一行「规则库」，与设置页重复；且规则页没有徽标控件，
-        // 点击后 checkRulesManually 无处显示「检查中/已是最新」，表现为点了没反应。
-        // 这里只留 AI 补漏识别，规则库的检查与长按强更统一走设置页。
-        box.addView(UiKit.groupLabel(this, P, "漏识别时"));
-        LinearLayout fixCard = UiKit.card(this, P);
-        fixCard.addView(toolRow(R.drawable.ic_notebook, "AI 补漏识别",
-                aiRuleAssistantSub(), v -> showAiSettingsDialog()));
-        box.addView(fixCard, UiKit.cardLp(this, 0f));
 
         // v4.6：整张卡片可点击进入子页面；「新建规则」不再暴露在外（用户要求：
         // 新建/测试/停用/删除/编辑 全部收进「用户自定义引擎」页面内操作）
@@ -2428,7 +2482,7 @@ public class LauncherActivity extends Activity {
                 "每项权限标 ✓/✗，点进去直接配置", v -> openSetupChecklist()));
         toolCard.addView(UiKit.divider(this, P));
         TextView ruleToolBadge = UiKit.badgeAccent(this, P, "已是最新");
-        ruleBadgeView = ruleToolBadge;
+        ruleBadgeViews.add(ruleToolBadge);
         LinearLayout ruleToolRow = UiKit.row(this, P, R.drawable.ic_rules,
                 "规则库 v" + PickupExtractor.getActiveRulesVersion(),
                 "点击检查 · 长按强制覆盖", ruleToolBadge);
@@ -2458,18 +2512,26 @@ public class LauncherActivity extends Activity {
         toolCard.addView(UiKit.divider(this, P));
         toolCard.addView(toolRow(R.drawable.ic_shield, "体检与诊断",
                 "校验清单与排查向导", v -> runTroubleshoot()));
-        // 0.8.6：libxposed service 通道补作用域（不用 root、不改框架配置库）。
-        toolCard.addView(UiKit.divider(this, P));
-        LinearLayout scopeRow = UiKit.row(this, P, R.drawable.ic_target, "补全作用域",
-                scopeRowSubtext(), UiKit.chevron(this, P));
-        scopeRow.setOnClickListener(v -> confirmRequestScope());
-        toolCard.addView(scopeRow);
-        scopeRowSub = subTextViewOf(scopeRow);
-        // 0.8.7：Hook 目标开关 + 逐项生效判定
-        toolCard.addView(UiKit.divider(this, P));
-        toolCard.addView(toolRow(R.drawable.ic_shield, "Hook 目标",
-                hookTargetsSub(), v -> showHookTargetsDialog()));
         box.addView(toolCard, UiKit.cardLp(this, 0f));
+
+        // ---------- 0.16.0：Hook 目标单独成组，从「工具」里摘出来 ----------
+        //
+        // 为什么不直接删：这是唯一能看出「某条链路到底跑没跑过」的地方
+        // （HookStatus 读 hook_hits.json，显示「3 分钟前 · 累计 12 次」）。
+        // 删掉之后出问题就只剩 logcat 可查，对普通用户等于没有取证手段。
+        //
+        // 为什么从「工具」里摘出来：它和「写入目标」「链路测试」不是一类东西 ——
+        // 那几个是日常操作，这个是排查工具，平时不该占视线。放到设置页末尾
+        // 单独一组，副标题直接给汇总（「6 项 · 5 项已触发」），一眼能看出有没有异常。
+        //
+        // 「补全作用域」已删除：SetupChecklistActivity 里的「LSPosed 作用域」那项
+        // 点进去就是同一个动作（confirmRequestScope），两个入口做同一件事只会
+        // 让用户不知道该点哪个。作用域相关的动作统一走「配置清单」。
+        box.addView(UiKit.groupLabel(this, P, "排查"));
+        LinearLayout diagCard = UiKit.card(this, P);
+        diagCard.addView(toolRow(R.drawable.ic_shield, "Hook 目标",
+                hookTargetsSub(), v -> showHookTargetsDialog()));
+        box.addView(diagCard, UiKit.cardLp(this, 0f));
 
         // v4.3：「写入行为」分组按环境条件渲染：只有当冻结免疫直写真的可见时，才建这个卡片。
         sdwRow = new LinearLayout(this);
@@ -3789,8 +3851,22 @@ public class LauncherActivity extends Activity {
         return wrap;
     }
 
-    /** v4.5：速览识别内核右侧的徽标（点击可手动拉取最新规则） */
-    private TextView ruleBadgeView;
+    /**
+     * v4.5：规则库右侧的徽标。
+     *
+     * <p>0.16.0：规则库入口现在规则页与设置页各有一份（两处都能进，不制造
+     * 「入口消失」的困惑），所以徽标也变成多份 —— 单个字段会被后建的那份
+     * 覆盖，前一份就永远停在构建时的「已是最新」。这里改成列表，
+     * 刷新时统一遍历。
+     */
+    private final java.util.List<TextView> ruleBadgeViews = new java.util.ArrayList<>();
+    /** 0.16.0：规则库徽标有多份（规则页 + 设置页），统一刷新。 */
+    private void setRuleBadgeText(String text) {
+        for (TextView v : ruleBadgeViews) {
+            if (v != null) v.setText(text);
+        }
+    }
+
     /** v4.5：手动拉取规则的节流时间戳（毫秒） */
     private long lastRuleCheckMs = 0L;
     /** v4.5：手动拉取规则的最小间隔（8 秒，防止连点） */
@@ -3820,7 +3896,7 @@ public class LauncherActivity extends Activity {
         lastRuleCheckMs = now;
 
         final int before = PickupExtractor.getActiveRulesVersion();
-        if (ruleBadgeView != null) ruleBadgeView.setText("检查中…");
+        setRuleBadgeText("检查中…");
         Toast.makeText(this, force ? "正在强制同步云端规则…" : "正在检查规则库…",
                 Toast.LENGTH_SHORT).show();
 
@@ -3832,7 +3908,7 @@ public class LauncherActivity extends Activity {
                         : UpdateCenter.fetchRules(appCtx);
             } catch (Throwable t) {
                 runOnUiThread(() -> {
-                    if (ruleBadgeView != null) ruleBadgeView.setText("检查失败");
+                    setRuleBadgeText("检查失败");
                     Toast.makeText(this, "规则检查失败，请检查网络后重试",
                             Toast.LENGTH_SHORT).show();
                 });
@@ -3856,7 +3932,7 @@ public class LauncherActivity extends Activity {
                     label = "已是最新";
                     msg = "网络不可用，请检查网络后重试";
                 }
-                if (ruleBadgeView != null) ruleBadgeView.setText(label);
+                setRuleBadgeText(label);
                 // 0.8.2：结果统一 Toast 说清楚——只靠徽标时，非设置页触发等于没有反馈。
                 Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
                 if (rr == 1 && after != before) rebuildUi();
@@ -3895,7 +3971,13 @@ public class LauncherActivity extends Activity {
         new Thread(() -> {
             String out;
             try {
-                out = RootShell.exec("cat " + Repair.TARGET_DIR + "/enable_noti_hook 2>/dev/null",
+                // 0.16.0：读的必须是 NotiHook 真正读的那份。
+                // 原来这里读 Repair.TARGET_DIR（应用私有 files/rt），而
+                // NotiHook.readFlagFile() 读 RuntimePaths.FLAG_FILE
+                // （/data/local/tmp/pickup_sqlite）。两个不同文件：
+                // 开关写 A、Hook 读 B，靠 RemotePreferences 兜着才没暴露；
+                // 一旦 Binder 通道不可用退回读文件，关掉抓取就会失效。
+                out = RootShell.exec("cat " + RuntimePaths.FLAG_FILE + " 2>/dev/null",
                         5000);
             } catch (Throwable t) {
                 return;
@@ -3928,11 +4010,16 @@ public class LauncherActivity extends Activity {
             try { ModuleReloader.reloadSystem(); } catch (Throwable ignored) { }
         }
         new Thread(() -> {
-            String flag = Repair.TARGET_DIR + "/enable_noti_hook";
+            // 0.16.0：写到 NotiHook 真正读的那份（RuntimePaths.FLAG_FILE）。
+            // 原来写 Repair.TARGET_DIR（私有 files/rt），Hook 侧读的是
+            // /data/local/tmp/pickup_sqlite/enable_noti_hook —— 两个文件。
+            // 那份目录由 ProcessSync 建好并 chcon 成 shell_data_file，
+            // 所以这里只需要 echo + chmod，目录权限沿用 ProcessSync 的 0755。
+            String flag = RuntimePaths.FLAG_FILE;
             try {
                 // 写完立刻回读：写入失败（没 root / 被拒绝）时不留「界面显示开着、
                 // 实际没生效」的假象。回读结果同时作为界面的真实状态。
-                String[] r = Diagnostics.suExecPublic("mkdir -p " + Repair.TARGET_DIR + "; "
+                String[] r = Diagnostics.suExecPublic("mkdir -p " + RuntimePaths.SYNC_DIR + "; "
                         + "echo " + (on ? "1" : "0") + " > " + flag + "; chmod 644 " + flag
                         + ProcessSync.readableConfigCommand(flag)
                         + "; cat " + flag + " 2>/dev/null", 15);

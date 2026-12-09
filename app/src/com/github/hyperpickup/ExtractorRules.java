@@ -286,6 +286,17 @@ public class ExtractorRules {
         String dash = dashPatternStr;
         String alnum = alnumPatternStr;
 
+        // 0.16.0：规则集来自远端 / 本地缓存，最终会在 system_server 与负一屏
+        // 注入进程里编译执行。这里必须先做两道体检，否则一条恶意 pattern
+        // （超长、或嵌套量词如 (a+)+$）能让通知/短信线程回溯卡死，
+        // 而 runSmokeTest 只验证「正常短信仍能解析」，拦不住这类构造。
+        //
+        // 之所以放在 compile() 而不是 fromJson()：compile() 是唯一的编译入口，
+        // 无论从 assets、rules_active.json 还是 ProcessSync 下发的 rulesJson
+        // 进来都要经过这里，一处收口比在三个调用点各写一遍可靠。
+        checkPatternHealth("dashPattern", dash);
+        checkPatternHealth("alnumPattern", alnum);
+
         // A: 关键词锚定正则
         // v6.1：锚点与码之间的分隔符补上「-」。
         // 实测【包裹待签收【取件码-6-4-3009】…】——横线直接连在「取件码」后面，
@@ -408,6 +419,41 @@ public class ExtractorRules {
             }
         }
         return list;
+    }
+
+    // ==================== 0.16.0：规则集自身的体检 ====================
+
+    /** 单个 pattern 片段允许的最大长度。内置 dashPattern 只有几十字符，留足余量。 */
+    private static final int MAX_PATTERN_PART_LEN = 400;
+
+    /**
+     * 危险构造：与 {@link UserRules#scanDangerous} 同一套判据，但那边是
+     * package-private 且面向「用户单条规则」，这里面向规则集里的
+     * dashPattern / alnumPattern 两个自由字段。
+     *
+     * <p>命中即抛 IllegalArgumentException —— 让调用方（fromJson / applyNewRules /
+     * initForSystemProcess）走既有的 catch 分支回落到内置默认，而不是带着
+     * 一条会回溯爆炸的正则进 system_server。
+     */
+    private static void checkPatternHealth(String field, String pattern) {
+        if (pattern == null || pattern.isEmpty()) {
+            throw new IllegalArgumentException(field + " 不能为空");
+        }
+        if (pattern.length() > MAX_PATTERN_PART_LEN) {
+            throw new IllegalArgumentException(field + " 过长（" + pattern.length()
+                    + "/" + MAX_PATTERN_PART_LEN + " 字符）");
+        }
+        for (String[] dp : UserRules.DANGEROUS_PATTERNS) {
+            try {
+                if (Pattern.compile(dp[0]).matcher(pattern).find()) {
+                    throw new IllegalArgumentException(field + " 存在风险：" + dp[1]);
+                }
+            } catch (IllegalArgumentException e) {
+                throw e;
+            } catch (Throwable ignored) {
+                // 判据正则自己编译失败不算规则的问题，跳过这条判据
+            }
+        }
     }
 
     private static JSONArray listToJsonArray(List<String> list) {

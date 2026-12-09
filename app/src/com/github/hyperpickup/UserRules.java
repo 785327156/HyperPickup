@@ -322,7 +322,26 @@ public class UserRules {
             JSONArray arr = new JSONArray(text);
             for (int i = 0; i < arr.length(); i++) {
                 Rule r = parseRule(arr.getJSONObject(i));
-                if (r != null && compileRule(r) == null) out.add(r);
+                // 0.16.0：注入进程这条路径必须自己过一遍危险正则扫描。
+                //
+                // scanDangerous 原先只在 validate()（UI 手输校验）里调用，
+                // 而这里和 loadAll() 都是 parseRule + compileRule 直通。
+                // 也就是说 UI 拦得住手输，拦不住「直接替换 user_rules.json」。
+                // 这个文件在 /data/local/tmp/pickup_sqlite/，被 system_server 与
+                // 负一屏注入进程读取后会在它们的进程里执行 —— 一条 (a+)+$ 这类
+                // 嵌套量词正则足以让通知/短信线程回溯卡死。
+                // 目录权限已在 0.16.0 收紧到 0755，但那只是收敛，不是根除
+                // （root 环境下任何东西都能写），所以这道检查必须补在这里。
+                if (r == null) continue;
+                String danger = scanDangerous(r.codeRegex);
+                if (danger == null && r.placeRegex != null && !r.placeRegex.trim().isEmpty()) {
+                    danger = scanDangerous(r.placeRegex);
+                }
+                if (danger != null) {
+                    Log.w(TAG, "loadForSystemProcess: 跳过危险规则 " + r.id + " -> " + danger);
+                    continue;
+                }
+                if (compileRule(r) == null) out.add(r);
             }
         } catch (Throwable t) {
             Log.w(TAG, "loadForSystemProcess failed: " + t);
@@ -343,7 +362,14 @@ public class UserRules {
      *   · 危险：连续同类量词 (x+)+ (x*)+ (x+)* (x*)*、量词叠加 a+*、相邻 .*
      *   · 安全：量词包裹的是「分隔符/字面量」等确定字符，如 (?:[,;][0-9]+)*
      */
-    private static final String[][] DANGEROUS_PATTERNS = {
+    /**
+     * 灾难性回溯的构造判据。
+     *
+     * <p>0.16.0 起从 {@code private} 放宽到包内可见：{@link ExtractorRules#compile()}
+     * 要用同一套判据体检规则集自带的 dashPattern / alnumPattern —— 那两个字段
+     * 同样会进注入进程编译，判据不该只服务于「用户单条规则」。
+     */
+    static final String[][] DANGEROUS_PATTERNS = {
             // (x+)+ / (x+)* / (x*)+ / (x*)*  —— 量词套量词且内外可能是同一段文本
             // 用负向前瞻排除「安全的多码簇写法」：内层若以确定字符（分隔符/字面量）开头，
             // 且内部量词作用于不同字符集，则不构成回溯源。
