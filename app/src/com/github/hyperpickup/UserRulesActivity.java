@@ -321,7 +321,10 @@ public class UserRulesActivity extends Activity {
             head.setOrientation(LinearLayout.HORIZONTAL);
             head.setGravity(Gravity.CENTER_VERTICAL);
             TextView name = new TextView(this);
-            name.setText(UserRules.safeName(r));
+            // 0.16.1：载入阶段被体检拦下的规则仍留在列表里（否则用户删不掉），
+            // 只在名称后挂一个后缀，让「为什么不生效」可见。
+            name.setText(UserRules.safeName(r)
+                    + (r.dangerReason == null ? "" : "　⚠ 正则有风险"));
             name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
             name.setTextColor(UiKit.INK);
             head.addView(name, new LinearLayout.LayoutParams(0,

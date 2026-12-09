@@ -191,6 +191,15 @@ public class UserRules {
         transient Pattern pCode;
         transient Pattern pPlace;
         transient boolean compiledOk;
+        /**
+         * 0.16.1：载入时体检发现的正则风险说明（不序列化）。
+         *
+         * <p>非 null 表示这条规则的正则命中了 {@link #DANGEROUS_PATTERNS}，
+         * 已在载入阶段被置 {@code compiledOk=false} 而不再参与匹配与同步。
+         * 字段留着只为在规则列表里给用户一个「为什么这条不生效」的可见理由，
+         * 不做任何自动化处理。
+         */
+        transient String dangerReason;
     }
 
     /** 一条规则的自测结果（用于给用户明确反馈） */
@@ -224,7 +233,32 @@ public class UserRules {
             JSONArray arr = new JSONArray(json);
             for (int i = 0; i < arr.length(); i++) {
                 Rule r = parseRule(arr.getJSONObject(i));
-                if (r != null) out.add(r);
+                if (r == null) continue;
+                // 0.16.1：App 进程侧也必须过一遍危险正则体检。
+                //
+                // 0.16.0 只补了 loadForSystemProcess()（注入进程那条路径），
+                // 但 App 自己也是「执行方」：PickupExtractor.loadUserRulesInternal 读到的
+                // 规则会直接进 tryMatch，LauncherActivity 的链路测试同样在本进程跑。
+                // 也就是说 UI 拦得住手输，拦不住「直接替换 SharedPreferences 里的 JSON」。
+                //
+                // 关键取舍：命中危险规则时【不把条目从返回值里删掉】。
+                // loadAll 有 6 处调用方，其中 UserRulesActivity 用它渲染规则列表；
+                // 一旦这里静默剔除，用户会在列表里看不到这条规则 —— 也就永远删不掉它，
+                // 反而比不检查更糟。
+                // 所以只把 compiledOk 置 false：
+                //   · tryMatch 开头 `!r.compiledOk` → 跳过匹配
+                //   · syncToSystemProcess 的 `r.enabled && r.compiledOk` → 不写同步文件
+                // 列表里仍看得见、能编辑、能删。
+                String danger = scanDangerous(r.codeRegex);
+                if (danger == null && r.placeRegex != null && !r.placeRegex.trim().isEmpty()) {
+                    danger = scanDangerous(r.placeRegex);
+                }
+                if (danger != null) {
+                    r.compiledOk = false;
+                    r.dangerReason = danger;
+                    Log.w(TAG, "loadAll: 规则 " + r.id + " 正则有风险，已停用匹配 -> " + danger);
+                }
+                out.add(r);
             }
         } catch (Throwable t) {
             Log.w(TAG, "loadAll failed: " + t);

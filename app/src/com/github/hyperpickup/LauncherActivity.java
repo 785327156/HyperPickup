@@ -260,6 +260,8 @@ public class LauncherActivity extends Activity {
         }
 
         PickupExtractor.init(this);
+        // 0.16.1：清扫上一轮被强杀留下的临时 SQL（finally 没机会执行时只能靠这里兜底）
+        HouseKeeping.sweepTempSql(this);
         UpdateCenter.maybeCheck(this);
         // 0.8.6：注册 libxposed service 监听，只是等框架侧递 Binder，不发请求、不弹框。
         try {

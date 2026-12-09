@@ -97,6 +97,13 @@ public class TodoProvider extends ContentProvider {
         } catch (Throwable t) {
             Log.w(TAG, "Provider init rules skipped: " + t);
         }
+        // 0.16.1：短信 Hook 冷启动时也清扫一遍临时 SQL
+        //（这条路径下用户根本没点开图标，LauncherActivity 不会执行）
+        try {
+            HouseKeeping.sweepTempSql(getContext());
+        } catch (Throwable t) {
+            Log.w(TAG, "Provider sweep skipped: " + t);
+        }
         return true;
     }
 

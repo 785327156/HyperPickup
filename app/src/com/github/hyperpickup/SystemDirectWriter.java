@@ -281,9 +281,10 @@ public class SystemDirectWriter {
      * 两者不一致时会「查重查 A 库、INSERT 打进 B 库」，用户手动改过写入目标就必现。
      */
     private static int runSqlFile(Context ctx, String sql, String backend) {
+        File sqlFile = null;
         try {
             File dir = ctx.getFilesDir();
-            File sqlFile = new File(dir, "sys_direct.sql");
+            sqlFile = new File(dir, "sys_direct.sql");
             try (FileOutputStream fos = new FileOutputStream(sqlFile)) {
                 fos.write(sql.getBytes("UTF-8"));
             }
@@ -310,14 +311,21 @@ public class SystemDirectWriter {
         } catch (Throwable t) {
             Log.e(TAG, "SYS-WRITE runSql err: " + t);
             return -1;
+        } finally {
+            // 0.16.1：这个文件装的是完整 INSERT SQL（含取件码与驿站名），
+            // 此前从不删除，每写一次就在 files/ 里永久留一份。
+            if (sqlFile != null) {
+                try { sqlFile.delete(); } catch (Throwable ignored) { }
+            }
         }
     }
 
     /** 执行只读查询（exists 探针）；返回输出文本 */
     private static String runSqlForOutput(Context ctx, String db, String query) {
+        File sqlFile = null;
         try {
             File dir = ctx.getFilesDir();
-            File sqlFile = new File(dir, "sys_probe.sql");
+            sqlFile = new File(dir, "sys_probe.sql");
             try (FileOutputStream fos = new FileOutputStream(sqlFile)) {
                 fos.write((".timeout 5000\n" + query).getBytes("UTF-8"));
             }
@@ -336,6 +344,11 @@ public class SystemDirectWriter {
         } catch (Throwable t) {
             Log.e(TAG, "SYS-WRITE probe err: " + t);
             return null;
+        } finally {
+            // 0.16.1：探针 SQL 含完整 SELECT 语句，用完即删。
+            if (sqlFile != null) {
+                try { sqlFile.delete(); } catch (Throwable ignored) { }
+            }
         }
     }
 

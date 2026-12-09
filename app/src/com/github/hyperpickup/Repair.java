@@ -554,7 +554,31 @@ public class Repair {
     private static final String[] COL_ID = {"id", "_id", "mid", "module_id"};
     private static final String[] COL_MODREF = {"module_id", "mid", "module", "module_pkg_name",
             "module_package_name"};
+    /**
+     * 0.16.1：包一层清理。
+     *
+     * <p>本方法内部会把两段 SQL 写到 {@code files/lsp_schema.sql} 与 {@code files/lsp_query.sql}
+     * 再交给 root 执行，此前写完从不删除 —— 每进一次「配置清单 → LSPosed」体检就各留一个，
+     * 内容含完整建表/查询语句（含本模块包名与 LSPosed 表结构）。
+     *
+     * <p>内部方法有 6 处提前 {@code return}，逐个补 delete 容易漏，所以统一在这里用
+     * {@code finally} 收口，内部逻辑一行不动。
+     */
     public static LsposedStatus lsposedStatus(Context ctx) {
+        try {
+            return lsposedStatusInner(ctx);
+        } finally {
+            try {
+                File dir = ctx.getFilesDir();
+                if (dir != null) {
+                    new File(dir, "lsp_schema.sql").delete();
+                    new File(dir, "lsp_query.sql").delete();
+                }
+            } catch (Throwable ignored) { }
+        }
+    }
+
+    private static LsposedStatus lsposedStatusInner(Context ctx) {
         LsposedStatus st = new LsposedStatus();
         st.dbReadable = false;
         st.moduleEnabled = false;
