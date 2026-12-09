@@ -813,22 +813,21 @@ public class PickupWidgetProvider extends AppWidgetProvider {
         } catch (Throwable t) {
             Log.w(TAG, "widget options failed: " + t);
         }
-        // 0.18.0：用户在「小组件 → 显示行数」里指定了固定行数时，
-        // 覆盖按高度推算的值，并把行高压到能塞进去。
-        // 注意：组件外框大小改不了（Android 无此 API），只是内部多塞几行。
-        int wantRows = WidgetPrefs.rowsMode(context);
-        int rows;
-        int rowDp;
-        if (wantRows > 0) {
-            rows = Math.min(wantRows, MAX_ROWS);
-            int avail = Math.max(0, heightDp - WidgetPrefs.PAD_DP - WidgetPrefs.HEADER_DP);
-            rowDp = (avail > 0 && rows > 0)
-                    ? Math.max(WidgetPrefs.ROW_DP_MIN, avail / rows)
-                    : WidgetPrefs.ROW_DP;
-        } else {
-            rows = WidgetPrefs.rowsForHeight(heightDp, widthDp, MAX_ROWS);
-            rowDp = WidgetPrefs.ROW_DP;
-        }
+        // 0.18.0（重做）：按桌面给的外框自适应，**不压缩行高、不缩字**。
+        //
+        // 之前的做法是「用户选 6 行就把行高压到能塞 6 行」，
+        // 代价是字变小、且行高撞到下限时还是会溢出。
+        // 现在改为：
+        //   1. 行高恒为 ROW_DP（48dp，与布局一致）—— 每行都是标准尺寸
+        //   2. 行数完全由外框实际高度算：能放几行放几行
+        //   3. 用户选的「显示行数」只作为**上限**（自动 = 不限）
+        //
+        // 这样外框大就多显示、外框小就少显示，字号永远不变。
+        // 组件外框本身仍由桌面决定（Android 无 API 可改）。
+        int rows = WidgetPrefs.rowsForHeight(heightDp, widthDp, MAX_ROWS);
+        int cap = WidgetPrefs.rowsMode(context);
+        if (cap > 0) rows = Math.min(rows, cap);
+        int rowDp = WidgetPrefs.ROW_DP;
         Log.i(TAG, "WIDGET size: h=" + heightDp + "dp w=" + widthDp
                 + "dp -> rows=" + rows + " rowH=" + rowDp + "dp");
         // v4.0.2：把启动器给的完整 options 打进日志。

@@ -28,7 +28,7 @@ public class WidgetSettingsActivity extends Activity {
     private LinearLayout rowsSeg;
     /** 0.18.0：「显示行数」分段容器（自动 / 2 / 3 / 4 / 5 / 6 / 8 行）。 */
     private LinearLayout rowCountSeg;
-    /** 0.18.0：行数选择下方的说明文字（按当前格子大小提示实际能放几行）。 */
+    /** 0.18.0：行数选择下方的说明文字（讲清「这是上限，不是强制」）。 */
     private android.widget.TextView rowCountHint;
     /** v4.0.2：预览改成动态行列表（支持「含已完成」模式下多画一行完成的） */
     private LinearLayout previewRows;
@@ -481,7 +481,7 @@ public class WidgetSettingsActivity extends Activity {
         // 所以只能反过来：外框不变，内部多塞几行（压行高）。
         // 外框大小改不了，Android 没有让 App 改组件占位的 API。
         card.addView(UiKit.divider(this, P));
-        card.addView(sectionHead("显示行数", "组件外框由桌面决定，这里只改内部行数"));
+        card.addView(sectionHead("显示行数", "外框够高就多显示 · 行高字号不变"));
         rowCountSeg = new LinearLayout(this);
         rowCountSeg.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams rclp = new LinearLayout.LayoutParams(
@@ -1000,11 +1000,11 @@ public class WidgetSettingsActivity extends Activity {
         if (rowCountHint != null) {
             int cur = WidgetPrefs.rowsMode(this);
             if (cur <= 0) {
-                rowCountHint.setText("自动：按组件实际高度显示，能放几行放几行，每行都完整。");
+                rowCountHint.setText("自动：按外框实际高度显示，能放几行放几行，"
+                        + "行高与字号始终不变。");
             } else {
-                rowCountHint.setText("固定 " + cur + " 行：行高会压缩以塞进当前外框，字会变小。"
-                        + "外框大小由桌面决定，本设置改不了它；"
-                        + "若外框实在太矮，实际显示可能少于 " + cur + " 行。");
+                rowCountHint.setText("最多 " + cur + " 行：外框够高就显示到 " + cur
+                        + " 行，不够就少显示几行。行高与字号始终不变。");
             }
         }
     }
