@@ -88,11 +88,31 @@ head = git("rev-parse", "HEAD")
 # 基线优先用 BASE_REF 环境变量：远端可能被旧版（有转义 bug 的）脚本写坏，
 # 那种历史不能当基线，否则畸形路径会被"继承"进新提交。
 BASE_REF = os.environ.get("BASE_REF", "origin/" + BRANCH)
+# 远端真实 SHA：API 推送会重建提交，本地 BASE_REF 指向的 SHA 在远端不存在时
+# 直接拿它当父提交会被 GitHub 拒绝（Parent SHA does not exist）。
+# 给了 REMOTE_BASE 就用它当父提交，否则退回 base。
+REMOTE_BASE = os.environ.get("REMOTE_BASE", "").strip()
+
+# 0.18.3 修：BASE_REF 指向的提交本地不存在时，`git rev-list` 会直接报错返回空，
+# 旧版脚本把它当成「无需推送」静默退出 —— 明明有提交待推却什么都不做。
+# 现在先校验基线对象存在性，不存在就明确失败。
+if subprocess.run(["git", "cat-file", "-e", BASE_REF + "^{commit}"],
+                  cwd=ROOT, capture_output=True).returncode != 0:
+    print("FAIL: 基线引用 %s 在本地不存在（git fetch 没拿到？）" % BASE_REF)
+    print("      请用 BASE_REF=<本地已知提交> REMOTE_BASE=<远端真实sha> 重试")
+    sys.exit(2)
+
 base = git("rev-parse", BASE_REF)
-commits = git("rev-list", "--reverse", base + ".." + head).split()
+r = subprocess.run(["git", "rev-list", "--reverse", base + ".." + head],
+                   cwd=ROOT, capture_output=True, text=True)
+if r.returncode != 0:
+    print("FAIL: 计算待推提交失败：", (r.stderr or "").strip()[:200])
+    sys.exit(2)
+commits = r.stdout.split()
 print("基线引用  :", BASE_REF)
 print("本地 HEAD :", head[:10])
 print("基线提交  :", base[:10])
+print("远端父提交:", (REMOTE_BASE[:10] if REMOTE_BASE else base[:10]))
 print("待推提交  :", len(commits))
 
 if not commits:
@@ -105,7 +125,7 @@ if DRY:
     sys.exit(0)
 
 # 远端 base 的完整 tree 作为起点（本地对象齐全，直接本地算，省一次往返）
-parent = base
+parent = REMOTE_BASE if REMOTE_BASE else base
 prev = ls_tree(base)
 
 for c in commits:
