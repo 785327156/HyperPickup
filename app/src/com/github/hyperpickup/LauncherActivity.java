@@ -285,8 +285,17 @@ public class LauncherActivity extends Activity {
             try { Repair.ensureInstalledSilently(this); } catch (Throwable ignored) { }
         }, "pickup-ensure-sqlite").start();
         // 0.9.2：轻量开关文件要 App 自己写，目录必须对它可写。
-        // 不可写时后台补一次 0771（唯一需要 root 的场合），不阻塞启动。
-        try { ProcessSync.ensureSyncDirWritable(this); } catch (Throwable ignored) { }
+        // 不可写时后台补一次 0771（唯一需要 root 的场合）。
+        //
+        // 0.18.6：整段移到后台线程。原来在主线程同步调用，它内部会调
+        // RootShell.isReady()；在 0.18.5 里那是个 synchronized 方法，
+        // 后台线程建 su 通道时持锁最长 20 秒，主线程等锁 → ANR 白屏
+        // （Xiaomi 12 Pro 实测，点模式按钮无反应）。isReady() 已改无锁，
+        // 这里再移后台是第二道防线：主线程连读都不做。
+        new Thread(() -> {
+            try { ProcessSync.ensureSyncDirWritable(getApplicationContext()); }
+            catch (Throwable ignored) { }
+        }, "pickup-ensure-sync-dir").start();
         ProcessSync.pushThrottled(this);
         // v4.0.3 第二轮：内部记录开着、Provider 却被停用，说明状态不一致
         // （可能来自旧版本的误操作），放回来。关着的时候不碰——那时它本就该是停用的。

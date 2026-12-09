@@ -61,8 +61,14 @@ public final class RootShell {
 
     private static final Object LOCK = new Object();
 
-    private static Process proc;
-    private static BufferedWriter writer;
+    // 0.18.6：volatile 让 isReady() 能无锁读取。
+    // 原因：isReady() 原来 synchronized(LOCK)，而 LOCK 会被 execResult() 里的
+    // ensureShell() 长时间占用（建立 su 通道最长 DEFAULT_TIMEOUT_MS=20s，
+    // root 授权慢的机型上实测占满）。主线程在 onCreate 调 isReady() 时
+    // 被堵住 → Input dispatching timed out → ANR 白屏（Xiaomi 12 Pro 实测）。
+    // isReady() 只做三个廉价读，用 volatile 保证可见性即可，不需要互斥。
+    private static volatile Process proc;
+    private static volatile BufferedWriter writer;
     private static BufferedReader reader;
     /** reader 线程把读到的行塞进这里，主线程按标记取 */
     private static BlockingQueue<String> lines;
@@ -73,10 +79,18 @@ public final class RootShell {
     }
 
     /** shell 是否已就绪 */
+    /**
+     * shell 是否已就绪。
+     *
+     * <p>0.18.6：改为**无锁**读。原来 synchronized(LOCK)，而后台线程在
+     * {@code execResult → ensureShell} 里会持 LOCK 最长 20 秒（等 su 的
+     * __PC_READY__）；主线程在 onCreate 调本方法时被堵 → Input dispatching
+     * timed out → ANR 白屏（Xiaomi 12 Pro 实测，19:09 与 19:16 两次）。
+     * proc/writer 已改 volatile，这里直接读即可保证可见性。
+     */
     public static boolean isReady() {
-        synchronized (LOCK) {
-            return proc != null && proc.isAlive() && writer != null;
-        }
+        Process p = proc;
+        return p != null && p.isAlive() && writer != null;
     }
 
     /**

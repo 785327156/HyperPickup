@@ -97,6 +97,7 @@ TESTS=(
     "com.github.hyperpickup.CallerPolicyTest"
     "com.github.hyperpickup.NotiEventWindowTest"
     "com.github.hyperpickup.DumpCountTest"
+    "com.github.hyperpickup.VisReady"
 )
 
 FAILED=0
