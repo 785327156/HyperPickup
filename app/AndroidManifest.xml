@@ -154,54 +154,6 @@
                 android:resource="@xml/pickup_widget_info" />
         </receiver>
 
-        <!-- 0.18.0：负一屏固定 3 行档位。负一屏把高度锁死 143dp，只能按 provider 分档。 -->
-        <receiver
-            android:name=".Rows3WidgetProvider"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_pickup_rows3" />
-        </receiver>
-
-        <!-- 0.18.0：负一屏固定 4 行档位。负一屏把高度锁死 143dp，只能按 provider 分档。 -->
-        <receiver
-            android:name=".Rows4WidgetProvider"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_pickup_rows4" />
-        </receiver>
-
-        <!-- 0.18.0：负一屏固定 5 行档位。负一屏把高度锁死 143dp，只能按 provider 分档。 -->
-        <receiver
-            android:name=".Rows5WidgetProvider"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_pickup_rows5" />
-        </receiver>
-
-        <!-- 0.18.0：负一屏固定 6 行档位。负一屏把高度锁死 143dp，只能按 provider 分档。 -->
-        <receiver
-            android:name=".Rows6WidgetProvider"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_pickup_rows6" />
-        </receiver>
-
         <!-- HyperOS 负一屏专用小组件 provider：与桌面组件样式独立，但共享取件数据。 -->
         <receiver
             android:name=".NegativeScreenWidgetProvider"

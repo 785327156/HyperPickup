@@ -2,11 +2,6 @@
 <resources>
     <string name="app_name">HyperPickup</string>
     <string name="widget_description">显示行动清单码，可复制或标记完成</string>
-    <!-- 0.18.0：负一屏固定行数档位（负一屏把高度锁死在 143dp，只能靠多 provider 分档） -->
-    <string name="widget_desc_rows3">负一屏 · 3 行</string>
-    <string name="widget_desc_rows4">负一屏 · 4 行</string>
-    <string name="widget_desc_rows5">负一屏 · 5 行</string>
-    <string name="widget_desc_rows6">负一屏 · 6 行</string>
     <string name="a11y_service_label">HyperPickup - 桌面位置读取</string>
     <string name="a11y_service_desc">只做一件事：读出「HyperPickup」小组件在桌面上的实际位置和尺寸，让中枢页里的预览和桌面完全对齐。只读取窗口结构，不读取其它应用的内容，也不代替你执行任何操作。</string>
 
