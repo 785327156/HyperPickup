@@ -26,6 +26,10 @@ public class WidgetSettingsActivity extends Activity {
 
     private UiKit.Palette P;
     private LinearLayout rowsSeg;
+    /** 0.18.0：「显示行数」分段容器（自动 / 2 / 3 / 4 / 5 / 6 / 8 行）。 */
+    private LinearLayout rowCountSeg;
+    /** 0.18.0：行数选择下方的说明文字（按当前格子大小提示实际能放几行）。 */
+    private android.widget.TextView rowCountHint;
     /** v4.0.2：预览改成动态行列表（支持「含已完成」模式下多画一行完成的） */
     private LinearLayout previewRows;
     /** 预览的外框：主题/透明度变化时要换背景 */
@@ -466,6 +470,28 @@ public class WidgetSettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rlp.setMargins(0, 0, 0, dp(4));
         card.addView(rowsSeg, rlp);
+
+        // ---- 0.18.0：显示行数 ----
+        //
+        // 为什么需要这个：HyperOS 桌面与负一屏都不按 minHeight 分格子，
+        // 只给固定尺寸（负一屏 143dp / 桌面 188dp，min==max 区间退化）。
+        // 「多注册 provider 让用户选大组件」已验证无效——系统把多个 provider
+        // 映射到同一尺寸，外观完全一样。
+        //
+        // 所以只能反过来：外框不变，内部多塞几行（压行高）。
+        // 外框大小改不了，Android 没有让 App 改组件占位的 API。
+        card.addView(UiKit.divider(this, P));
+        card.addView(sectionHead("显示行数", "组件外框由桌面决定，这里只改内部行数"));
+        rowCountSeg = new LinearLayout(this);
+        rowCountSeg.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rclp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rclp.setMargins(0, 0, 0, dp(4));
+        card.addView(rowCountSeg, rclp);
+
+        rowCountHint = UiKit.text(this, "", 11.5f, UiKit.INK3);
+        rowCountHint.setLineSpacing(dp(2), 1.1f);
+        card.addView(rowCountHint);
 
         return card;
     }
@@ -955,6 +981,31 @@ public class WidgetSettingsActivity extends Activity {
                 refreshPreview();
                 applyToWidget();
             });
+        }
+
+        // 0.18.0：显示行数分段（0=自动，其余为固定行数）
+        if (rowCountSeg != null) {
+            rowCountSeg.removeAllViews();
+            int cur = WidgetPrefs.rowsMode(this);
+            for (final int opt : WidgetPrefs.ROW_OPTIONS) {
+                String label = opt <= 0 ? "自动" : String.valueOf(opt);
+                addSeg(rowCountSeg, label, cur == opt, () -> {
+                    WidgetPrefs.setRowsMode(this, opt);
+                    rebuildSegments();
+                    refreshPreview();
+                    applyToWidget();
+                });
+            }
+        }
+        if (rowCountHint != null) {
+            int cur = WidgetPrefs.rowsMode(this);
+            if (cur <= 0) {
+                rowCountHint.setText("自动：按组件实际高度显示，能放几行放几行，每行都完整。");
+            } else {
+                rowCountHint.setText("固定 " + cur + " 行：行高会压缩以塞进当前外框，字会变小。"
+                        + "外框大小由桌面决定，本设置改不了它；"
+                        + "若外框实在太矮，实际显示可能少于 " + cur + " 行。");
+            }
         }
     }
 
