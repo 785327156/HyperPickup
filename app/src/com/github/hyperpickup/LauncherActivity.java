@@ -35,7 +35,8 @@ import java.util.List;
  *  - 规则：用户自定义规则（子页面）、黑名单关键词
  *  - 设置：工具（规则库、写入目标、链路测试、AI 补漏识别、AI 本机学习、体检与诊断）
  *          / 偏好（视图模式、小组件、外观、通知、更新开关）
- *          / 关于（版本、源码仓库、漏抓记录、作者主页（GitHub + 酷安）、反馈、打赏、清理）
+ *          / 排查（Hook 目标、清理与残留）
+ *          / 关于（版本、源码仓库、作者主页（GitHub + 酷安）、反馈、打赏）
  *
  * 交互约定：所有编辑类操作都在页面内「就地展开」（不用 AlertDialog 承载 EditText——
  * 历史实测部分 ROM 上 dialog window 会吞掉触摸事件），选择类操作用系统单选弹窗。
@@ -2493,6 +2494,17 @@ public class LauncherActivity extends Activity {
         LinearLayout diagCard = UiKit.card(this, P);
         diagCard.addView(toolRow(R.drawable.ic_shield, "Hook 目标",
                 hookTargetsSub(), v -> showHookTargetsDialog()));
+        diagCard.addView(UiKit.divider(this, P));
+        // 0.18.0：从「关于」移过来。
+        //
+        // sqlite3 与依赖库现在装在应用私有目录，卸载时系统会一起删；
+        // 但旧版本把它们放在 /data/local/tmp（应用数据之外），
+        // 升级上来的用户那里还留着约 1.5MB。
+        // 弹窗里还有一份「卸载后会留下什么」的说明 —— 那也是维护信息，
+        // 不是「关于这个软件」，所以整条跟着挪到排查组。
+        diagCard.addView(toolRow(R.drawable.ic_refresh, "清理与残留",
+                "旧版本残留 · 卸载后会在手机上留下什么",
+                v -> showCleanupDialog()));
         box.addView(diagCard, UiKit.cardLp(this, 0f));
 
         // v4.3：「写入行为」分组按环境条件渲染：只有当冻结免疫直写真的可见时，才建这个卡片。
@@ -2619,17 +2631,8 @@ public class LauncherActivity extends Activity {
         aboutCard.addView(toolRow(R.drawable.ic_heart, "打赏",
                 "纯自愿，不影响任何功能",
                 v -> startActivity(new Intent(this, DonateActivity.class))));
-        aboutCard.addView(UiKit.divider(this, P));
-        // v4.0.2 第八轮：卸载残留清理。
-        //
-        // sqlite3 与依赖库现在装在应用私有目录，卸载时系统会一起删掉；
-        // 但旧版本把它们放在 /data/local/tmp（应用数据之外），
-        // 升级上来的用户那里还留着约 1.5MB。这里手动清一次。
-        // v4.0.3：原来这条只叫「清理旧版本残留」，现在把「卸载前清理」也收进来，
-        // 但不新增分组/按钮——中枢页仍然只有两组，这条也只是一行。
-        aboutCard.addView(toolRow(R.drawable.ic_refresh, "清理",
-                "旧版本残留 · 卸载后会在手机上留下什么",
-                v -> showCleanupDialog()));
+        // 0.18.0：「清理」从这里移到「排查」组 —— 它讲的是残留与卸载，
+        // 属于维护动作，不是「关于这个软件」的信息。
         box.addView(aboutCard, UiKit.cardLp(this, 0f));
 
         return sv;

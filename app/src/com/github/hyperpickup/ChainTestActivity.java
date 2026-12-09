@@ -42,6 +42,26 @@ public class ChainTestActivity extends Activity {
     /** 官方案例用的示例发送方（虚拟号前几位），与参考案例里的「精确匹配：1069888877」一致 */
     private static final String SAMPLE_SENDER = "1069888877";
 
+    /**
+     * 0.18.0：结果页必须说清的「本次测试没验证什么」。
+     *
+     * <p>链路测试是在 <b>App 进程内直接调 Provider</b>（{@code ContentResolver.call}），
+     * 完全不经过 LSPosed 注入的 Hook。所以下面三件事它测不到：
+     * <ol>
+     *   <li>LSPosed 注入是否生效（模块没启用、作用域没勾，测试照样全绿）</li>
+     *   <li>真实短信是否被拦截（没有短信经过 SmsBridge）</li>
+     *   <li>通知提取通道（那是 NotiHook 的另一条路，本测试只测短信通道）</li>
+     * </ol>
+     *
+     * <p>以前结果页只写「全链路已跑通」，用户会以为注入也通了 ——
+     * 实际上那是「配置清单」页在查的事。这里把边界讲明白，并指路。
+     */
+    private static final String BLIND_SPOT_NOTE =
+            "\n\n─────\n"
+                    + "本次测试没有验证：LSPosed 注入、真实短信拦截、通知提取通道。\n"
+                    + "它是在 App 内直接调用写入接口，不经过 Hook —— "
+                    + "注入是否生效请到「设置 → 工具 → 配置清单」看「LSPosed 注入 / 作用域」两项。";
+
     private EditText input;
     private EditText senderInput;
 
@@ -419,13 +439,15 @@ public class ChainTestActivity extends Activity {
             msg = "解析：通过　识别：通过　去重：通过　通知：通过\n\n"
                     + "这条取件码之前已写入过，去重机制正常拦截——"
                     + "说明整条链路是通的，且不会重复打扰你。\n\n"
-                    + "想看写入效果？换一条没测过的短信再试一次即可。";
+                    + "想看写入效果？换一条没测过的短信再试一次即可。"
+                    + BLIND_SPOT_NOTE;
         } else if (wrote.isEmpty()) {
             String diag = TodoWriter.getLastWriteDiag();
             if (diag.length() > 160) diag = diag.substring(0, 160) + "…";
             title = "写入未成功";
             msg = "解析出了取件码，但写入这步没通过。\n\n可能原因：\n" + diag
-                    + "\n\n可回主界面点「规则 → 排查问题向导」按向导定位。";
+                    + "\n\n可回主界面点「规则 → 排查问题向导」按向导定位。"
+                    + BLIND_SPOT_NOTE;
         } else {
             title = "全链路已跑通";
             // v4.0.3 第二轮：写入目标现在是两处（系统待办 + 软件内部记录），
@@ -444,7 +466,8 @@ public class ChainTestActivity extends Activity {
             msg = "解析：通过　识别：通过　写入：通过　去重：通过　通知：通过\n\n"
                     + "整条链路工作正常。" + where + "\n"
                     + "它和真实短信写进来的记录没有区别：点行尾的「✓ 取件」就能标记掉。\n\n"
-                    + "已写入：" + wrote;
+                    + "已写入：" + wrote
+                    + BLIND_SPOT_NOTE;
         }
         // v3.0.0：第 3 步同样整页显示，与前两步布局一致
         LinearLayout page = pageBase();
