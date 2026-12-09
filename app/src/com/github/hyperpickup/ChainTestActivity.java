@@ -58,9 +58,9 @@ public class ChainTestActivity extends Activity {
      */
     private static final String BLIND_SPOT_NOTE =
             "\n\n─────\n"
-                    + "本次测试没有验证：LSPosed 注入、真实短信拦截、通知提取通道。\n"
-                    + "它是在 App 内直接调用写入接口，不经过 Hook —— "
-                    + "注入是否生效请到「设置 → 工具 → 配置清单」看「LSPosed 注入 / 作用域」两项。";
+                    + "本测试在 App 内直接调写入接口，不经过 Hook，所以不验证：\n"
+                    + "LSPosed 注入 · 真实短信拦截 · 通知提取通道。\n"
+                    + "那三项请看「设置 → 工具 → 配置清单」。";
 
     private EditText input;
     private EditText senderInput;
@@ -405,8 +405,46 @@ public class ChainTestActivity extends Activity {
                 android.os.Bundle res = getContentResolver().call(
                         android.net.Uri.parse("content://" + RuntimePaths.PKG + ".provider"),
                         "onSms", null, extras);
-                String r = res == null ? null : res.getString("result");
-                wrote = (r == null) ? "" : r.replace("[", "").replace("]", "").trim();
+                // 0.18.1：Provider 从 0.8.9 起改成「先回执、再干活」——
+                // onSms 立刻返回 {rc=0, status=accepted}，真正的提取/写库在后台线程里跑。
+                // 所以这里已经没有 "result" 字段可取，原来读它永远是 null →
+                // wrote 恒为空 → 无论成功失败都显示「写入未成功」，
+                // 还配上一条「尚未执行过写库操作」的答非所问诊断。
+                //
+                // 现在改为：拿到受理回执后，轮询本地库确认这条码真的落库了。
+                // 这也更接近用户关心的「到底写进去没有」。
+                int rc = res == null ? -1 : res.getInt("rc", -1);
+                String status = res == null ? null : res.getString("status");
+
+                // 从短信正文里取出第 2 步已经解析过的取件码，用它去库里查证。
+                String code = null;
+                try {
+                    List<String> codes = PickupExtractor.extract(sender, sms);
+                    if (codes != null && !codes.isEmpty()) code = codes.get(0);
+                } catch (Throwable ignored) { }
+
+                boolean landed = false;
+                if (code != null && !code.trim().isEmpty()) {
+                    // 后台写库通常几十毫秒内完成；给最多 3 秒（30 × 100ms）。
+                    for (int i = 0; i < 30; i++) {
+                        try {
+                            List<PickupRecord> hit =
+                                    PickupRepository.get(ChainTestActivity.this)
+                                            .findAllByCodeSync(code.trim());
+                            if (hit != null && !hit.isEmpty()) { landed = true; break; }
+                        } catch (Throwable ignored) { }
+                        try { Thread.sleep(100); } catch (InterruptedException ie) { break; }
+                    }
+                }
+                if (landed) {
+                    wrote = code.trim();
+                } else if (rc == 0 && "accepted".equals(status)) {
+                    // 受理了但库里没查到：可能是命中去重（本来就在库里）——
+                    // 交给上层的 dedup 分支判断，这里保持空。
+                    wrote = "";
+                } else {
+                    wrote = "";
+                }
                 // 去重命中情况在写入线程里紧接着读取，与原实现时序一致
                 String d = TodoWriter.getLastDedupHits();
                 dedup = (d == null) ? "" : d;
@@ -434,19 +472,34 @@ public class ChainTestActivity extends Activity {
         // v3.0.0 修复：必须先判「是否命中去重」。
         // 命中去重时 wrote 同样是空的（本来就写过了），此前被误报成「写入失败」。
         boolean dedupHit = dedup != null && !dedup.trim().isEmpty();
+        // 0.18.0：有没有勾系统待办目标。为 false 时 wrote 为空属正常（仅存本机）。
+        boolean noTodoTarget;
+        try {
+            noTodoTarget = NotesBackend.todoTargets(this).isEmpty();
+        } catch (Throwable t) {
+            noTodoTarget = false;
+        }
         if (dedupHit) {
-            title = "写入成功（命中去重）";
-            msg = "解析：通过　识别：通过　去重：通过　通知：通过\n\n"
-                    + "这条取件码之前已写入过，去重机制正常拦截——"
-                    + "说明整条链路是通的，且不会重复打扰你。\n\n"
-                    + "想看写入效果？换一条没测过的短信再试一次即可。"
+            title = "链路正常 · 命中去重";
+            msg = "这条取件码之前已经写入过，去重机制把它拦住了 ——\n"
+                    + "说明链路是通的，也不会重复打扰你。\n\n"
+                    + "想看实际写入效果，换一条没测过的短信再试一次。"
                     + BLIND_SPOT_NOTE;
         } else if (wrote.isEmpty()) {
             String diag = TodoWriter.getLastWriteDiag();
             if (diag.length() > 160) diag = diag.substring(0, 160) + "…";
-            title = "写入未成功";
-            msg = "解析出了取件码，但写入这步没通过。\n\n可能原因：\n" + diag
-                    + "\n\n可回主界面点「规则 → 排查问题向导」按向导定位。"
+            title = "写入失败";
+            msg = "取件码解析出来了，但写入这步没通过。\n\n"
+                    + "诊断：\n" + diag + "\n\n"
+                    + "去「设置 → 工具 → 体检与诊断」可以按向导逐项定位。"
+                    + BLIND_SPOT_NOTE;
+        } else if (wrote.isEmpty()) {
+            // 仅存本机：写入成功，但没有系统待办，所以 wrote 为空。
+            title = "链路正常 · 已存本机";
+            msg = "这条已记进 App 的「待取」和小组件。\n\n"
+                    + "你的写入目标是「仅存本机」，所以系统待办里不会有它 —— "
+                    + "这是设置的结果，不是失败。\n\n"
+                    + "想让它同时进系统待办：设置 → 工具 → 写入目标，勾上小米笔记再测。"
                     + BLIND_SPOT_NOTE;
         } else {
             title = "全链路已跑通";
@@ -463,9 +516,8 @@ public class ChainTestActivity extends Activity {
             } else {
                 where = "这条只记进了 App 的「待取」——你关掉了系统待办，小组件也同步了。";
             }
-            msg = "解析：通过　识别：通过　写入：通过　去重：通过　通知：通过\n\n"
-                    + "整条链路工作正常。" + where + "\n"
-                    + "它和真实短信写进来的记录没有区别：点行尾的「✓ 取件」就能标记掉。\n\n"
+            msg = "整条链路工作正常。" + where + "\n\n"
+                    + "它和真实短信写进来的记录没有区别 —— 点行尾的「✓ 取件」就能标记掉。\n\n"
                     + "已写入：" + wrote
                     + BLIND_SPOT_NOTE;
         }
@@ -474,7 +526,9 @@ public class ChainTestActivity extends Activity {
         TextView t3 = new TextView(this);
         t3.setText(title);
         t3.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        t3.setTextColor(dedupHit || !wrote.isEmpty() ? UiKit.OK : UiKit.DANGER);
+        // 仅存本机（noTodoTarget 且 wrote 为空）也是成功，不能标红。
+        boolean success = dedupHit || !wrote.isEmpty() || noTodoTarget;
+        t3.setTextColor(success ? UiKit.OK : UiKit.DANGER);
         t3.setTypeface(null, Typeface.BOLD);
         t3.setPadding(0, dp(6), 0, dp(14));
         page.addView(t3);
