@@ -633,24 +633,27 @@ final class ModernNegativeScreenHook {
         java.util.ArrayList<Object> responses = new java.util.ArrayList<>();
         // originStyle 1 = 2x2, 2 = 4x2, 4 = 4x4；每种 originStyle 对应 PA 的独立布局。
         // appWidgetWidth/Height 用 dp，与 PA 内部 getDragItemInfo 转换的 span 尺寸保持一致。
-        // 0.18.0：把三个档位的高度拉开，让用户在负一屏能真正选到不同的行数。
+        // 三个档位的尺寸。
         //
-        // 此前 2x2 与 4x2 高度都是 143dp —— 按行高 48dp + 头尾 46dp 算，
-        // (143-46)/48 = 2 行，两档显示效果完全一样，选了也看不出区别。
+        // 【实测结论：这三档高度对实际占位无效，不要试图靠改数值加行数】
+        // 曾经把 4x2 的 appHeight 从 143 改成 226、4x4 从 297 改成 380，
+        // 期望让用户选到更多行。实测结果：
+        //   预览  → 确实按 226dp 渲染出 3 行（说明这个值只喂给选择器的预览 bean）
+        //   实际  → 加进负一屏后仍是 143dp / 2 行
+        // 日志证据：WIDGET size: h=143dp w=312dp -> rows=2
         //
-        // 现在：
-        //   2x2  143dp -> 2 行（最小档，保持）
-        //   4x2  226dp -> 3 行（原 143dp 只有 2 行）
-        //   4x4  380dp -> 6 行（原 297dp 是 5 行）
+        // 原因：appWidth/appHeight 只用于构造 PickerDetailResponseWidget 的预览 bean
+        // （见 newWidget 的 appWidth/appHeight 参数），并不是
+        // AppWidgetManager 的 OPTION_APPWIDGET_MIN_HEIGHT。
+        // 负一屏按自己的格子系统给固定 143dp，与这里写多少无关。
         //
-        // 行数不写死：仍由 rowsForHeight() 按实得 dp 算，行高固定 48dp，
-        // 字号永不压缩（与桌面规格同一套逻辑）。
+        // 与桌面的区别：桌面会按 provider 的 minHeight 分格子（实测 393dp / 598dp
+        // 都能拿到），所以桌面多规格有效；负一屏不行。
         //
-        // 注意：这些尺寸是注入给负一屏的「期望值」，负一屏是否照给
-        // 取决于它的格子系统 —— 桌面会按 minHeight 分格子，负一屏不一定。
+        // 结论：负一屏的行数只能靠外框实际高度决定，这里保持原值。
         responses.add(buildDetailResponse(cl, "pickup_widget_2x2", 1, 143, 143));
-        responses.add(buildDetailResponse(cl, "pickup_widget_4x2", 2, 312, 226));
-        responses.add(buildDetailResponse(cl, "pickup_widget_4x4", 4, 312, 380));
+        responses.add(buildDetailResponse(cl, "pickup_widget_4x2", 2, 312, 143));
+        responses.add(buildDetailResponse(cl, "pickup_widget_4x4", 4, 312, 297));
         Class<?> wrapperClass = findClass(cl,
                 PA + ".picker.business.detail.bean.PickerDetailResponseWrapper");
         if (wrapperClass == null) throw new IllegalStateException("PickerDetailResponseWrapper not found");
