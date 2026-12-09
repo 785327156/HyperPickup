@@ -198,23 +198,29 @@ public final class WidgetPrefs {
     /** 标题行高度（dp）——与布局 v3 的 minHeight 26dp 对齐 */
     public static final int HEADER_DP = 26;
     /**
-     * 单行高度（dp）。
+     * 单行真实高度（dp）—— <b>必须与布局一致</b>，否则会算多行导致内容被裁。
      *
-     * <p>0.18.0：36 → 30。原因（实测）：
-     * 负一屏给本 App 的格子高度固定是 143dp，且不理会 xml 里的 minHeight
-     * （{@code appWidgetMinHeight == appWidgetMaxHeight}，区间退化为一点）。
-     * 按 36dp 行高算，143dp 只能显示 2 行：
+     * <h3>这个值怎么来的</h3>
+     * 布局 {@code widget_pickup_v6.xml} 里每一行的结构是：
      * <pre>
-     * (143 - 20 - 26) / 36 = 2
+     *   LinearLayout(wrap_content, paddingTop=10dp, paddingBottom=10dp)
+     *     └ TextView 取件码 17sp
+     *     └ TextView 驿站名 11sp
+     *     └ TextView ✓ 按钮 28dp × 28dp
      * </pre>
-     * 降到 30dp 后同样高度能显示 3 行，188dp 的桌面格子显示 4 行，
-     * 312dp 的大格子显示 8 行 —— 都比原来多一行。
+     * 行高 = 内容最高者（28dp 的按钮） + 上下 padding（10+10） = <b>48dp</b>。
      *
-     * <p>为什么不再降：28dp 在 143dp 下仍只有 3 行（多出的一行不够），
-     * 却会让取件码与驿站名两行文字更挤，得不偿失。
-     * 布局里每条 action 按钮高度仍是 28dp，行高 30dp 不会挤压按钮。
+     * <h3>为什么以前是 36</h3>
+     * 历史值，从来没和布局对上过。0.18.0 一度改成 30（想多塞一行），
+     * 结果 143dp 的负一屏格子算出「能放 3 行」，实际只放得下 2 行
+     * —— 第三行溢出被裁，用户看到的就是「内容显示不完全」。
+     * 现在按布局实测值改成 48，宁可少算一行也不要裁掉内容。
+     *
+     * <h3>后果</h3>
+     * 行数会比以前少，但每一行都是完整可见的。
+     * 想要更多行，只能靠用户把组件拖大，不能靠虚报行高。
      */
-    public static final int ROW_DP = 30;
+    public static final int ROW_DP = 48;
     /** 兼容旧名（补位动画位移量要用） */
 
     /**

@@ -16,7 +16,7 @@
     放不下的整行 GONE——绝不做半行截断（半个取件码会被误读成完整的一条）。
 
   尺寸常量（改这里必须同步 WidgetPrefs.PAD_DP / HEADER_DP / ROW_DP）：
-    padding 10dp（上下共 20）· 标题行 26dp · 数据行 36dp · ✓ 28dp
+    padding 10dp（上下共 20）· 标题行 26dp · 数据行 48dp（28dp 按钮 + 上下各 10dp）· ✓ 28dp
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root_v2"
