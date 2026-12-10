@@ -31,7 +31,7 @@
 
 <div align="center">
 
-🐙 [派生版源码仓库](https://github.com/785327156/HyperPickup) · 🐛 [问题反馈](https://github.com/785327156/HyperPickup/issues) · ⬆️ [上游原版](https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber)
+🐙 [源码仓库](https://github.com/785327156/HyperPickup) · 🐛 [问题反馈](https://github.com/785327156/HyperPickup/issues)
 
 </div>
 
@@ -52,11 +52,10 @@
 
 ## 源码来源
 
-本项目是 **[@O-kai](https://github.com/O-kai) 原作** 的派生版本，不是原创：
+本项目是 O-kai 原作（Xiaomi-HyperOs-pickup-code-grabber）的派生版本，不是原创（上游来源见下方「致谢」）：
 
-- 上游仓库：[`O-kai/Xiaomi-HyperOs-pickup-code-grabber`](https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber)（MIT，作者欧锴）
+- 上游原作：Xiaomi-HyperOs-pickup-code-grabber（MIT，作者欧锴）
 - 本派生仓库：[`785327156/HyperPickup`](https://github.com/785327156/HyperPickup)。派生起点为上游提交 `7dcd390`（4.3.0）；之后的派生版改动见 [`CHANGELOG.md`](CHANGELOG.md) 与 Git 提交历史。
-- 上游作者主页：[`github.com/O-kai`](https://github.com/O-kai)
 - 派生版作者：[`github.com/785327156`](https://github.com/785327156)（应用内署名「帅气的欧巴」）
 
 派生版与上游的差异、以及每个版本的改动，逐条记录在 [`CHANGELOG.md`](CHANGELOG.md)；
@@ -314,7 +313,6 @@ txt 附到 GitHub Issue 即可。
 # 派生版
 git clone https://github.com/785327156/HyperPickup.git
 cd HyperPickup
-# 上游原版：git clone https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber.git
 ./gradlew assembleDebug
 # 产物：app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -342,6 +340,7 @@ CI 只产出 debug 包。改完规则可以跑 `bash tools/run_all_tests.sh`（1
 
 ## 致谢
 
+- **O-kai（欧锴）** —— 上游原作 [`O-kai/Xiaomi-HyperOs-pickup-code-grabber`](https://github.com/O-kai/Xiaomi-HyperOs-pickup-code-grabber)（MIT），本项目为其派生版。原致谢与许可完整保留。
 - [@ByteJuno](https://github.com/ByteJuno) —— ColorOS 一条线基本是他在推：通知通道在
   ColorOS 17 / Android 16 上的参数校验、冻结后的 Provider 唤醒放行、短信 Hook 类名适配、CI 修复
   （4.0.3 已逐条移植，见 [`docs/PR-REVIEW-2026-11-05.md`](docs/PR-REVIEW-2026-11-05.md)）；
